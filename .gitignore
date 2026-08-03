@@ -1,0 +1,62 @@
+# Fichiers spécifiques au projet
+FishID.spec
+VisionLab.spec
+fishid_setup.iss
+main.spec
+
+# Dossiers de données
+datasets/
+
+# Fichiers de modèles
+models/dinov2_backbone.onnx.data
+
+# Fichiers Python compilés et caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Dossiers __pycache__ spécifiques
+fishid/__pycache__/
+fishid/controllers/__pycache__/
+fishid/core/__pycache__/
+fishid/ui/__pycache__/
+
+# Fichiers spécifiques à fishid (si vous voulez les ignorer globalement)
+fishid/__init__.py
+fishid/helpers.py
+fishid/main_window.py
+fishid/utils.py
+
+# Fichiers d'environnement virtuel
+venv/
+env/
+.env
+.venv
+
+# Fichiers de logs et temporaires
+*.log
+*.tmp
+*.temp
+
+# Fichiers de configuration d'IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Fichiers de distribution
+dist/
+build/
+*.egg-info/
+*.egg
+
+# Fichiers de données (si vous en avez)
+*.db
+*.sqlite
+
+# Fichiers de sauvegarde
+*.bak
+*.backup
+
+# Fichiers de notebook Jupyter (si utilisés)
+.ipynb_checkpoints/
