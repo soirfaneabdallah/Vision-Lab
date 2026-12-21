@@ -3,6 +3,7 @@ from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
     QCheckBox, QLineEdit, QPushButton, QSpinBox, QSlider,
     QDialogButtonBox, QFileDialog, QGroupBox, QMessageBox,
+    QFrame, QListWidget, QStackedWidget, QWidget,
 )
 from PySide6.QtCore import Qt
 from fishid.utils import add_logo_to_dialog
@@ -11,11 +12,12 @@ class SettingsDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Paramètres")
-        self.setMinimumWidth(520)
+        self.setMinimumSize(860, 540)
         add_logo_to_dialog(self)
 
         layout = QVBoxLayout(self)
         layout.setSpacing(16)
+        layout.setContentsMargins(20, 20, 20, 20)
 
         # ================================================================
         # SECTION 1 : Général
@@ -28,7 +30,7 @@ class SettingsDialog(QDialog):
         mode_layout = QHBoxLayout()
         mode_layout.addWidget(QLabel("Mode :"))
         self.mode_combo = QComboBox()
-        self.mode_combo.addItems(["🐟 Poissons", "🗑️ Déchets"])
+        self.mode_combo.addItems(["Poissons", "Déchets"])
         self.mode_combo.setMinimumWidth(160)
         mode_layout.addWidget(self.mode_combo)
         mode_layout.addStretch()
@@ -38,7 +40,7 @@ class SettingsDialog(QDialog):
         theme_layout = QHBoxLayout()
         theme_layout.addWidget(QLabel("Thème :"))
         self.theme_combo = QComboBox()
-        self.theme_combo.addItems(["🌙 Sombre", "☀️ Clair"])
+        self.theme_combo.addItems(["Sombre", "Clair"])
         self.theme_combo.setMinimumWidth(160)
         theme_layout.addWidget(self.theme_combo)
         theme_layout.addStretch()
@@ -182,13 +184,62 @@ class SettingsDialog(QDialog):
         # ================================================================
         # Boutons OK / Annuler
         # ================================================================
+        self._arrange_pages(layout, (
+            (general_group, "Général", "Mode d’analyse, apparence et auteur des rapports"),
+            (save_group, "Sauvegarde", "Images de prédiction et dossier de sortie"),
+            (analysis_group, "Analyse", "Intervalle de traitement et seuils de décision"),
+            (buffer_group, "Pré-traitement", "Mise en mémoire des images avant lecture"),
+            (advanced_group, "Matériel", "Accélération de l’inférence"),
+        ))
+
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Ok).setText("Enregistrer")
+        buttons.button(QDialogButtonBox.Ok).setObjectName("primary")
+        buttons.button(QDialogButtonBox.Cancel).setText("Annuler")
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
-        # Initialisation des valeurs
         self._init_values(parent)
+
+    def _arrange_pages(self, layout: QVBoxLayout, sections: tuple) -> None:
+        """Répartit les groupes de réglages en pages avec menu latéral."""
+        banner = QFrame()
+        banner.setObjectName("banner")
+        head = QVBoxLayout(banner)
+        for text, name in (("Paramètres", "bannerTitle"),
+                           ("Configuration de Vision Lab", "bannerText")):
+            label = QLabel(text)
+            label.setObjectName(name)
+            head.addWidget(label)
+        layout.addWidget(banner)
+
+        menu = QListWidget()
+        menu.setObjectName("settingsMenu")
+        menu.setFixedWidth(200)
+        stack = QStackedWidget()
+        for group, title, description in sections:
+            menu.addItem(title)
+            page = QFrame()
+            page.setObjectName("card")
+            box = QVBoxLayout(page)
+            box.setContentsMargins(20, 18, 20, 18)
+            for text, name in ((title, "section"), (description, "muted")):
+                label = QLabel(text)
+                label.setObjectName(name)
+                box.addWidget(label)
+            layout.removeWidget(group)
+            group.setTitle("")
+            box.addSpacing(8)
+            box.addWidget(group)
+            box.addStretch()
+            stack.addWidget(page)
+        menu.currentRowChanged.connect(stack.setCurrentIndex)
+        menu.setCurrentRow(0)
+        body = QHBoxLayout()
+        body.addWidget(menu)
+        body.addWidget(stack, 1)
+        layout.addLayout(body, 1)
 
     def _init_values(self, parent):
         """Initialise les widgets avec les valeurs depuis parent.app_settings."""
@@ -228,10 +279,10 @@ class SettingsDialog(QDialog):
 
     def _update_gpu_info(self, gpu_available):
         if gpu_available:
-            self.gpu_info_label.setText("✅ GPU compatible détecté.")
+            self.gpu_info_label.setText("GPU compatible détecté.")
             self.gpu_info_label.setStyleSheet("color: #00BFA6;")
         else:
-            self.gpu_info_label.setText("❌ Aucun GPU compatible trouvé. L'inférence utilisera le CPU.")
+            self.gpu_info_label.setText("Aucun GPU compatible trouvé. L'inférence utilisera le CPU.")
             self.gpu_info_label.setStyleSheet("color: #FF5252;")
 
     def _on_gpu_toggled(self, checked):

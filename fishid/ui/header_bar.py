@@ -39,7 +39,7 @@ class HeaderBar(QWidget):
         title_label.setObjectName("titleLabel")
         layout.addWidget(title_label)
 
-        subtitle = QLabel("·  Identification intelligente")
+        subtitle = QLabel("")
         subtitle.setObjectName("titleSubLabel")
         subtitle.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         layout.addWidget(subtitle)

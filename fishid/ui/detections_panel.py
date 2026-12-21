@@ -62,7 +62,7 @@ class DiversityCard(QFrame):
         self.value_label.setStyleSheet(f"color: {color}; font-size: 15px; font-weight: bold;")
         text_layout.addWidget(self.title_label)
         text_layout.addWidget(self.value_label)
-        lay.addWidget(self.icon_label)
+        self.icon_label.hide()
         lay.addLayout(text_layout)
         lay.addStretch()
 
@@ -93,7 +93,7 @@ class DetectionsPanel(QWidget):
         main_layout.setContentsMargins(16, 16, 16, 16)
         main_layout.setSpacing(12)
 
-        title = QLabel("📊 Tableau de bord")
+        title = QLabel("Session en cours")
         title.setObjectName("detectionTitle")
         main_layout.addWidget(title)
 
@@ -118,16 +118,19 @@ class DetectionsPanel(QWidget):
         div_layout.addWidget(self.card_pielou)
         main_layout.addWidget(div_group)
 
-        tree_group = QGroupBox("🐟 Espèces détectées")
+        tree_group = QGroupBox("Espèces détectées")
         tree_layout = QVBoxLayout(tree_group)
 
         self.tree = QTreeWidget()
         self.tree.setObjectName("detectionTree")
-        self.tree.setHeaderLabels(["Espèce", "Nombre", "Confiance", "% Abondance"])
+        self.tree.setHeaderLabels(["Espèce", "Nb", "Conf.", "%"])
         self.tree.setColumnWidth(0, 200)
         self.tree.setColumnWidth(1, 100)
         self.tree.setColumnWidth(2, 80)
         self.tree.setColumnWidth(3, 80)
+        self.tree.header().setStretchLastSection(False)
+        self.tree.header().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
         self.tree.setAlternatingRowColors(True)
         self.tree.setRootIsDecorated(False)
         self.tree.setSelectionMode(QAbstractItemView.NoSelection)
@@ -138,11 +141,11 @@ class DetectionsPanel(QWidget):
         actions_layout = QHBoxLayout()
         actions_layout.setSpacing(12)
 
-        self.btn_clear = QPushButton("🗑 Vider")
+        self.btn_clear = QPushButton("Vider")
         self.btn_clear.setObjectName("clearButton")
         self.btn_clear.clicked.connect(self.clear_all)
 
-        self.btn_export = QPushButton("📄 Exporter PDF")
+        self.btn_export = QPushButton("Exporter PDF")
         self.btn_export.setObjectName("exportButton")
         self.btn_export.clicked.connect(self.export_requested.emit)
 

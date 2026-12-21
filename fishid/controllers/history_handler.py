@@ -14,9 +14,6 @@ class HistoryHandler:
             QMessageBox.information(parent, "Historique vide", "Aucune session enregistrée.")
             return
         def delete_callback(session_id):
-            all_sessions = self.session_history.load()
-            new_sessions = [s for s in all_sessions if s.get('session_id') != session_id]
-            with open(self.session_history.history_path, 'w', encoding='utf-8') as f:
-                json.dump(new_sessions, f, indent=2, ensure_ascii=False)
+            self.session_history.delete(session_id)
         dialog = HistoryDialog(parent, history, delete_callback)
         dialog.exec()

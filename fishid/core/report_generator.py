@@ -13,7 +13,7 @@ LEGEND_HEIGHT = 6                   # hauteur de la légende
 LINE_SPACING = 4                    # espace vertical entre les lignes
 
 class FishIDPDF(FPDF):
-    def __init__(self, logo_path, author="FishID Team"):
+    def __init__(self, logo_path, author="Vision Lab"):
         super().__init__()
         self.logo_path = logo_path
         self.author = author

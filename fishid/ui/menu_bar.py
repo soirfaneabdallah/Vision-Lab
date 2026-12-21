@@ -52,6 +52,16 @@ def create_menu_bar(parent):
     theme_action.triggered.connect(parent.toggle_theme)
     view_menu.addAction(theme_action)
 
+    # --- Analyse scientifique ---
+    analysis_menu = menu_bar.addMenu("&Analyse")
+    dashboard_action = QAction("📊 Tableau de bord scientifique", parent)
+    dashboard_action.setShortcut("Ctrl+Shift+D")
+    dashboard_action.triggered.connect(parent._show_analytics_dashboard)
+    analysis_menu.addAction(dashboard_action)
+    temporal_action = QAction("📈 Analyse temporelle", parent)
+    temporal_action.triggered.connect(parent._show_temporal_analysis)
+    analysis_menu.addAction(temporal_action)
+
     # --- Historique ---
     history_menu = menu_bar.addMenu("&Historique")
     history_action = QAction("📜 Voir l'historique", parent)

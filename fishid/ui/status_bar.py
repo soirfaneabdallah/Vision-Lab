@@ -1,6 +1,7 @@
 # ui/status_bar.py
 from PySide6.QtWidgets import QStatusBar, QLabel, QProgressBar, QHBoxLayout, QWidget
 from PySide6.QtCore import Qt
+from fishid.ui.performance_monitor import PerformanceMonitor
 
 
 class AppStatusBar(QStatusBar):
@@ -18,10 +19,12 @@ class AppStatusBar(QStatusBar):
         self.progress_bar.setFixedHeight(16)
         self.progress_bar.setVisible(False)
 
-        self.version_label = QLabel("Vision Lab v1.0")
+        self.performance_monitor = PerformanceMonitor(self)
+        self.version_label = QLabel("Vision Lab · v2.0")
         self.version_label.setObjectName("statusVersion")
 
         self.addWidget(self.message_label, 1)
+        self.addPermanentWidget(self.performance_monitor)
         self.addPermanentWidget(self.progress_bar)
         self.addPermanentWidget(self.version_label)
 

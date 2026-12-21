@@ -1,63 +1,87 @@
-# core/session_history.py
-import os
-import json
-import datetime
-import shutil
+"""Persistance robuste de l'historique des sessions FishID."""
+from __future__ import annotations
+import os, json, datetime, shutil, tempfile
+from pathlib import Path
 
 HISTORY_DIR = "history"
 HISTORY_FILE = "session_history.json"
 
-class SessionHistory:
-    """Gère l'historique des sessions d'analyse."""
 
+class SessionHistory:
+    """Historique JSON avec écriture atomique et récupération des fichiers invalides."""
     def __init__(self, base_path="."):
-        self.base_path = base_path
-        self.history_path = os.path.join(base_path, HISTORY_DIR, HISTORY_FILE)
+        self.base_path = str(base_path)
+        self.history_path = os.path.join(self.base_path, HISTORY_DIR, HISTORY_FILE)
         os.makedirs(os.path.dirname(self.history_path), exist_ok=True)
 
     def load(self) -> list:
         if not os.path.exists(self.history_path):
             return []
-        with open(self.history_path, 'r', encoding='utf-8') as f:
-            return json.load(f)
+        try:
+            with open(self.history_path, "r", encoding="utf-8") as stream:
+                data = json.load(stream)
+            return data if isinstance(data, list) else []
+        except (OSError, json.JSONDecodeError):
+            # Conserver le fichier défectueux pour diagnostic, sans bloquer l'application.
+            stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            backup = self.history_path + f".corrupt_{stamp}"
+            try: shutil.copy2(self.history_path, backup)
+            except OSError: pass
+            return []
 
     def save(self, entry: dict):
         history = self.load()
         history.append(entry)
-        with open(self.history_path, 'w', encoding='utf-8') as f:
-            json.dump(history, f, indent=2, ensure_ascii=False)
+        directory = os.path.dirname(self.history_path)
+        fd, temp_path = tempfile.mkstemp(prefix="fishid_history_", suffix=".tmp", dir=directory)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(history, stream, indent=2, ensure_ascii=False)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temp_path, self.history_path)
+        finally:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+
+    def delete(self, session_id: str) -> bool:
+        history = self.load()
+        kept = [item for item in history if item.get("session_id") != session_id]
+        if len(kept) == len(history): return False
+        directory = os.path.dirname(self.history_path)
+        fd, temp_path = tempfile.mkstemp(prefix="fishid_history_", suffix=".tmp", dir=directory)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump(kept, stream, indent=2, ensure_ascii=False)
+            os.replace(temp_path, self.history_path)
+        finally:
+            if os.path.exists(temp_path): os.remove(temp_path)
+        return True
 
     def add_session(self, video_name, stats, best_images: dict):
-        """Enregistre une session avec les données de l'analyse.
-        best_images : dictionnaire {class_name: chemin_image}
-        """
-        session_id = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        now = datetime.datetime.now()
+        session_id = now.strftime("%Y%m%d_%H%M%S_%f")
         images_dir = os.path.join(self.base_path, HISTORY_DIR, "images", session_id)
         os.makedirs(images_dir, exist_ok=True)
-
-        # Copier les meilleures images dans l'historique
-        for class_name, img_path in best_images.items():
+        for class_name, img_path in (best_images or {}).items():
             if os.path.exists(img_path):
-                ext = os.path.splitext(img_path)[1]
-                dest = os.path.join(images_dir, f"{class_name}{ext}")
-                shutil.copy2(img_path, dest)
-
+                safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in str(class_name))
+                ext = os.path.splitext(img_path)[1].lower() or ".jpg"
+                try: shutil.copy2(img_path, os.path.join(images_dir, f"{safe_name}{ext}"))
+                except OSError: pass
         entry = {
-            'session_id': session_id,
-            'date': datetime.datetime.now().isoformat(),
-            'video_name': video_name,
-            'mode': getattr(self, 'mode', 'fish'),
-            'stats': {
-                'total_detections': stats.get('total', 0),
-                'species_count': stats.get('species', 0),
-                'anomalies': stats.get('anomalies', 0),
-                'duration': stats.get('duration', ''),
-                'shannon': stats.get('shannon', 0.0),
-                'simpson': stats.get('simpson', 0.0),
-                'pielou': stats.get('pielou', 0.0),
-                'species_list': stats.get('species_list', [])
-            },
-            'images_dir': images_dir
+            "session_id": session_id, "date": now.isoformat(),
+            "video_name": str(video_name), "mode": getattr(self, "mode", "fish"),
+            "stats": {
+                "total_detections": int(stats.get("total", 0)),
+                "species_count": int(stats.get("species", 0)),
+                "anomalies": int(stats.get("anomalies", 0)),
+                "duration": str(stats.get("duration", "")),
+                "shannon": float(stats.get("shannon", 0.0)),
+                "simpson": float(stats.get("simpson", 0.0)),
+                "pielou": float(stats.get("pielou", 0.0)),
+                "species_list": stats.get("species_list", [])
+            }, "images_dir": images_dir
         }
         self.save(entry)
         return entry
