@@ -29,6 +29,7 @@ class VideoHandler(QObject):
     playback_finished = Signal()
     error_occurred = Signal(str)
     detection_added = Signal(str, float, str)
+    tracks_changed = Signal(object, str)
     image_saved = Signal(str, str)
     processing_started = Signal()
     processing_stopped = Signal()
@@ -463,6 +464,7 @@ class VideoHandler(QObject):
             bbox=bbox
         )
         self.detections_history.append(detection)
+        self.tracks_changed.emit(self.detections_history, self.current_source_name)
 
         if self.save_predictions and cropped_image is not None and class_name not in ("Incertain",):
             self.duplicate_checker.save_image(
@@ -610,6 +612,7 @@ class VideoHandler(QObject):
             bbox=bbox
         )
         self.detections_history.append(detection)
+        self.tracks_changed.emit(self.detections_history, self.current_source_name)
 
         if self.save_predictions and cropped_image is not None and class_name not in ("Incertain",):
             self.duplicate_checker.save_image(

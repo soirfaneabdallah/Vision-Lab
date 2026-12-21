@@ -15,9 +15,18 @@ QLabel{background:transparent}
 #card{background:$card;border:1px solid $line;border-radius:12px}
 #kpi{font-size:34px;font-weight:700;color:$accent}
 #primary{background:$accent;color:white;border:0;font-weight:600;padding:10px 22px}
-#controlBar{background:#111A2B;border-top:1px solid #24344D}
-#controlButton{background:#1B2940;border:1px solid #2D4263;border-radius:20px;padding:0}
-#controlButton:hover{background:#2F6FDB}
+#controlBar{background:$side;border-top:1px solid $line}
+#controlButton{background:$card;border:1px solid $line;border-radius:10px;padding:0}
+#controlButton:hover{border-color:$accent;background:$bg}
+#controlButton:pressed{background:$line}
+#controlButton[primary="true"]{border:2px solid $accent}
+#controlButton::menu-indicator{width:0;image:none}
+#separator{background:$line}
+QSlider{background:transparent}
+QSlider::groove:horizontal{height:6px;background:$line;border-radius:3px}
+QSlider::sub-page:horizontal{background:$accent;border-radius:3px}
+QSlider::handle:horizontal{width:14px;margin:-5px 0;background:$accent;border:2px solid $side;border-radius:8px}
+#timeLabel,#timeLabel:disabled{color:$text;background:$card;border:1px solid $line;border-radius:8px;padding:6px 10px;font-family:"Consolas",monospace}
 QScrollBar:vertical{background:transparent;width:10px}
 QScrollBar::handle:vertical{background:$line;border-radius:5px;min-height:30px}
 QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}
@@ -37,9 +46,6 @@ QGroupBox QComboBox,QGroupBox QLineEdit{background:$bg;min-height:24px}
 QCheckBox{spacing:10px}
 QCheckBox::indicator{width:16px;height:16px;border:1px solid $muted;border-radius:4px}
 QCheckBox::indicator:checked{background:$accent;border-color:$accent}
-QSlider::groove:horizontal{height:6px;background:$line;border-radius:3px}
-QSlider::sub-page:horizontal{background:$accent;border-radius:3px}
-QSlider::handle:horizontal{width:16px;margin:-5px 0;background:white;border-radius:8px}
 #settingsMenu{background:$side;border:1px solid $line;border-radius:10px;padding:6px;outline:0}
 #settingsMenu::item{padding:11px;border-radius:7px;color:$muted}
 #settingsMenu::item:selected{background:$accent;color:white}
@@ -56,3 +62,8 @@ DARK_THEME = _QSS.substitute(bg="#0D1420", side="#111A2B", card="#162235",
                              line="#24344D", text="#E6EDF7", muted="#8A9BB5", accent="#2F6FDB")
 LIGHT_THEME = _QSS.substitute(bg="#F4F6FA", side="#FFFFFF", card="#FFFFFF",
                               line="#D9E0EB", text="#172033", muted="#5D6B84", accent="#1F5FBF")
+
+
+def icon_color(theme: str) -> str:
+    """Couleur des icônes de contrôle, lisible sur le fond du thème actif."""
+    return "#E6EDF7" if theme == "dark" else "#172033"

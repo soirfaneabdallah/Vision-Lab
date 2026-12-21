@@ -1,5 +1,7 @@
 # fishid/controllers/player_controls.py
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
+from fishid.ui.theme import icon_color
 from fishid.utils import load_svg_icon
 
 
@@ -15,7 +17,7 @@ class PlayerControls:
         self._is_seeking = False  # Flag pour éviter les conflits pendant le seek
 
     def update_play_pause_icon(self):
-        color = Qt.white if self.theme_getter() == "dark" else Qt.black
+        color = QColor(icon_color(self.theme_getter()))
         icon_name = "pause.svg" if self.video_handler.is_playing else "play.svg"
         self.btn_play_pause.setIcon(load_svg_icon(icon_name, color, 24))
 

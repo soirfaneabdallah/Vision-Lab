@@ -5,11 +5,20 @@ from PySide6.QtGui import QColor
 from fishid.utils import load_svg_icon
 
 
+def _add_separator(layout: QHBoxLayout) -> None:
+    """Sépare visuellement les groupes de commandes."""
+    line = QWidget()
+    line.setObjectName("separator")
+    line.setAttribute(Qt.WA_StyledBackground, True)
+    line.setFixedSize(1, 28)
+    layout.addWidget(line)
+
+
 def create_control_bar(parent, icon_color):
     """Crée la barre de contrôle en bas de la fenêtre."""
     control_bar = QWidget()
     control_bar.setObjectName("controlBar")
-    control_bar.setFixedHeight(60)
+    control_bar.setFixedHeight(64)
     layout = QHBoxLayout(control_bar)
     layout.setContentsMargins(20, 10, 20, 10)
     layout.setSpacing(12)
@@ -69,11 +78,13 @@ def create_control_bar(parent, icon_color):
     layout.addWidget(parent.btn_mosaic)
 
     # ========== BOUTONS DE LECTURE ==========
+    _add_separator(layout)
     parent.btn_play_pause = QPushButton()
     parent.btn_play_pause.setIcon(load_svg_icon("play.svg", icon_color, 24))
     parent.btn_play_pause.setToolTip("Démarrer / Pause (Espace)")
     parent.btn_play_pause.setFixedSize(40, 40)
     parent.btn_play_pause.setObjectName("controlButton")
+    parent.btn_play_pause.setProperty("primary", True)
     parent.btn_play_pause.setEnabled(False)
     parent.btn_play_pause.clicked.connect(parent._toggle_play_pause)
     layout.addWidget(parent.btn_play_pause)
@@ -89,6 +100,7 @@ def create_control_bar(parent, icon_color):
     layout.addWidget(parent.btn_stop)
 
     # ========== CONTROLE VOLUME ==========
+    _add_separator(layout)
     parent.btn_volume_icon = QPushButton()
     parent.btn_volume_icon.setIcon(load_svg_icon("volume_up.svg", icon_color, 24))
     parent.btn_volume_icon.setToolTip("Couper le son")
@@ -121,6 +133,7 @@ def create_control_bar(parent, icon_color):
     layout.addWidget(parent.lbl_time)
 
     # ========== BOUTONS OUTILS ==========
+    _add_separator(layout)
     parent.btn_settings = QPushButton()
     parent.btn_settings.setIcon(load_svg_icon("settings.svg", icon_color, 24))
     parent.btn_settings.setToolTip("Paramètres")
