@@ -1,0 +1,32 @@
+import os
+import ssl
+import tempfile
+import time
+import unittest
+import urllib.request
+
+import cv2
+import numpy as np
+
+from fishid.core.remote_camera import RemoteCameraServer
+
+
+class RemoteCameraTest(unittest.TestCase):
+    def test_https_frame_upload(self):
+        os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
+        server = RemoteCameraServer(host="127.0.0.1", port=5761, https_port=5762)
+        server.start()
+        time.sleep(2)
+        try:
+            jpeg = cv2.imencode(".jpg", np.zeros((48, 64, 3), np.uint8))[1].tobytes()
+            context = ssl._create_unverified_context()
+            for url in ("https://127.0.0.1:5762", "http://127.0.0.1:5761"):
+                reply = urllib.request.urlopen(url + "/frame", data=jpeg, context=context, timeout=5)
+                self.assertEqual(reply.status, 204)
+            self.assertEqual(server.get_frame().shape, (48, 64, 3))
+        finally:
+            server.stop()
+
+
+if __name__ == "__main__":
+    unittest.main()

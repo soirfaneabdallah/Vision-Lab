@@ -579,10 +579,11 @@ class TemporalAnalysisWidget(QWidget):
                 y = df_pivot[col].values
                 x = df_pivot.index.values
                 ax.plot(x, y, marker='o', label=col, color=COLORS[i % len(COLORS)])
-                if len(y) > 2:
-                    coeffs = np.polyfit(x, y, 2)
-                    poly = np.poly1d(coeffs)
-                    ax.plot(x, poly(x), '--', alpha=0.7,
+                # Trois instants distincts au minimum ; abscisses centrées pour la stabilité.
+                if len(np.unique(x)) > 2:
+                    t = x - np.mean(x)
+                    poly = np.poly1d(np.polyfit(t, y, 2))
+                    ax.plot(x, poly(t), '--', alpha=0.7,
                             color=COLORS[i % len(COLORS)], linewidth=2, label=f"{col} (tendance)")
             ax.set_ylabel("Abondance")
             ax.set_title("Tendances temporelles")

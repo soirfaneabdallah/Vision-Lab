@@ -1,3 +1,13 @@
+import multiprocessing
+import os
+import sys
+
+# Un exécutable sans console n'a ni stdout ni stderr : tout est écrit dans un journal.
+if getattr(sys, "frozen", False) and (sys.stdout is None or sys.stderr is None):
+    _logs = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Vision Lab", "logs")
+    os.makedirs(_logs, exist_ok=True)
+    sys.stdout = sys.stderr = open(os.path.join(_logs, "vision_lab.log"), "a", encoding="utf-8", buffering=1)
+
 # main.py
 import sys
 import time
@@ -50,4 +60,5 @@ def main():
     sys.exit(app.exec())
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()
     main()

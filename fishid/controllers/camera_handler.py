@@ -1,6 +1,7 @@
 # fishid/controllers/camera_handler.py
 import sys
 import io
+import logging
 import cv2
 import requests
 import re
@@ -10,6 +11,10 @@ from PySide6.QtCore import QThread, Qt
 from PySide6.QtGui import QImage, QPixmap
 from fishid.core.remote_camera import RemoteCameraServer
 from fishid.ui.camera_dialog import CameraDialog
+
+
+# L'agent ngrok répète ses erreurs toutes les 30 s hors connexion : on les masque.
+logging.getLogger("pyngrok").setLevel(logging.CRITICAL)
 
 
 class CameraHandler:
@@ -107,7 +112,7 @@ class CameraHandler:
                 from pyngrok import ngrok, conf
                 conf.get_default().log_level = "CRITICAL"
                 ngrok.kill()
-                tunnel = ngrok.connect(5001, "http")
+                tunnel = ngrok.connect("127.0.0.1:5001", "http")
                 public_url = tunnel.public_url.replace("http://", "https://")
                 import qrcode
                 qr = qrcode.make(public_url)
@@ -122,7 +127,7 @@ class CameraHandler:
                 public_url = ""
                 qr_pixmap = None
         local_ip = self.remote_server._get_local_ip()
-        local_url = f"http://{local_ip}:5001"
+        local_url = f"https://{local_ip}:5443"
         if internet_available and public_url:
             info_text = ("Scannez le QR code avec votre téléphone pour vous connecter via Internet.\n"
                          "Aucun réseau local requis.")

@@ -20,8 +20,11 @@ class ModelManager:
         self.object_detector = None
 
     def _get_models_dir(self):
+        """Cherche les modèles à côté de l'exécutable, puis dans le paquet PyInstaller."""
         if getattr(sys, 'frozen', False):
-            return os.path.join(os.path.dirname(sys.executable), "models")
+            beside = os.path.join(os.path.dirname(sys.executable), "models")
+            if os.path.isfile(os.path.join(beside, "yolov8n.onnx")):
+                return beside
         return resource_path("models")
 
     def load_models(self, use_gpu=False, status_callback=None):
@@ -78,6 +81,11 @@ class ModelManager:
         if waste_ok:
             self.classifier_waste.set_class_names(
                ['Organique', 'Textile', 'Verre', 'Plastique', 'Canette'])
+
+        states = {"DINOv2": dino_ok, "Détecteur YOLO": det_ok,
+                  "Classifieur poissons": fish_ok, "Détecteur d'anomalies": anom_ok}
+        self.missing = [name for name, ok in states.items() if not ok]
+        print(f"Modèles : {self.models_dir} ; en échec : {self.missing}")
 
         if dino_ok and (fish_ok or waste_ok) and anom_ok:
             if status_callback:
