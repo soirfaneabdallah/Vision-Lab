@@ -1,385 +1,515 @@
-"""Orchestration des sources vidéo et du pipeline d'analyse de Vision Lab.
-
-Ce module sépare explicitement le lecteur de fichiers (Qt Multimedia) du
-lecteur de caméras (OpenCV/flux smartphone). Il conserve l'API attendue par
-main_window.py et PlayerControls.
-"""
-from __future__ import annotations
-
-import logging
 import os
-import time
-from datetime import datetime
-from typing import Optional
-
+import datetime
 import cv2
-import numpy as np
-from PySide6.QtCore import QObject, QTimer, Signal
+import ffmpeg
+import ctypes
+import platform
 
-from fishid.core.qt_video_reader import QtVideoReader
+from PySide6.QtCore import QObject, Signal, QTimer
+
+from fishid.helpers import get_color_for_class
 from fishid.core.video_reader import VideoReader
+from fishid.core.qt_video_reader import QtVideoReader
+from fishid.core.tracker_wrapper import BoTSORTWrapper
+from fishid.core.inference_worker import InferenceWorker
 from fishid.core.detection import Detection
 
-
-_LOG = logging.getLogger(__name__)
+def windows_short_path(path):
+    if platform.system().lower() != "windows":
+        return path
+    buf = ctypes.create_unicode_buffer(260)
+    r = ctypes.windll.kernel32.GetShortPathNameW(path, buf, 260)
+    return buf.value if r else path
 
 
 class VideoHandler(QObject):
-    """Gère lecture, inférence, annotations, captures et historique."""
-
     frame_ready = Signal(object)
     progress_updated = Signal(int, int, float)
     video_opened = Signal(str, int, float)
     playback_finished = Signal()
     error_occurred = Signal(str)
+    detection_added = Signal(str, float, str)
+    tracks_changed = Signal(object, str)
+    image_saved = Signal(str, str)
     processing_started = Signal()
     processing_stopped = Signal()
     buffering_started = Signal()
     buffering_finished = Signal()
     detections_updated = Signal(object)
-    tracks_changed = Signal(object, str)
 
-    def __init__(self, model_manager, duplicate_checker, session_history,
-                 spinner=None, video_viewer=None, parent=None):
-        super().__init__(parent)
+    def __init__(self, model_manager, duplicate_checker, session_history, spinner=None, video_viewer=None):
+        super().__init__()
         self.model_manager = model_manager
         self.duplicate_checker = duplicate_checker
         self.session_history = session_history
         self.spinner = spinner
         self.video_viewer = video_viewer
 
-        # Les deux lecteurs ont des rôles distincts. camera_reader gère webcam,
-        # IP et smartphone ; QtVideoReader gère les fichiers avec audio.
-        self.video_reader_cam = VideoReader(self)
         self.video_reader_file = QtVideoReader()
-        # Compatibilité avec les anciennes méthodes de VideoReader.
-        self.video_reader_cam.video_reader_file = self.video_reader_file
-
-        self.video_reader_cam.frame_ready.connect(self._on_camera_frame)
-        self.video_reader_cam.progress_updated.connect(self._forward_progress)
-        self.video_reader_cam.video_opened.connect(self._forward_video_opened)
-        self.video_reader_cam.playback_finished.connect(self._on_playback_finished)
-        self.video_reader_cam.error_occurred.connect(self.error_occurred)
-
-        self.video_reader_file.frame_ready.connect(self._on_file_frame)
-        self.video_reader_file.progress_updated.connect(self._forward_progress)
-        self.video_reader_file.video_opened.connect(self._forward_video_opened)
-        self.video_reader_file.playback_finished.connect(self._on_playback_finished)
-        self.video_reader_file.error_occurred.connect(self.error_occurred)
-
+        self.video_reader_cam = VideoReader()
         self.current_reader = None
         self.current_source_name = ""
+
+        self.tracker = None
+        self.track_labels = {}
+        self.inference_worker = None
         self.current_mode = "fish"
-        self.is_playing = False
-        self.is_processing = False
+        self.frame_interval = 10
+        self.conf_threshold = 0.4
+        self.anomaly_threshold = 0.2
+        self.save_predictions = False
+        self.direct_classifier = None
+        self.use_gpu = False
+        self.session_prefix = ""
+        self.last_annotated_frame = None
         self.tracking_enabled = True
         self.annotations_enabled = True
-        self.direct_classifier = None
-        self.last_frame = None
-        self.last_annotated_frame = None
-        self.detections_history = []
-        self.session_prefix = ""
-        self.fps = 30.0
-        self.frame_interval = 1
-        self.conf_threshold = 0.25
-        self.anomaly_threshold = 0.9
-        self.save_predictions = True
-        self.save_mode = "best"
-        self.use_gpu = False
-        self.processing_speed = 1.0
+        self.is_playing = False
+        self.position_slider_max = 0
+        self.fps = 0
+
         self.buffer_enabled = True
-        self.buffer_frames = 60
-        self._frame_counter = 0
-        self._last_emit_time = 0.0
-        self._last_detection_objects = []
-        self._session_started_at = datetime.now()
+        self.buffer_target_size = 60
+        self.frame_buffer = []
+        self.buffering = True
+        self.display_timer = None
+        self.sound_paused = False
+        self.current_frame_idx = 0
 
-        self._progress_timer = QTimer(self)
-        self._progress_timer.setInterval(100)
-        self._progress_timer.timeout.connect(self._emit_live_progress)
+        self._fallback_attempted = False
+        self._load_timeout = None
+        self._opencv_cap = None
+        self._loading_from_fallback = False
 
-    # ------------------------------------------------------------------
-    # Configuration
-    # ------------------------------------------------------------------
-    def set_settings(self, mode="fish", frame_interval=1, conf_threshold=0.25,
-                     anomaly_threshold=0.9, save_predictions=True,
-                     save_mode="best", use_gpu=False, **kwargs):
-        self.current_mode = mode
-        self.frame_interval = max(1, int(frame_interval))
-        self.conf_threshold = float(conf_threshold)
-        self.anomaly_threshold = float(anomaly_threshold)
-        self.save_predictions = bool(save_predictions)
-        self.save_mode = save_mode
-        self.use_gpu = bool(use_gpu)
-        try:
-            self.duplicate_checker.set_save_mode(save_mode)
-        except Exception:
-            _LOG.exception("Impossible d'appliquer le mode de sauvegarde")
+        self.detections_history = []
 
-    def set_buffer_settings(self, enabled=True, frames=60):
-        self.buffer_enabled = bool(enabled)
-        self.buffer_frames = max(1, int(frames))
+        self.buffering_started.connect(self._on_buffering_started)
+        self.buffering_finished.connect(self._on_buffering_finished)
+        self.direct_classifier = self.model_manager.get_waste_direct_classifier()
 
-    def get_current_source_name(self):
-        return self.current_source_name or "Source inconnue"
+    def set_buffer_settings(self, enabled, frames):
+        self.buffer_enabled = enabled
+        self.buffer_target_size = frames if enabled else 0
+        if not enabled:
+            self.buffering = False
 
-    def activate_camera_source(self, reader=None, source_name=None):
-        self.stop_processing()
-        self.current_reader = reader or self.video_reader_cam
-        self.current_source_name = source_name or getattr(self.current_reader, "video_path", "Caméra") or "Caméra"
-        self.fps = float(getattr(self.current_reader, "fps", 0) or 30.0)
-        self._reset_session()
-        return True
+    def _on_buffering_started(self):
+        if self.spinner:
+            self.spinner.set_text("Pré-traitement vidéo...")
+            self.spinner.start()
 
-    # ------------------------------------------------------------------
-    # Source management
-    # ------------------------------------------------------------------
-    def load_video(self, path: str) -> bool:
-        self.stop_processing()
-        self.video_reader_cam.pause()
-        self.video_reader_file.close()
-        self.current_reader = self.video_reader_file
-        self.current_source_name = os.path.basename(path)
-        self._reset_session()
-        try:
-            self.video_reader_file.open_media(os.path.abspath(path))
-            return True
-        except Exception as exc:
-            self.current_reader = None
-            self.error_occurred.emit(f"Impossible de charger la vidéo : {exc}")
-            return False
+    def _on_buffering_finished(self):
+        self.buffering = False
+        if self.spinner:
+            self.spinner.stop()
+        self._stop_display_timer()
+        self._start_display_timer()
+        if self.current_reader:
+            self.current_reader.play()
+        self.error_occurred.emit("✅ Buffer prêt, lecture avec annotations")
 
-    def load_webcam(self, camera_id=0) -> bool:
-        self.stop_processing()
-        self.video_reader_file.pause()
-        if not self.video_reader_cam.open_webcam(camera_id):
-            return False
-        self.activate_camera_source(self.video_reader_cam, f"Webcam {camera_id}")
-        return True
-
-    # ------------------------------------------------------------------
-    # Playback and processing
-    # ------------------------------------------------------------------
-    def start_processing(self):
-        if self.current_reader is None:
-            # Une caméra peut avoir été ouverte juste avant l'appel.
-            if self.video_reader_cam.remote_server or self.video_reader_cam.cap:
-                self.activate_camera_source(self.video_reader_cam)
-            else:
-                self.error_occurred.emit("Aucune source vidéo n'est ouverte.")
-                return False
-
-        if self.is_processing:
-            if not self.is_playing:
-                self._play_reader()
-            return True
-
-        self.is_processing = True
-        self.is_playing = True
-        self._progress_timer.start()
-        self.processing_started.emit()
-        self._play_reader()
-        return True
-
-    def _play_reader(self):
-        if self.current_reader is None:
+    def _disconnect_signals(self, reader):
+        if reader is None:
             return
         try:
-            self.current_reader.play()
-            self.is_playing = True
-        except Exception as exc:
-            self.is_playing = False
-            self.error_occurred.emit(f"Impossible de démarrer la lecture : {exc}")
+            reader.frame_ready.disconnect(self._on_new_frame)
+            reader.progress_updated.disconnect(self._on_progress_updated)
+            reader.video_opened.disconnect(self._on_video_opened)
+            reader.error_occurred.disconnect(self.error_occurred.emit)
+            reader.playback_finished.disconnect(self._on_playback_finished)
+        except (TypeError, RuntimeError):
+            pass
+
+    def _connect_signals(self, reader):
+        if reader is None:
+            return
+        reader.frame_ready.connect(self._on_new_frame)
+        reader.progress_updated.connect(self._on_progress_updated)
+        reader.video_opened.connect(self._on_video_opened)
+        reader.error_occurred.connect(self.error_occurred.emit)
+        reader.playback_finished.connect(self._on_playback_finished)
+
+    def _release_all_readers(self):
+        try:
+            if self.video_reader_file:
+                self.video_reader_file.close()
+        except Exception:
+            pass
+        try:
+            if self.video_reader_cam and hasattr(self.video_reader_cam, "cap") and self.video_reader_cam.cap is not None:
+                self.video_reader_cam.cap.release()
+                self.video_reader_cam.cap = None
+        except Exception:
+            pass
+        try:
+            if self._opencv_cap is not None:
+                self._opencv_cap.release()
+                self._opencv_cap = None
+        except Exception:
+            pass
+
+    def _stop_display_timer(self):
+        if self.display_timer and self.display_timer.isActive():
+            self.display_timer.stop()
+        self.display_timer = None
+
+    def _start_display_timer(self):
+        if self.display_timer is None:
+            self.display_timer = QTimer()
+            self.display_timer.timeout.connect(self._display_next_frame)
+        if not self.display_timer.isActive():
+            self.display_timer.start(int(1000 / 30))
+
+    def _stop_completely(self):
+        if self.current_reader:
+            self._disconnect_signals(self.current_reader)
+            try:
+                self.current_reader.stop()
+            except Exception:
+                pass
+
+        self.stop_processing()
+        self._stop_display_timer()
+
+        self.tracker = None
+        self.track_labels.clear()
+        self.is_playing = False
+        self.frame_buffer.clear()
+        self.buffering = True
+        self.sound_paused = False
+        self.detections_history = []
+
+        self._release_all_readers()
+
+    def load_video(self, path):
+        self._stop_completely()
+        self._fallback_attempted = False
+        self._loading_from_fallback = False
+
+        abs_path = os.path.abspath(path)
+        if not os.path.exists(abs_path):
+            self.error_occurred.emit(f"❌ Fichier introuvable: {abs_path}")
+            return False
+
+        print("RAW PATH:", repr(path))
+        print("ABS PATH:", repr(abs_path))
+
+        cap = cv2.VideoCapture(abs_path)
+        if not cap.isOpened():
+            self.error_occurred.emit("❌ OpenCV ne peut pas ouvrir cette vidéo.")
+            return False
+
+        fourcc = int(cap.get(cv2.CAP_PROP_FOURCC))
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+
+        codec = "".join([chr((fourcc >> 8 * i) & 0xFF) for i in range(4)])
+        print("FOURCC:", codec, fourcc)
+        print("FPS:", fps, "FRAMES:", total, "SIZE:", width, "x", height)
+
+        cap.release()
+        return self._try_fallback(abs_path)
+
+    def load_webcam(self, index=0):
+        self._stop_completely()
+        self.current_reader = self.video_reader_cam
+        self.current_source_name = f"webcam_{index}"
+        self._connect_signals(self.current_reader)
+        self.current_reader.video_path = self.current_source_name
+        return self.current_reader.open_webcam(index)
+
+    def load_ip_camera(self, url):
+        self._stop_completely()
+        self.current_reader = self.video_reader_cam
+        self.current_source_name = url
+        self._connect_signals(self.current_reader)
+        self.current_reader.video_path = url
+        return self.current_reader.open_ip_camera(url)
+
+    def get_current_source_name(self):
+        return self.current_source_name
+
+    def get_video_widget(self):
+        if hasattr(self.video_reader_file, "get_widget"):
+            return self.video_reader_file.get_widget()
+        return None
+
+    def start_processing(self):
+        if self.current_reader is None:
+            self.error_occurred.emit("⚠️ Aucune source chargée.")
+            return
+
+        if isinstance(self.current_reader, QtVideoReader):
+            if not getattr(self.current_reader, "video_path", None):
+                self.error_occurred.emit("⚠️ Aucune vidéo chargée.")
+                return
+        else:
+            if getattr(self.current_reader, "cap", None) is None and getattr(self.current_reader, "remote_server", None) is None:
+                self.error_occurred.emit("⚠️ Aucune source chargée.")
+                return
+
+        self.stop_processing()
+        try:
+            self.current_reader.stop()
+        except Exception:
+            pass
+
+        self.duplicate_checker.reset()
+        self.track_labels.clear()
+        self.frame_buffer.clear()
+        self.sound_paused = False
+        self.current_frame_idx = 0
+        self.detections_history = []
+
+        if self.buffer_enabled and self.buffer_target_size > 0:
+            self.buffering = True
+            self.buffering_started.emit()
+        else:
+            self.buffering = False
+
+        classifier = self.model_manager.get_classifier(self.current_mode)
+        if classifier.session is None:
+            classifier.load_model(use_gpu=self.use_gpu)
+
+        fps = getattr(self.current_reader, "fps", 30) or 30
+        self.tracker = BoTSORTWrapper(
+            lost_track_buffer=30,
+            frame_rate=fps,
+            track_activation_threshold=0.6,
+            minimum_consecutive_frames=2,
+            high_conf_det_threshold=0.5,
+            enable_cmc=False,
+            cmc_method="sparseOptFlow",
+            cmc_downscale=2,
+        )
+
+        source_name = self.current_source_name or "source"
+        clean_name = source_name.replace(".mp4", "").replace(".avi", "").replace(".mkv", "")[:20]
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        self.session_prefix = f"{clean_name}_{timestamp}_"
+        self.duplicate_checker.set_session_prefix(self.session_prefix)
+
+        self.current_reader.play()
+        self.is_playing = True
+        self.processing_started.emit()
 
     def stop_processing(self):
-        was_active = self.is_processing or self.is_playing
-        self.is_processing = False
-        self.is_playing = False
-        self._progress_timer.stop()
-        if self.current_reader is not None:
+        if self.inference_worker and self.inference_worker.isRunning():
+            self.inference_worker.quit()
+            self.inference_worker.wait(2000)
+            self.inference_worker = None
+
+        self._stop_display_timer()
+
+        if self.current_reader:
             try:
                 self.current_reader.pause()
             except Exception:
+                pass
+            if self.sound_paused and hasattr(self.current_reader, "set_muted"):
                 try:
-                    self.current_reader.stop()
+                    self.current_reader.set_muted(False)
                 except Exception:
                     pass
-        if was_active:
-            self.processing_stopped.emit()
 
-    def toggle_play_pause(self):
-        if self.is_playing:
-            self.stop_processing()
-        else:
-            self.start_processing()
-
-    def seek(self, frame_idx):
-        if self.current_reader is None:
-            return
-        try:
-            frame_idx = max(0, int(frame_idx))
-            # QtVideoReader attend une position en millisecondes ; VideoReader
-            # (webcam/flux smartphone) attend un index de frame.
-            if self.current_reader is self.video_reader_file:
-                position_ms = int(frame_idx / max(self.fps, 1.0) * 1000.0)
-                self.current_reader.seek(position_ms)
-            else:
-                self.current_reader.seek(frame_idx)
-        except Exception as exc:
-            _LOG.warning("Seek impossible : %s", exc)
-
-    def _on_playback_finished(self):
+        self.tracker = None
+        self.track_labels.clear()
         self.is_playing = False
-        self.is_processing = False
-        self._progress_timer.stop()
-        self.playback_finished.emit()
         self.processing_stopped.emit()
 
-    # ------------------------------------------------------------------
-    # Frame pipeline
-    # ------------------------------------------------------------------
-    def _on_camera_frame(self, frame, frame_idx):
-        self._handle_frame(frame, frame_idx)
-
-    def _on_file_frame(self, frame, frame_idx):
-        self._handle_frame(frame, frame_idx)
-
-    def _handle_frame(self, frame, frame_idx):
-        if frame is None or not isinstance(frame, np.ndarray) or frame.size == 0:
-            return
-        self.last_frame = frame.copy()
-        self._frame_counter += 1
-        if not self.is_processing:
-            self.last_annotated_frame = frame.copy()
-            self.frame_ready.emit(frame.copy())
+    def toggle_play_pause(self):
+        if self.tracker is None:
+            self.start_processing()
             return
 
-        if self._frame_counter % self.frame_interval == 0:
-            try:
-                annotated, observations = self._analyse_frame(frame, int(frame_idx))
-            except Exception as exc:
-                _LOG.exception("Erreur d'analyse de frame")
-                self.error_occurred.emit(f"Erreur pendant l'analyse : {exc}")
-                annotated, observations = frame.copy(), []
+        if self.current_reader:
+            if self.is_playing:
+                self.current_reader.pause()
+                self.is_playing = False
+                self._stop_display_timer()
+            else:
+                self.current_reader.play()
+                self.is_playing = True
+                if not self.buffering and self.frame_buffer:
+                    self._start_display_timer()
+
+    def seek(self, frame_idx: int):
+        if self.current_reader is None:
+            return
+
+        if self.display_timer and self.display_timer.isActive():
+            self.display_timer.stop()
+
+        self.frame_buffer.clear()
+        self.current_frame_idx = frame_idx
+
+        if isinstance(self.current_reader, QtVideoReader):
+            if self.fps > 0:
+                ms = int(frame_idx / self.fps * 1000)
+                self.current_reader.seek(ms)
         else:
-            annotated, observations = frame.copy(), []
+            self.current_reader.seek(frame_idx)
 
-        if not self.annotations_enabled:
-            annotated = frame.copy()
-        self.last_annotated_frame = annotated.copy()
-        self.frame_ready.emit(annotated)
-        if observations:
-            self._last_detection_objects = observations
-            self.detections_history.extend(observations)
-            self.detections_updated.emit(self.detections_history)
-            self.tracks_changed.emit(observations, self.current_source_name)
+        self.progress_updated.emit(frame_idx, self.position_slider_max, self.fps)
 
-    def _analyse_frame(self, frame, frame_idx):
-        detector = getattr(self.model_manager, "object_detector", None)
+        if not self.buffering:
+            self._start_display_timer()
+
+    def set_settings(self, mode, frame_interval, conf_threshold, anomaly_threshold,
+                     save_predictions, save_mode, use_gpu):
+        self.current_mode = mode
+        self.frame_interval = frame_interval
+        self.conf_threshold = conf_threshold
+        self.anomaly_threshold = anomaly_threshold
+        self.save_predictions = save_predictions
+        self.use_gpu = use_gpu
+        self.duplicate_checker.set_save_mode(save_mode)
+
+    def _on_video_opened(self, name, total_frames, fps):
+        self.fps = fps or 30
+        self.position_slider_max = total_frames
+        self.video_opened.emit(name, total_frames, self.fps)
+        self.progress_updated.emit(0, total_frames, self.fps)
+
+    def _on_progress_updated(self, current, total, fps):
+        self.fps = fps or self.fps or 30
+        self.position_slider_max = total
+        self.progress_updated.emit(current, total, self.fps)
+
+    def _on_new_frame(self, frame, frame_idx):
+        self.current_frame_idx = frame_idx
+
+        if self.buffering and self.buffer_enabled:
+            self.frame_ready.emit(frame)
+            self._process_frame(frame, frame_idx, store_in_buffer=True)
+            if len(self.frame_buffer) >= self.buffer_target_size:
+                self.buffering_finished.emit()
+        else:
+            self._process_frame(frame, frame_idx, store_in_buffer=False)
+            if self.last_annotated_frame is not None:
+                self.frame_ready.emit(self.last_annotated_frame)
+
+    def _process_frame(self, frame, frame_idx, store_in_buffer=False):
+        if self.tracker is None:
+            if store_in_buffer:
+                self.frame_buffer.append(frame)
+            return
+
+        detections = self.model_manager.object_detector.detect_objects(frame)
+        tracks = self.tracker.update(detections, frame)
+
         annotated = frame.copy()
-        observations = []
-        if detector is None or not getattr(detector, "session", None):
-            return annotated, observations
+        if self.tracking_enabled:
+            for trk in tracks:
+                bbox = trk["bbox"]
+                tid = trk["track_id"]
+                label = self.track_labels.get(tid, "?")
+                color = get_color_for_class(label)
+                cv2.rectangle(annotated, (bbox[0], bbox[1]), (bbox[2], bbox[3]), color, 2)
+                if self.annotations_enabled:
+                    cv2.putText(annotated, f"ID:{tid} {label}", (bbox[0], bbox[1] - 10),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
 
-        raw_detections = detector.detect_objects(frame)
-        extractor = getattr(self.model_manager, "dinov2", None)
-        anomaly_model = getattr(self.model_manager, "anomaly_detector", None)
-        classifier = self.model_manager.get_classifier(self.current_mode)
-        direct = self.direct_classifier if self.current_mode == "waste" else None
-        now_ms = int(time.time() * 1000)
+        self.last_annotated_frame = annotated
 
-        for index, item in enumerate(raw_detections):
-            bbox = [int(v) for v in item.get("bbox", [0, 0, 0, 0])]
-            x1, y1, x2, y2 = bbox
-            h, w = frame.shape[:2]
-            x1, x2 = max(0, x1), min(w, x2)
-            y1, y2 = max(0, y1), min(h, y2)
-            if x2 <= x1 or y2 <= y1:
-                continue
-            crop = frame[y1:y2, x1:x2].copy()
-            if crop.size == 0:
-                continue
+        if store_in_buffer:
+            self.frame_buffer.append(annotated)
 
-            class_name = item.get("class_name", "Objet")
-            confidence = float(item.get("confidence", 0.0))
-            class_id = int(item.get("class_id", index))
+        tracks_to_classify = []
+        if frame_idx % self.frame_interval == 0:
+            if self.inference_worker is None or not self.inference_worker.isRunning():
+                tracks_to_classify = [
+                    trk for trk in tracks
+                    if self.track_labels.get(trk["track_id"], "?") in ("?", "Incertain")
+                ]
 
-            try:
-                result = None
-                if direct is not None and getattr(direct, "session", None) is not None:
-                    if getattr(direct, "input_type", "image") == "image" and hasattr(direct, "classify_image"):
-                        result = direct.classify_image(crop)
-                    elif extractor is not None:
-                        features = extractor.extract_features(crop)
-                        if features is not None and hasattr(direct, "classify_from_features"):
-                            result = direct.classify_from_features(features)
-                elif extractor is not None and classifier is not None:
-                    features = extractor.extract_features(crop)
-                    if features is not None:
-                        anomalous = False
-                        if anomaly_model is not None:
-                            try:
-                                anomalous = bool(anomaly_model.is_anomaly(features))
-                            except Exception:
-                                anomalous = False
-                        if anomalous:
-                            result = {"class_name": "Inconnu", "confidence": 1.0}
-                        else:
-                            result = classifier.classify_from_features(features)
-                if result:
-                    class_name = str(result.get("class_name", class_name))
-                    confidence = float(result.get("confidence", confidence))
-                    if confidence < self.conf_threshold:
-                        class_name = "Incertain"
-            except Exception as exc:
-                _LOG.debug("Classification d'objet ignorée : %s", exc)
+        if tracks_to_classify:
+            classifier = self.model_manager.get_classifier(self.current_mode)
+            use_direct = (self.current_mode == "waste" and self.direct_classifier is not None)
 
-            if self.annotations_enabled:
-                color = (0, 190, 80) if class_name not in ("Inconnu", "Incertain") else (0, 0, 220)
-                cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 2)
-                cv2.putText(annotated, f"{class_name} {confidence:.0%}",
-                            (x1, max(20, y1 - 8)), cv2.FONT_HERSHEY_SIMPLEX,
-                            0.55, color, 2, cv2.LINE_AA)
-
-            observation = Detection(
+            worker = InferenceWorker(
+                frame,
+                tracks_to_classify,
+                self.model_manager.dinov2,
+                self.model_manager.anomaly_detector,
+                classifier,
+                self.conf_threshold,
+                self.anomaly_threshold,
+                self.current_mode,
+                video_name=self.current_source_name,
                 frame_idx=frame_idx,
-                timestamp_ms=now_ms,
-                class_id=class_id,
-                class_name=class_name,
-                confidence=confidence,
-                bbox=[x1, y1, x2, y2],
+                use_direct_classifier=use_direct
             )
-            observations.append(observation)
-            if self.save_predictions and class_name not in ("Incertain", "Objet"):
-                try:
-                    self.duplicate_checker.save_image(
-                        crop, class_name, self.current_source_name,
-                        frame_idx, confidence
-                    )
-                except Exception:
-                    _LOG.exception("Échec de sauvegarde d'une prédiction")
-        return annotated, observations
+            if use_direct:
+                worker.direct_classifier = self.direct_classifier
+            worker.result_ready.connect(self._on_inference_result)
+            worker.start()
+            self.inference_worker = worker
 
-    def process_single_image(self, image, source_name="Image"):
-        if image is None or not isinstance(image, np.ndarray) or image.size == 0:
-            self.error_occurred.emit("Image vide ou invalide.")
-            return []
-        self.current_source_name = os.path.basename(str(source_name)) or "Image"
-        self._reset_session()
-        annotated, observations = self._analyse_frame(image.copy(), 0)
-        self.last_frame = image.copy()
-        self.last_annotated_frame = annotated.copy()
-        if not self.annotations_enabled:
-            annotated = image.copy()
-        self.frame_ready.emit(annotated)
-        self.detections_history.extend(observations)
-        self.detections_updated.emit(self.detections_history)
-        self.tracks_changed.emit(observations, self.current_source_name)
-        return observations
+    def _on_inference_result(self, track_id, class_name, confidence, cropped_image, frame_idx, bbox=None):
+        self.track_labels[track_id] = class_name
+        self.detection_added.emit(class_name, confidence, "")
 
-    # ------------------------------------------------------------------
-    # UI actions and utilities
-    # ------------------------------------------------------------------
+        if bbox is None:
+            bbox = [0, 0, 0, 0]
+
+        detection = Detection(
+            frame_idx=frame_idx,
+            timestamp_ms=int(datetime.datetime.now().timestamp() * 1000),
+            class_id=track_id,
+            class_name=class_name,
+            confidence=confidence,
+            bbox=bbox
+        )
+        self.detections_history.append(detection)
+        self.tracks_changed.emit(self.detections_history, self.current_source_name)
+
+        if self.save_predictions and cropped_image is not None and class_name not in ("Incertain",):
+            self.duplicate_checker.save_image(
+                image=cropped_image,
+                class_name=class_name,
+                video_name=self.current_source_name,
+                frame_idx=frame_idx,
+                confidence=confidence
+            )
+            self.image_saved.emit(class_name, "")
+
+    def _on_playback_finished(self):
+        if self.position_slider_max > 0:
+            QTimer.singleShot(100, self._force_progress_to_end)
+
+        if self.detections_history:
+            frames_dict = {}
+            for det in self.detections_history:
+                frames_dict.setdefault(det.frame_idx, []).append(det)
+
+            detections_by_frame = [frames_dict[idx] for idx in sorted(frames_dict.keys())]
+            self.detections_updated.emit(detections_by_frame)
+            self.error_occurred.emit(f"✅ {len(self.detections_history)} détections transmises")
+
+        if self.frame_buffer:
+            self.error_occurred.emit("🎵 Son terminé, fin du traitement en cours...")
+        else:
+            self.stop_processing()
+            self.playback_finished.emit()
+
+    def _force_progress_to_end(self):
+        if self.position_slider_max > 0:
+            self.progress_updated.emit(self.position_slider_max, self.position_slider_max, self.fps)
+
+    def capture_current_frame(self):
+        if self.last_annotated_frame is not None:
+            capture_dir = os.path.join(self.duplicate_checker.output_dir, "captures")
+            os.makedirs(capture_dir, exist_ok=True)
+            timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+            filename = f"capture_{timestamp}.png"
+            path = os.path.join(capture_dir, filename)
+            cv2.imwrite(path, self.last_annotated_frame)
+            return filename
+        return None
+
     def toggle_tracking(self):
         self.tracking_enabled = not self.tracking_enabled
         return self.tracking_enabled
@@ -388,56 +518,226 @@ class VideoHandler(QObject):
         self.annotations_enabled = not self.annotations_enabled
         return self.annotations_enabled
 
-    def capture_current_frame(self):
-        frame = self.last_annotated_frame if self.last_annotated_frame is not None else self.last_frame
-        if frame is None:
-            return None
-        try:
-            capture_dir = os.path.join(self.duplicate_checker.output_dir, "captures")
-            os.makedirs(capture_dir, exist_ok=True)
-            filename = os.path.join(capture_dir, f"capture_{datetime.now():%Y%m%d_%H%M%S_%f}.jpg")
-            if cv2.imwrite(filename, frame):
-                return filename
-        except Exception:
-            _LOG.exception("Échec de capture")
-        return None
-
-    def _forward_progress(self, current, total, fps):
-        self.fps = float(fps or self.fps or 30.0)
-        self.progress_updated.emit(int(current), int(total), self.fps)
-
-    def _forward_video_opened(self, name, total, fps):
-        self.current_source_name = str(name or self.current_source_name)
-        self.fps = float(fps or 30.0)
-        self.video_opened.emit(self.current_source_name, int(total), self.fps)
-
-    def _emit_live_progress(self):
-        if self.current_reader is None:
-            return
-        current = int(getattr(self.current_reader, "current_frame_idx", 0))
-        total = int(getattr(self.current_reader, "total_frames", 1_000_000))
-        self.progress_updated.emit(current, total, self.fps or 30.0)
-
-    def _reset_session(self):
-        self.detections_history = []
-        self._last_detection_objects = []
-        self._frame_counter = 0
-        self._session_started_at = datetime.now()
-        self.session_prefix = datetime.now().strftime("session_%Y%m%d_%H%M%S")
-        try:
-            self.duplicate_checker.set_session_prefix(self.session_prefix)
-            self.duplicate_checker.reset()
-            self.duplicate_checker.set_save_mode(self.save_mode)
-        except Exception:
-            _LOG.exception("Impossible de réinitialiser le gestionnaire de doublons")
-
-    def close(self):
+    def process_single_image(self, image, source_name):
         self.stop_processing()
+        self.current_source_name = source_name
+        self.track_labels.clear()
+        self.duplicate_checker.reset()
+        self.frame_buffer.clear()
+        self.detections_history = []
+
+        classifier = self.model_manager.get_classifier(self.current_mode)
+        if classifier.session is None:
+            classifier.load_model(use_gpu=self.use_gpu)
+
+        self.tracker = BoTSORTWrapper(
+            lost_track_buffer=30,
+            frame_rate=30,
+            track_activation_threshold=0.6,
+            minimum_consecutive_frames=2,
+            high_conf_det_threshold=0.5,
+            enable_cmc=False,
+        )
+
+        self.model_manager.object_detector.conf_threshold = self.conf_threshold
+        detections = self.model_manager.object_detector.detect_objects(image)
+        tracks = self.tracker.update(detections, image)
+
+        annotated = image.copy()
+        for trk in tracks:
+            bbox = trk["bbox"]
+            tid = trk["track_id"]
+            label = self.track_labels.get(tid, "?")
+            color = get_color_for_class(label)
+            cv2.rectangle(annotated, (bbox[0], bbox[1]), (bbox[2], bbox[3]), color, 2)
+            cv2.putText(annotated, f"ID:{tid} {label}", (bbox[0], bbox[1] - 10),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+
+        self.frame_ready.emit(annotated)
+        self.last_annotated_frame = annotated
+
+        tracks_to_classify = [
+            trk for trk in tracks
+            if self.track_labels.get(trk["track_id"], "?") in ("?", "Incertain")
+        ]
+
+        if tracks_to_classify:
+            worker = InferenceWorker(
+                image,
+                tracks_to_classify,
+                self.model_manager.dinov2,
+                self.model_manager.anomaly_detector,
+                classifier,
+                self.conf_threshold,
+                self.anomaly_threshold,
+                self.current_mode,
+                video_name=source_name,
+                frame_idx=0
+            )
+            worker.result_ready.connect(self._on_inference_result_single)
+            worker.start()
+            worker.wait()
+
+        if self.track_labels:
+            annotated2 = image.copy()
+            for trk in tracks:
+                bbox = trk["bbox"]
+                tid = trk["track_id"]
+                label = self.track_labels.get(tid, "?")
+                color = get_color_for_class(label)
+                cv2.rectangle(annotated2, (bbox[0], bbox[1]), (bbox[2], bbox[3]), color, 2)
+                cv2.putText(annotated2, f"ID:{tid} {label}", (bbox[0], bbox[1] - 10),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+            self.frame_ready.emit(annotated2)
+
+        if self.detections_history:
+            self.detections_updated.emit(self.detections_history)
+
+        self.tracker = None
+        self.inference_worker = None
+
+    def _on_inference_result_single(self, track_id, class_name, confidence, cropped_image, frame_idx, bbox=None):
+        self.track_labels[track_id] = class_name
+        self.detection_added.emit(class_name, confidence, "")
+
+        if bbox is None:
+            bbox = [0, 0, 0, 0]
+
+        detection = Detection(
+            frame_idx=frame_idx,
+            timestamp_ms=int(datetime.datetime.now().timestamp() * 1000),
+            class_id=track_id,
+            class_name=class_name,
+            confidence=confidence,
+            bbox=bbox
+        )
+        self.detections_history.append(detection)
+        self.tracks_changed.emit(self.detections_history, self.current_source_name)
+
+        if self.save_predictions and cropped_image is not None and class_name not in ("Incertain",):
+            self.duplicate_checker.save_image(
+                image=cropped_image,
+                class_name=class_name,
+                video_name=self.current_source_name,
+                frame_idx=frame_idx,
+                confidence=confidence
+            )
+            self.image_saved.emit(class_name, "")
+
+    def _on_qt_reader_error(self, error_string):
+        if "Unsupported media" in error_string or "codec" in error_string.lower():
+            if not self._loading_from_fallback:
+                if self._load_timeout is not None:
+                    self._load_timeout.stop()
+                self._try_fallback(self.current_source_name)
+
+    def _check_media_loaded(self, path):
+        if not hasattr(self.current_reader, "_media_loaded") or not self.current_reader._media_loaded:
+            self._try_fallback(path)
+
+    def _try_fallback(self, path):
+        if self._loading_from_fallback:
+            return False
+
+        self._loading_from_fallback = True
+        self._release_all_readers()
+
+        abs_path = os.path.abspath(path)
+        if not os.path.exists(abs_path):
+            self.error_occurred.emit(f"❌ Fichier introuvable : {abs_path}")
+            self._loading_from_fallback = False
+            return False
+
+        if self._open_with_cv2_reader(abs_path):
+            self._loading_from_fallback = False
+            return True
+
+        converted = self._convert_video_to_h264(abs_path)
+        if converted and os.path.exists(converted):
+            self._loading_from_fallback = False
+            return self.load_video(converted)
+
+        self.error_occurred.emit(
+            f"❌ Échec chargement vidéo : {abs_path}\n"
+            f"Causes possibles :\n"
+            f"- codec non supporté\n"
+            f"- OpenCV sans FFMPEG\n"
+            f"- fichier corrompu\n"
+            f"- format exotique"
+        )
+        self._loading_from_fallback = False
+        return False
+
+    def _open_with_cv2_reader(self, abs_path):
+        cap = cv2.VideoCapture(abs_path)
+        if not cap.isOpened():
+            cap.release()
+            return False
+
+        self._opencv_cap = cap
+        self.current_reader = VideoReader()
+        self.current_reader.cap = cap
+        self.current_reader.video_path = abs_path
+        self.current_reader.total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        self.current_reader.fps = cap.get(cv2.CAP_PROP_FPS) or 30
+        self.current_reader.frame_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        self.current_reader.frame_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        self.current_reader.is_playing = False
+
+        self.current_source_name = os.path.basename(abs_path)
+        self._connect_signals(self.current_reader)
+
+        self.video_opened.emit(
+            self.current_source_name,
+            self.current_reader.total_frames,
+            self.current_reader.fps
+        )
+        self.progress_updated.emit(0, self.current_reader.total_frames, self.current_reader.fps)
+        self.error_occurred.emit("ℹ️ Vidéo lue avec fallback OpenCV")
+        return True
+
+    def _convert_video_to_h264(self, input_path, output_path=None):
         try:
-            self.video_reader_file.close()
-        except Exception:
-            pass
-        try:
-            self.video_reader_cam.close()
-        except Exception:
-            pass
+            if output_path is None:
+                base, _ = os.path.splitext(input_path)
+                output_path = base + "_h264.mp4"
+
+            (
+                ffmpeg
+                .input(input_path)
+                .output(
+                    output_path,
+                    vcodec="libx264",
+                    acodec="aac",
+                    pix_fmt="yuv420p",
+                    movflags="+faststart"
+                )
+                .overwrite_output()
+                .run(quiet=True)
+            )
+            return output_path
+        except Exception as e:
+            self.error_occurred.emit(f"❌ Échec conversion vidéo: {e}")
+            return None
+    def _start_display_timer(self):
+        if self.display_timer is None:
+            self.display_timer = QTimer()
+            self.display_timer.timeout.connect(self._display_next_frame)
+        if not self.display_timer.isActive():
+            self.display_timer.start(int(1000 / 30))
+
+    def _stop_display_timer(self):
+        if self.display_timer and self.display_timer.isActive():
+            self.display_timer.stop()
+        self.display_timer = None
+
+    def _display_next_frame(self):
+        if self.frame_buffer:
+            frame = self.frame_buffer.pop(0)
+            self.frame_ready.emit(frame)
+            self.progress_updated.emit(self.current_frame_idx, self.position_slider_max, self.fps)
+        else:
+            if not self.sound_paused and self.current_reader and hasattr(self.current_reader, "set_muted"):
+                self.current_reader.set_muted(True)
+                self.sound_paused = True
+                self.error_occurred.emit("⚠️ Traitement trop lent, mise en pause du son...")

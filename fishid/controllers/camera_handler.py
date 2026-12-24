@@ -1,28 +1,19 @@
 # fishid/controllers/camera_handler.py
-"""Gestion des webcams locales, caméras IP et smartphones."""
-
+import sys
 import io
 import logging
-import os
-import re
-import sys
-
 import cv2
 import requests
+import re
+import os
+from PySide6.QtWidgets import QMessageBox, QInputDialog, QDialog, QVBoxLayout, QListWidget, QDialogButtonBox, QListWidgetItem
 from PySide6.QtCore import QThread, Qt
 from PySide6.QtGui import QImage, QPixmap
-from PySide6.QtWidgets import (
-    QDialog,
-    QDialogButtonBox,
-    QListWidget,
-    QListWidgetItem,
-    QMessageBox,
-    QVBoxLayout,
-)
-
 from fishid.core.remote_camera import RemoteCameraServer
 from fishid.ui.camera_dialog import CameraDialog
 
+
+# L'agent ngrok répète ses erreurs toutes les 30 s hors connexion : on les masque.
 logging.getLogger("pyngrok").setLevel(logging.CRITICAL)
 
 
@@ -34,26 +25,21 @@ class CameraHandler:
         self.stop_callback = stop_callback
         self.remote_server = RemoteCameraServer()
         self.remote_server_active = False
-        self._ngrok_started = False
-        self._ngrok_public_url = ""
 
     def _get_available_cameras(self, max_index=5):
+        """Détecte les caméras disponibles (index 0 à max_index-1)."""
         available = []
-        for index in range(max_index):
+        for i in range(max_index):
             old_stderr = sys.stderr
-            cap = None
-            try:
-                with open(os.devnull, "w") as sink:
-                    sys.stderr = sink
-                    cap = cv2.VideoCapture(index, cv2.CAP_DSHOW) if os.name == "nt" else cv2.VideoCapture(index)
-                if cap.isOpened():
-                    ret, _ = cap.read()
-                    if ret:
-                        available.append((index, f"Caméra {index}"))
-            finally:
-                sys.stderr = old_stderr
-                if cap is not None:
-                    cap.release()
+            sys.stderr = open(os.devnull, 'w')
+            cap = cv2.VideoCapture(i)
+            sys.stderr = old_stderr
+            if cap.isOpened():
+                # Test de lecture d'un frame pour valider
+                ret, frame = cap.read()
+                name = f"Caméra {i}" + (" (active)" if ret else "")
+                available.append((i, name))
+                cap.release()
         return available
 
     def start_webcam(self, parent_widget):
@@ -64,152 +50,152 @@ class CameraHandler:
             QMessageBox.warning(parent_widget, "Aucune caméra", "Aucune webcam détectée.")
             return
         if len(cameras) == 1:
-            index = cameras[0][0]
+            idx, _ = cameras[0]
         else:
-            dialog = QDialog(parent_widget)
-            dialog.setWindowTitle("Choisir une webcam")
-            layout = QVBoxLayout(dialog)
-            camera_list = QListWidget()
-            for index, name in cameras:
-                camera_list.addItem(QListWidgetItem(f"{name} (index {index})"))
-            camera_list.setCurrentRow(0)
-            layout.addWidget(camera_list)
-            buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-            buttons.accepted.connect(dialog.accept)
-            buttons.rejected.connect(dialog.reject)
-            layout.addWidget(buttons)
-            if dialog.exec() != QDialog.Accepted or camera_list.currentRow() < 0:
+            dlg = QDialog(parent_widget)
+            dlg.setWindowTitle("Choisir une webcam")
+            layout = QVBoxLayout(dlg)
+            list_widget = QListWidget()
+            for idx, name in cameras:
+                list_widget.addItem(QListWidgetItem(f"{name} (index {idx})"))
+            layout.addWidget(list_widget)
+            btnbox = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            btnbox.accepted.connect(dlg.accept)
+            btnbox.rejected.connect(dlg.reject)
+            layout.addWidget(btnbox)
+            if dlg.exec() != QDialog.Accepted:
                 return
-            index = cameras[camera_list.currentRow()][0]
-
-        if self.video_reader.open_webcam(index):
-            self.app_status(f"Caméra locale {index} activée")
+            selected = list_widget.currentRow()
+            if selected < 0:
+                return
+            idx, _ = cameras[selected]
+        success = self.video_reader.open_webcam(idx)
+        if success:
+            self.app_status(f"📷 Webcam {idx} activée")
             self.processing_callback()
         else:
-            self.app_status("Impossible d'ouvrir la webcam")
-            QMessageBox.warning(parent_widget, "Caméra indisponible", "La webcam n'a pas pu être ouverte.")
+            self.app_status("🔴 Impossible d'ouvrir la webcam")
 
     def start_browser_camera(self, parent_widget):
-        """Démarre le serveur et attend automatiquement le premier frame du téléphone."""
         if self.remote_server_active:
             self.stop_remote_camera()
             return
-
         self.stop_callback()
         self.stop_remote_camera()
-        self.app_status("Démarrage du serveur de caméra distante…")
-
-        if not self.remote_server.start(timeout=8.0):
-            detail = self.remote_server.start_error or "Vérifiez que les ports 5001 et 5443 sont disponibles."
-            QMessageBox.critical(parent_widget, "Serveur indisponible", detail)
+        try:
+            self.remote_server.start()
+        except Exception as e:
+            QMessageBox.critical(parent_widget, "Erreur", f"Impossible de démarrer le serveur local : {e}")
             return
         self.remote_server_active = True
-
-        try:
-            self.video_reader.set_remote_source(self.remote_server)
-            self.video_reader.video_path = "Smartphone"
-            self.video_reader.total_frames = 1_000_000
-            self.video_reader.fps = 30.0
-            self.video_reader.is_playing = False
-        except Exception as exc:
-            QMessageBox.critical(parent_widget, "Erreur du lecteur vidéo", str(exc))
-            self.stop_remote_camera()
-            return
-
-        public_url = self._create_public_url()
-        local_url = f"https://{self.remote_server._get_local_ip()}:{self.remote_server.https_port}"
-        if not public_url and not self.remote_server.https_available:
-            QMessageBox.critical(
-                parent_widget,
-                "Connexion sécurisée indisponible",
-                "Le serveur HTTPS local n’a pas pu démarrer et aucun tunnel Internet n’est disponible. "
-                "Libérez le port 5443 ou vérifiez la connexion Internet et la configuration ngrok.",
-            )
-            self.stop_remote_camera()
-            return
-        selected_url = public_url or local_url
-        qr_pixmap = self._make_qr(selected_url)
-
-        if public_url:
-            info_text = (
-                "Scannez ce QR code avec votre téléphone.\n"
-                "Le téléphone peut utiliser un autre réseau : la connexion passe par Internet."
-            )
+        for _ in range(30):
+            if self.remote_server.is_running:
+                break
+            QThread.msleep(100)
         else:
-            info_text = (
-                "Scannez ce QR code avec votre téléphone.\n"
-                "Les deux appareils doivent être connectés au même réseau Wi-Fi.\n"
-                "Si le navigateur affiche un avertissement de certificat, ouvrez les options avancées "
-                "et continuez vers l'adresse locale."
-            )
+            QMessageBox.critical(parent_widget, "Erreur", "Le serveur caméra n'a pas démarré (port occupé ?)")
+            self.remote_server_active = False
+            self.remote_server.stop()
+            return
+        # Configuration du lecteur vidéo pour la source distante
+        self.video_reader.set_remote_source(self.remote_server)
+        self.video_reader.video_path = "Smartphone"
+        self.video_reader.total_frames = 1000000
+        self.video_reader.fps = 30.0
+        self.video_reader.is_playing = False
 
-        dialog = CameraDialog(parent_widget, selected_url, qr_pixmap, info_text)
-        result = dialog.exec()
-        if result == QDialog.Accepted and dialog.connected:
-            self.app_status("Caméra smartphone connectée — démarrage du traitement…")
+        internet_available = self._check_internet()
+        public_url = ""
+        qr_pixmap = None
+        if internet_available:
+            try:
+                from pyngrok import ngrok, conf
+                conf.get_default().log_level = "CRITICAL"
+                ngrok.kill()
+                tunnel = ngrok.connect("127.0.0.1:5001", "http")
+                public_url = tunnel.public_url.replace("http://", "https://")
+                import qrcode
+                qr = qrcode.make(public_url)
+                buf = io.BytesIO()
+                qr.save(buf, format='PNG')
+                buf.seek(0)
+                qr_image = QImage()
+                qr_image.loadFromData(buf.read(), 'PNG')
+                qr_pixmap = QPixmap.fromImage(qr_image).scaled(250, 250, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            except:
+                internet_available = False
+                public_url = ""
+                qr_pixmap = None
+        local_ip = self.remote_server._get_local_ip()
+        local_url = f"https://{local_ip}:5443"
+        if internet_available and public_url:
+            info_text = ("Scannez le QR code avec votre téléphone pour vous connecter via Internet.\n"
+                         "Aucun réseau local requis.")
+            prefill_url = public_url
+        else:
+            info_text = ("⚠️ Aucune connexion Internet détectée.\n"
+                         "Le QR code n'est pas disponible.\n\n"
+                         "Votre téléphone doit être sur le même réseau Wi‑Fi que cet ordinateur.\n"
+                         "Ouvrez l'URL ci‑dessous dans le navigateur du téléphone :")
+            prefill_url = local_url
+        dialog = CameraDialog(parent_widget, prefill_url, qr_pixmap, info_text)
+        if dialog.exec() != QDialog.Accepted:
+            self.stop_remote_camera()
+            return
+        url = dialog.get_url().strip()
+        if not url:
+            QMessageBox.warning(parent_widget, "Erreur", "Aucune URL saisie.")
+            self.stop_remote_camera()
+            return
+        if url != prefill_url:
+            if not self._is_valid_url(url):
+                QMessageBox.critical(parent_widget, "URL invalide",
+                                     "L'URL doit être de la forme http://adresse:port (ex. http://192.168.1.45:8080/video).")
+                self.stop_remote_camera()
+                return
+            self.stop_remote_camera()
+            cv2.setLogLevel(0)
+            test_cap = cv2.VideoCapture(url)
+            if test_cap.isOpened():
+                test_cap.release()
+                success = self.video_reader.open_ip_camera(url)
+                if success:
+                    self.app_status(f"📷 Connecté à : {url}")
+                    self.processing_callback()
+                else:
+                    self.app_status("🔴 Échec de connexion à l'URL")
+                    QMessageBox.critical(parent_widget, "Erreur de connexion",
+                                         "Impossible d'ouvrir le flux vidéo.\n"
+                                         "Vérifiez l'URL et que les appareils sont sur le même réseau.")
+            else:
+                test_cap.release()
+                QMessageBox.critical(parent_widget, "Erreur de connexion",
+                                     "Impossible d'ouvrir le flux vidéo.\n"
+                                     "Vérifiez l'URL et que les appareils sont sur le même réseau.")
+        else:
+            self.app_status("📱 En attente du flux smartphone...")
             self.processing_callback()
-        else:
-            self.stop_remote_camera()
-            self.app_status("Connexion smartphone annulée")
-
-    def _create_public_url(self):
-        """Retourne un tunnel HTTPS public si ngrok est configuré et disponible."""
-        if not self._check_internet():
-            return ""
-        try:
-            from pyngrok import ngrok, conf
-            conf.get_default().log_level = "CRITICAL"
-            # Ne pas tuer un tunnel ngrok qui pourrait être utilisé ailleurs.
-            tunnel = ngrok.connect(addr=f"127.0.0.1:{self.remote_server.port}", proto="http")
-            self._ngrok_started = True
-            self._ngrok_public_url = tunnel.public_url
-            return tunnel.public_url.replace("http://", "https://", 1)
-        except Exception as exc:
-            logging.getLogger(__name__).info("Tunnel public indisponible : %s", exc)
-            return ""
-
-    @staticmethod
-    def _make_qr(url):
-        try:
-            import qrcode
-            qr = qrcode.make(url)
-            buffer = io.BytesIO()
-            qr.save(buffer, format="PNG")
-            image = QImage.fromData(buffer.getvalue(), "PNG")
-            return QPixmap.fromImage(image).scaled(260, 260, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-        except Exception:
-            return None
 
     def stop_remote_camera(self):
-        if not self.remote_server_active:
-            return
-        try:
-            self.video_reader.pause()
-        except Exception:
-            pass
-        self.remote_server.stop()
-        self.remote_server_active = False
-        if self._ngrok_started:
+        if self.remote_server_active:
             try:
                 from pyngrok import ngrok
-                ngrok.disconnect(self._ngrok_public_url)
-            except Exception:
+                ngrok.kill()
+            except:
                 pass
-            self._ngrok_started = False
-            self._ngrok_public_url = ""
-        try:
+            self.remote_server.stop()
+            self.remote_server_active = False
             self.video_reader.set_remote_source(None)
-        except Exception:
-            pass
-        self.app_status("Caméra smartphone arrêtée")
+            QThread.msleep(800)
+            self.app_status("📱 Caméra smartphone arrêtée")
 
     def _check_internet(self):
         try:
-            requests.get("https://www.google.com/generate_204", timeout=2.5)
+            requests.get("https://www.google.com", timeout=3)
             return True
-        except requests.RequestException:
+        except:
             return False
 
-    @staticmethod
-    def _is_valid_url(url):
-        return re.match(r"^https?://[^/]+(?::\d+)?(?:/.*)?$", url.strip()) is not None
+    def _is_valid_url(self, url):
+        pattern = r'^https?://[^/]+:\d+'
+        return re.match(pattern, url) is not None
