@@ -50,25 +50,27 @@ class VideoReader(QObject):
 
     # ------------------------------------------------------------------
     def load_video(self, path):
-        # ⭐ Chemin absolu dès le départ
+        """Ouvre directement un fichier vidéo avec OpenCV."""
         abs_path = os.path.abspath(path)
-        self._stop_completely()
-        self._fallback_attempted = False
-        self.current_reader = self.video_reader_file
-        self.current_source_name = os.path.basename(abs_path)
-        self._connect_signals(self.current_reader)
+        self.close()
 
-        self.current_reader.error_occurred.connect(self._on_qt_reader_error)
-        self.current_reader.open_media(abs_path)   # ← utilisation du chemin absolu
+        cap = cv2.VideoCapture(abs_path)
+        if not cap.isOpened():
+            cap.release()
+            self.error_occurred.emit(f"Impossible d'ouvrir la vidéo : {abs_path}")
+            return False
 
-        # Timer de timeout (5 secondes pour laisser le temps)
-        if self._load_timeout is not None:
-            self._load_timeout.stop()
-        self._load_timeout = QTimer()
-        self._load_timeout.setSingleShot(True)
-        self._load_timeout.timeout.connect(lambda: self._check_media_loaded(abs_path))
-        self._load_timeout.start(5000)  # ← 5s au lieu de 3s
+        self.cap = cap
+        self.video_path = abs_path
+        self.total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        self.fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+        if self.fps <= 0 or self.fps > 240:
+            self.fps = 30.0
+        self.timer_interval = max(1, int(round(1000.0 / self.fps)))
+        self.current_frame_idx = 0
+        self.is_playing = False
 
+        self.video_opened.emit(os.path.basename(abs_path), self.total_frames, self.fps)
         return True
 
 
@@ -209,36 +211,45 @@ class VideoReader(QObject):
 
 
     def seek(self, frame_idx):
+        """Positionne le lecteur OpenCV sur une frame et l'affiche immédiatement.
+
+        ``frame_idx`` représente l'index de la frame à afficher (base zéro).
+        La méthode ne fait pas appel à des attributs d'un VideoHandler : ce
+        lecteur doit rester autonome.
         """
-        Avance ou recule la vidéo à la frame demandée.
-        Le son et l'image sont synchronisés.
-        """
-        if self.current_reader is None:
-            return
-        
-        # Arrêter l'affichage temporairement
-        if self.display_timer and self.display_timer.isActive():
-            self.display_timer.stop()
-        
-        # Vider le buffer pour éviter les conflits
-        self.frame_buffer.clear()
-        self.current_frame_idx = frame_idx
-        
-        # Effectuer le seek
-        if isinstance(self.current_reader, QtVideoReader):
-            if self.fps > 0:
-                ms = int(frame_idx / self.fps * 1000)
-                self.current_reader.seek(ms)
+        if (
+            self.cap is None
+            or not self.cap.isOpened()
+            or self.remote_server is not None
+            or self.total_frames >= 1_000_000
+        ):
+            # Les flux live (webcam, IP, smartphone) ne sont pas seekables.
+            return False
+
+        try:
+            requested = int(frame_idx)
+        except (TypeError, ValueError):
+            return False
+
+        if self.total_frames > 0 and self.total_frames < 1_000_000:
+            requested = max(0, min(requested, self.total_frames - 1))
         else:
-            self.current_reader.seek(frame_idx)
-        
-        #  Forcer l'affichage immédiat
-        if self.last_annotated_frame is not None:
-            self.frame_ready.emit(self.last_annotated_frame)
-        
-        # Redémarrer l'affichage si nécessaire
-        if not self.buffering and self.frame_buffer:
-            self._start_display_timer()
+            requested = max(0, requested)
+
+        with QMutexLocker(self._mutex):
+            if not self.cap.set(cv2.CAP_PROP_POS_FRAMES, requested):
+                return False
+            ok, frame = self.cap.read()
+            if not ok or frame is None:
+                return False
+
+            # Après la lecture, OpenCV pointe sur la frame suivante. On garde
+            # l'index de la frame effectivement affichée dans l'état public.
+            self.current_frame_idx = requested
+
+        self.frame_ready.emit(frame.copy(), requested)
+        self.progress_updated.emit(requested, self.total_frames, self.fps)
+        return True
 
     # ------------------------------------------------------------------
     def read_frame_safe(self):
