@@ -117,6 +117,7 @@ class PredictionReviewDialog(QDialog):
         "box_error": "Erreur de boîte",
         "both_error": "Classe et boîte incorrectes",
         "uncertain": "À confirmer / incertain",
+        "false_positive": "Faux positif — aucun objet réel",
         "missed_detection": "Objet absent du modèle — ajouté manuellement",
     }
 
