@@ -841,12 +841,12 @@ class SettingsDialog(QDialog):
             else:
                 rows.append("<p><b>GPU CUDA</b> : non confirmé par PyTorch</p>")
             rows.extend([
-                f"<p><b>CUDA</b> : {'disponible' if gpu.get('cuda_available') else 'non disponible'} "
+                f"<p><b>CUDA PyTorch</b> : {'disponible' if gpu.get('cuda_available') else 'non confirmé dans cette installation'} "
                 f"({gpu.get('cuda_version') or 'version inconnue'})</p>",
                 f"<p><b>ONNX Runtime</b> : {ort.get('version', 'non installé')} · "
                 f"{', '.join(ort.get('available_providers', [])) or 'aucun provider'}</p>",
                 f"<p><b>Disque</b> : {disk.get('free_gb', '—')} Go libres sur {disk.get('path', 'volume système')}</p>",
-                "<hr><h3>Recommandations YOLO26 · détection</h3>",
+                "<hr><h3>Exemple de recommandation matérielle · YOLO26</h3>",
                 "<p>Résultats COCO officiels à 640 px. Les seuils matériels sont des estimations, pas des mesures de vitesse locales.</p>",
             ])
             labels = {
