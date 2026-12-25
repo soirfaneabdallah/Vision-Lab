@@ -1090,8 +1090,10 @@ class VideoHandler(QObject):
         # Pas de remise à zéro : un dossier d'images forme une seule session.
         previous, self.current_reader = self.current_reader, None
         self._tracker, self._segment = None, self._segment + 1
-        annotated, observations = self._analyse_frame(image.copy(), 0)
-        self._attach_review_provenance(image, 0, observations)
+        self._frame_counter += 1
+        frame_idx = self._frame_counter
+        annotated, observations = self._analyse_frame(image.copy(), frame_idx)
+        self._attach_review_provenance(image, frame_idx, observations)
         self.current_reader = previous
 
         self.last_frame = image.copy()
