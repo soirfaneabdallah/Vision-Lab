@@ -100,7 +100,7 @@ class Dashboard(QScrollArea):
         for column, stretch in enumerate((3, 3, 3)):
             grid.setColumnStretch(column, stretch)
         root.addLayout(grid)
-        root.addWidget(label("Prédictions non validées. Une piste n’est pas un individu confirmé.", "muted"))
+        root.addWidget(label("Les pistes correspondent à des trajectoires suivies ; elles ne représentent pas nécessairement des individus biologiques distincts. Les prédictions restent à valider.", "muted"))
         root.addStretch()
 
     def update_data(self, sessions: list[dict]) -> None:
@@ -110,8 +110,16 @@ class Dashboard(QScrollArea):
             for species in item.get("species_list", []):
                 counts[species["name"]] += species["count"]
         mean = (f"{sum(s.get('shannon', 0) for s in stats) / len(stats):.2f}" if stats else "—")
-        figures = (len(sessions), len({s.get("video_name") for s in sessions}),
-                   sum(counts.values()), len(counts), mean)
+        source_names = {
+            str(session.get("video_name", "")).strip()
+            for session in sessions
+            if str(session.get("video_name", "")).strip()
+        }
+        total_tracks = sum(
+            int(item.get("total_detections", item.get("total", 0)) or 0)
+            for item in stats
+        )
+        figures = (len(sessions), len(source_names), total_tracks, len(counts), mean)
         for widget, value in zip(self.values, figures):
             widget.setText(str(value))
         top = counts.most_common(5)

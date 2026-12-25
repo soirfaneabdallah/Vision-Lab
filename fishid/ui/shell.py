@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QHeaderView,
@@ -28,6 +29,17 @@ from fishid.utils import find_asset_path, load_svg_icon
 
 
 NAV_ICONS = ("chart_line.svg", "open.svg", "stats.svg")
+
+
+class _SortableItem(QTableWidgetItem):
+    """Trie les valeurs numériques comme des nombres, pas comme du texte."""
+
+    def __lt__(self, other):
+        left = self.data(Qt.UserRole)
+        right = other.data(Qt.UserRole)
+        if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+            return left < right
+        return self.text().casefold() < other.text().casefold()
 
 
 def _label(text: str, name: str = "") -> QLabel:
@@ -193,6 +205,11 @@ class Shell(QWidget):
         )
         self.export_sessions_button.clicked.connect(self._export_sessions)
         heading.addWidget(self.export_sessions_button)
+
+        self.refresh_sessions_button = QPushButton("Actualiser")
+        self.refresh_sessions_button.setToolTip("Recharger les sessions enregistrées.")
+        self.refresh_sessions_button.clicked.connect(self.refresh)
+        heading.addWidget(self.refresh_sessions_button)
         layout.addLayout(heading)
 
         filters = QHBoxLayout()
@@ -204,15 +221,23 @@ class Shell(QWidget):
         self.session_search.textChanged.connect(self._filter_sessions)
         filters.addWidget(self.session_search, 1)
 
+        self.mode_filter = QComboBox()
+        self.mode_filter.addItem("Tous les modes", "all")
+        self.mode_filter.addItem("Poissons", "fish")
+        self.mode_filter.addItem("Déchets", "waste")
+        self.mode_filter.setToolTip("Filtrer les sessions par pipeline Vision Lab.")
+        self.mode_filter.currentIndexChanged.connect(self._filter_sessions)
+        filters.addWidget(self.mode_filter)
+
         self.session_count = _label("0 session", "muted")
         self.session_count.setMinimumWidth(120)
         self.session_count.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         filters.addWidget(self.session_count)
         layout.addLayout(filters)
 
-        self.table = QTableWidget(0, 5)
+        self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(
-            ["Date et heure", "Source", "Pistes suivies", "Classes", "Shannon"]
+            ["Date et heure", "Source", "Mode", "Pistes suivies", "Classes", "Shannon"]
         )
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.verticalHeader().hide()
@@ -229,6 +254,16 @@ class Shell(QWidget):
         )
         layout.addWidget(self.table, 1)
 
+        self.sessions_empty = _label(
+            "Aucune session enregistrée. Lancez une analyse puis enregistrez-la pour "
+            "alimenter cet historique.",
+            "muted",
+        )
+        self.sessions_empty.setAlignment(Qt.AlignCenter)
+        self.sessions_empty.setWordWrap(True)
+        self.sessions_empty.setMinimumHeight(72)
+        layout.addWidget(self.sessions_empty)
+
         self.sessions_hint = _label(
             "Les statistiques sont calculées à partir des sessions sauvegardées.",
             "muted",
@@ -239,13 +274,19 @@ class Shell(QWidget):
     def _filter_sessions(self, query: str = "") -> None:
         """Filtre les lignes sans modifier les données enregistrées."""
         needle = (query or "").strip().casefold()
+        selected_mode = self.mode_filter.currentData()
         visible = 0
         for row in range(self.table.rowCount()):
             values = []
             for column in range(self.table.columnCount()):
                 item = self.table.item(row, column)
                 values.append(item.text() if item else "")
-            matches = not needle or needle in " ".join(values).casefold()
+            text_match = not needle or needle in " ".join(values).casefold()
+            mode_match = (
+                selected_mode == "all"
+                or (self.table.item(row, 2) and self.table.item(row, 2).data(Qt.UserRole) == selected_mode)
+            )
+            matches = text_match and mode_match
             self.table.setRowHidden(row, not matches)
             visible += int(matches)
 
@@ -255,6 +296,20 @@ class Shell(QWidget):
             f"{total} session(s)"
         )
         self.export_sessions_button.setEnabled(visible > 0)
+        if total == 0:
+            self.sessions_empty.setText(
+                "Aucune session enregistrée. Lancez une analyse puis enregistrez-la "
+                "pour alimenter cet historique."
+            )
+            self.sessions_empty.show()
+        elif visible == 0:
+            self.sessions_empty.setText(
+                "Aucun résultat pour ces filtres. Modifiez la recherche ou choisissez "
+                "un autre mode."
+            )
+            self.sessions_empty.show()
+        else:
+            self.sessions_empty.hide()
 
     def _export_sessions(self) -> None:
         """Exporte uniquement les lignes visibles, dans un CSV compatible tableur."""
@@ -290,7 +345,7 @@ class Shell(QWidget):
             with open(path, "w", newline="", encoding="utf-8-sig") as stream:
                 writer = csv.writer(stream, delimiter=";")
                 writer.writerow(
-                    ["Date et heure", "Source", "Pistes suivies", "Classes", "Shannon"]
+                    ["Date et heure", "Source", "Mode", "Pistes suivies", "Classes", "Shannon"]
                 )
                 writer.writerows(rows)
         except OSError as exc:
@@ -312,17 +367,27 @@ class Shell(QWidget):
         self.table.setRowCount(len(sessions))
         for row, session in enumerate(reversed(sessions)):
             stats = session.get("stats", {})
+            mode = str(session.get("mode", "fish")).lower()
+            mode_label = "Déchets" if mode == "waste" else "Poissons" if mode == "fish" else "Inconnu"
             values = (
                 session.get("date", "")[:16].replace("T", " "),
                 session.get("video_name", ""),
-                stats.get("total_detections", 0),
-                stats.get("species_count", 0),
-                f"{stats.get('shannon', 0):.2f}",
+                mode_label,
+                int(stats.get("total_detections", stats.get("total", 0)) or 0),
+                int(stats.get("species_count", stats.get("species", 0)) or 0),
+                float(stats.get("shannon", 0.0) or 0.0),
             )
             for column, value in enumerate(values):
-                item = QTableWidgetItem(str(value))
-                if column >= 2:
+                item = _SortableItem(
+                    f"{value:.2f}" if column == 5 else str(value)
+                )
+                if column == 2:
+                    item.setData(Qt.UserRole, mode)
+                elif column == 3 or column == 4 or column == 5:
+                    item.setData(Qt.UserRole, float(value))
                     item.setTextAlignment(Qt.AlignCenter)
+                else:
+                    item.setData(Qt.UserRole, str(value).casefold())
                 self.table.setItem(row, column, item)
 
         self.table.setSortingEnabled(True)
