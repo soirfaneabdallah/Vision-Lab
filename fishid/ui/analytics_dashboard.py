@@ -62,7 +62,6 @@ class AnalyticsDashboard(QDialog):
         self.resize(1180, 820)
         self._dark_theme = getattr(parent, "current_theme", "dark") == "dark"
         self._theme = {}
-        self._apply_theme()
         root = QVBoxLayout(self)
         header = QHBoxLayout()
         title_box = QVBoxLayout()
@@ -362,7 +361,7 @@ class AnalyticsDashboard(QDialog):
             self.metrics_table.setRowCount(0)
             self._style_figure(self.confusion_page.figure)
             return
-        signature = 
+        signature = (
             tuple(map(str, matrix.index)), tuple(map(str, matrix.columns)),
             tuple(tuple(row) for row in matrix.to_numpy().tolist()), self.normalized,
         )
