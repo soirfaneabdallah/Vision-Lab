@@ -530,6 +530,7 @@ class SettingsDialog(QDialog):
         self.model_progress_bar.setRange(0, 100)
         self.model_progress_bar.setValue(0)
         self.model_progress_bar.setTextVisible(True)
+        self.model_progress_bar.hide()
         local_layout.addWidget(self.model_progress_bar)
 
         self.model_progress_label = QLabel(
@@ -812,7 +813,6 @@ class SettingsDialog(QDialog):
         self._ultralytics_refresh_timer = QTimer(self)
         self._ultralytics_refresh_timer.setInterval(6 * 60 * 60 * 1000)
         self._ultralytics_refresh_timer.timeout.connect(self._refresh_ultralytics_catalog)
-        self._ultralytics_refresh_timer.start()
 
         # ================================================================
         # Pages et navigation
@@ -913,9 +913,34 @@ class SettingsDialog(QDialog):
         self.overview_releases_state.setText(self._release_catalog_status)
 
     def _on_model_center_tab_changed(self, index):
-        if self.model_center_tabs.tabText(index) == "Catalogue Ultralytics":
+        is_catalog_page = (
+            self.model_center_tabs.tabText(index) == "Catalogue Ultralytics"
+        )
+        if is_catalog_page:
             if self._ultralytics_last_refresh is None:
                 self._refresh_ultralytics_catalog()
+            if not self._ultralytics_refresh_timer.isActive():
+                self._ultralytics_refresh_timer.start()
+        else:
+            self._ultralytics_refresh_timer.stop()
+
+    def showEvent(self, event):
+        """Réactive l'actualisation uniquement si le catalogue est visible."""
+
+        super().showEvent(event)
+        if (
+            self.model_center_tabs.currentIndex() == 2
+            and not self._ultralytics_refresh_timer.isActive()
+        ):
+            if self._ultralytics_last_refresh is None:
+                self._refresh_ultralytics_catalog()
+            self._ultralytics_refresh_timer.start()
+
+    def hideEvent(self, event):
+        """Suspend les actualisations lorsque la fenêtre Paramètres est masquée."""
+
+        self._ultralytics_refresh_timer.stop()
+        super().hideEvent(event)
 
     def _filter_model_entries(self, *_args):
         query = self.model_search_edit.text().strip().lower()
@@ -1535,6 +1560,7 @@ class SettingsDialog(QDialog):
         percent: int | None = None,
     ):
         self.model_progress_label.setText(message)
+        self.model_progress_bar.show()
 
         if percent is None:
             self.model_progress_bar.setRange(0, 0)
@@ -1547,6 +1573,7 @@ class SettingsDialog(QDialog):
     def reset_model_progress(self, message="Aucune opération en cours."):
         self.model_progress_bar.setRange(0, 100)
         self.model_progress_bar.setValue(0)
+        self.model_progress_bar.hide()
         self.model_progress_label.setText(message)
 
     def selected_model_id(self):
