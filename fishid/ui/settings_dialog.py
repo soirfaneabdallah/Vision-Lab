@@ -1369,7 +1369,7 @@ class SettingsDialog(QDialog):
         self.restore_defaults_button.setObjectName("subtleButton")
         self.restore_defaults_button.clicked.connect(self._restore_defaults)
         footer.addWidget(self.restore_defaults_button)
-        layout.addWidget(footer)
+        layout.addLayout(footer)
 
     def _filter_settings_pages(self, query: str = "") -> None:
         """Filtre la navigation sans supprimer ni modifier les réglages."""
