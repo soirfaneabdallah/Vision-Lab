@@ -253,8 +253,8 @@ class TestModelInstaller(unittest.TestCase):
 
             # Simule une panne lors du remplacement du deuxième fichier.
             if (
-                destination_path == second_destination
-                and source_path.name == "second.onnx"
+                destination_path.resolve() == second_destination.resolve()
+                and source_path.name.casefold() == "second.onnx"
                 and not failure_triggered
             ):
                 failure_triggered = True
@@ -272,8 +272,11 @@ class TestModelInstaller(unittest.TestCase):
                 artifacts=artifacts,
             )
 
+        self.assertTrue(
+            failure_triggered,
+            "La panne simulée sur second.onnx n'a pas été déclenchée.",
+        )
         self.assertFalse(result.success)
-        self.assertTrue(failure_triggered)
 
         self.assertEqual(
             first_destination.read_bytes(),
