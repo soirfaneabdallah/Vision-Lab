@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import datetime
+import json
 import logging
 import os
 import sys
+import tempfile
+import uuid
 
 import cv2
 
@@ -187,6 +190,9 @@ class FishIDApp(QMainWindow):
         self.temporal_analysis_widget = TemporalAnalysisWidget(self.analysis_manager)
 
         self.video_handler.detections_updated.connect(self._on_detections_updated)
+        self.viewer.annotation_mode_changed.connect(self._on_annotation_mode_changed)
+        self.viewer.annotation_created.connect(self._save_live_annotation)
+        self.viewer.annotation_updated.connect(self._save_live_annotation)
 
         # Gestionnaire caméra.
         def app_status_msg(message):
@@ -1011,7 +1017,76 @@ class FishIDApp(QMainWindow):
             self.temporal_analysis_widget.refresh()
 
     def _on_detections_updated(self, history):
+        latest = list(getattr(self.video_handler, "_last_detection_objects", []) or [])
+        self.viewer.set_detection_overlays(latest)
         self._schedule_refresh()
+
+    def _on_annotation_mode_changed(self, enabled: bool):
+        if enabled and self.video_handler.is_playing:
+            if not self.video_handler.pause_processing():
+                self.viewer.btn_annotate.blockSignals(True)
+                self.viewer.btn_annotate.setChecked(False)
+                self.viewer.btn_annotate.blockSignals(False)
+                self.viewer.canvas.set_annotation_mode(False)
+                QMessageBox.warning(
+                    self, "Annotation indisponible",
+                    "La lecture n'a pas pu être suspendue. Réessayez lorsque la vidéo est en pause.",
+                )
+                return
+            self.player_controls.update_play_pause_icon()
+        self.app_status.set_ready(
+            "Mode annotation actif : dessinez un rectangle, puis saisissez son libellé."
+            if enabled else "Mode annotation désactivé."
+        )
+
+    def _save_live_annotation(self, annotation: dict):
+        """Persiste les corrections du lecteur sans modifier les prédictions sources."""
+        if not isinstance(annotation, dict):
+            return
+        session = str(self.video_handler.session_prefix or "session_unknown")
+        review_dir = os.path.join(self.duplicate_checker.output_dir, "reviews")
+        path = os.path.join(review_dir, f"{session}_live_annotations.json")
+        annotation_id = str(annotation.get("id") or annotation.get("prediction_id") or "")
+        if not annotation_id:
+            annotation_id = f"manual:{uuid.uuid4().hex}"
+        frame_idx = int(getattr(self.video_handler, "current_frame_idx", 0) or 0)
+        record = {
+            "annotation_id": annotation_id,
+            "session_prefix": session,
+            "frame_idx": frame_idx,
+            "timestamp_ms": int(frame_idx / max(float(self.video_handler.fps or 1.0), 1.0) * 1000),
+            "frame_width": int(annotation.get("frame_width", 0) or 0),
+            "frame_height": int(annotation.get("frame_height", 0) or 0),
+            "bbox": list(annotation.get("bbox", []) or []),
+            "model_prediction": annotation.get("model_prediction"),
+            "human_annotation": {
+                "class_name": str(annotation.get("human_label") or annotation.get("label") or "").strip(),
+                "bbox": list(annotation.get("bbox", []) or []),
+                "status": str(annotation.get("status") or ("corrected" if annotation.get("source") == "prediction" else "missed_detection")),
+            },
+            "reviewed_at": datetime.datetime.now().astimezone().isoformat(),
+        }
+        try:
+            os.makedirs(review_dir, exist_ok=True)
+            try:
+                existing = json.loads(open(path, "r", encoding="utf-8").read())
+                if not isinstance(existing, dict):
+                    existing = {}
+            except FileNotFoundError:
+                existing = {}
+            existing[annotation_id] = record
+            fd, temporary = tempfile.mkstemp(prefix="visionlab_live_review_", suffix=".tmp", dir=review_dir)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                    json.dump(existing, stream, ensure_ascii=False, indent=2)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, path)
+            finally:
+                if os.path.exists(temporary):
+                    os.remove(temporary)
+        except (OSError, ValueError, TypeError):
+            logger.exception("Échec de sauvegarde d'une annotation du lecteur vidéo.")
 
     def _show_analytics_dashboard(self):
         """Ouvre le tableau de bord scientifique de la session courante."""

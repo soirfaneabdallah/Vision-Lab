@@ -12,8 +12,9 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from PySide6.QtCore import QEvent, QPointF, QRect, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import (
+    QColor,
     QImage,
     QKeySequence,
     QMouseEvent,
@@ -32,6 +33,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMenu,
+    QInputDialog,
     QSizePolicy,
     QSlider,
     QToolButton,
@@ -44,6 +46,8 @@ class _VideoCanvas(QWidget):
     """Surface de rendu avec zoom ancré sur le pointeur et panoramique borné."""
 
     zoom_changed = Signal(float)
+    annotation_created = Signal(dict)
+    annotation_edit_requested = Signal(int)
 
     MIN_ZOOM = 0.10
     MAX_ZOOM = 5.00
@@ -69,6 +73,11 @@ class _VideoCanvas(QWidget):
         self._source_label = "EN ATTENTE"
         self._fps_label = ""
         self._end_screen = False
+        self._annotation_mode = False
+        self._annotation_boxes: list[dict] = []
+        self._drawing_start: QPointF | None = None
+        self._drawing_current: QPointF | None = None
+        self._selected_annotation = -1
 
     @property
     def zoom(self) -> float:
@@ -89,6 +98,13 @@ class _VideoCanvas(QWidget):
 
         self._pixmap = pixmap
         self._end_screen = False
+        # Les rectangles sont liés à une frame : ne jamais les reporter sur
+        # la frame suivante. Les prédictions correspondantes sont réinjectées
+        # après l'émission de detections_updated.
+        self._annotation_boxes.clear()
+        self._selected_annotation = -1
+        self._drawing_start = None
+        self._drawing_current = None
         if self._fit_mode:
             self._pan = QPointF(0.0, 0.0)
         else:
@@ -252,6 +268,121 @@ class _VideoCanvas(QWidget):
             return palette.color(role)
         return palette.color(group, role)
 
+    def set_annotation_mode(self, enabled: bool):
+        self._annotation_mode = bool(enabled)
+        self._drawing_start = None
+        self._drawing_current = None
+        self.setCursor(Qt.CrossCursor if self._annotation_mode else Qt.ArrowCursor)
+        self.update()
+
+    def set_detection_overlays(self, detections):
+        """Affiche les boîtes de la dernière frame analysée, en coordonnées image."""
+        self._annotation_boxes = []
+        for detection in detections or []:
+            bbox = list(getattr(detection, "bbox", []) or [])
+            if len(bbox) != 4:
+                continue
+            self._annotation_boxes.append({
+                "id": str(getattr(detection, "prediction_id", "") or ""),
+                "bbox": [float(value) for value in bbox],
+                "label": str(getattr(detection, "class_name", "Objet") or "Objet"),
+                "confidence": float(getattr(detection, "confidence", 0.0) or 0.0),
+                "source": "prediction",
+                "model_prediction": {
+                    "class_id": int(getattr(detection, "class_id", -1)),
+                    "class_name": str(getattr(detection, "class_name", "") or ""),
+                    "confidence": float(getattr(detection, "confidence", 0.0) or 0.0),
+                    "bbox": [float(value) for value in bbox],
+                },
+            })
+        self._selected_annotation = -1
+        self.update()
+
+    def add_manual_annotation(self, annotation: dict):
+        item = dict(annotation)
+        item["source"] = "human"
+        self._annotation_boxes.append(item)
+        self._selected_annotation = len(self._annotation_boxes) - 1
+        self.update()
+
+    def update_annotation_label(self, index: int, label: str):
+        if 0 <= index < len(self._annotation_boxes):
+            self._annotation_boxes[index]["label"] = str(label)
+            self._annotation_boxes[index]["human_label"] = str(label)
+            self.update()
+            return dict(self._annotation_boxes[index])
+        return None
+
+    def _widget_to_image(self, point: QPointF) -> QPointF | None:
+        if not self.has_frame:
+            return None
+        scale = self._fit_scale() * self._zoom
+        if scale <= 0:
+            return None
+        image_point = (point - self._image_origin(scale)) / scale
+        if not (0 <= image_point.x() < self._pixmap.width()
+                and 0 <= image_point.y() < self._pixmap.height()):
+            return None
+        return image_point
+
+    def _annotation_at(self, point: QPointF) -> int:
+        image_point = self._widget_to_image(point)
+        if image_point is None:
+            return -1
+        for index in range(len(self._annotation_boxes) - 1, -1, -1):
+            x1, y1, x2, y2 = self._annotation_boxes[index]["bbox"]
+            if min(x1, x2) <= image_point.x() <= max(x1, x2) and min(y1, y2) <= image_point.y() <= max(y1, y2):
+                return index
+        return -1
+
+    def _draw_annotation_overlays(self, painter: QPainter, scale: float, origin: QPointF):
+        painter.save()
+        painter.setClipRect(self.rect())
+        for index, item in enumerate(self._annotation_boxes):
+            x1, y1, x2, y2 = item["bbox"]
+            rect = QRectF(
+                origin.x() + min(x1, x2) * scale,
+                origin.y() + min(y1, y2) * scale,
+                abs(x2 - x1) * scale,
+                abs(y2 - y1) * scale,
+            )
+            selected = index == self._selected_annotation
+            color = QColor("#F59E0B") if item.get("source") == "human" else QColor("#22C55E")
+            pen = QPen(color, 2.5 if selected else 1.8)
+            pen.setCosmetic(True)
+            painter.setPen(pen)
+            painter.setBrush(Qt.NoBrush)
+            painter.drawRect(rect)
+            label = str(item.get("label", "Objet"))
+            if item.get("source") == "prediction" and item.get("confidence") is not None:
+                label = f"{label} · {float(item['confidence']):.0%}"
+            font = painter.font()
+            font.setPointSize(9)
+            font.setBold(True)
+            painter.setFont(font)
+            metrics = QFontMetrics(font)
+            tag_width = min(max(52, metrics.horizontalAdvance(label) + 12), max(52, self.width() - 20))
+            tag_height = metrics.height() + 7
+            tag = QRectF(rect.left(), max(2.0, rect.top() - tag_height), tag_width, tag_height)
+            painter.fillRect(tag, color)
+            painter.setPen(QColor("#111827"))
+            painter.drawText(tag.adjusted(6, 0, -5, 0), Qt.AlignVCenter | Qt.AlignLeft, label)
+        if self._drawing_start is not None and self._drawing_current is not None:
+            a = self._drawing_start
+            b = self._drawing_current
+            preview = QRectF(a, b).normalized()
+            pen = QPen(QColor("#F59E0B"), 2, Qt.DashLine)
+            pen.setCosmetic(True)
+            painter.setPen(pen)
+            painter.setBrush(Qt.NoBrush)
+            painter.drawRect(QRectF(
+                origin.x() + preview.left() * scale,
+                origin.y() + preview.top() * scale,
+                preview.width() * scale,
+                preview.height() * scale,
+            ))
+        painter.restore()
+
     def _draw_end_screen(self, painter: QPainter):
         """Écran de fin responsive, dessiné avec les couleurs du thème courant."""
         palette = self.palette()
@@ -378,6 +509,8 @@ class _VideoCanvas(QWidget):
             self._pixmap,
         )
 
+        self._draw_annotation_overlays(painter, scale, origin)
+
         # Le bandeau est basé sur la palette du thème, et non sur des couleurs fixes.
         status_font = QFont(self.font())
         status_font.setPointSize(8)
@@ -436,6 +569,29 @@ class _VideoCanvas(QWidget):
         event.ignore()
 
     def mousePressEvent(self, event: QMouseEvent):
+        if self._annotation_mode and self.has_frame:
+            if event.button() == Qt.RightButton:
+                index = self._annotation_at(event.position())
+                if index >= 0:
+                    self._selected_annotation = index
+                    self.annotation_edit_requested.emit(index)
+                    self.update()
+                event.accept()
+                return
+            if event.button() == Qt.LeftButton:
+                index = self._annotation_at(event.position())
+                if index >= 0:
+                    self._selected_annotation = index
+                    self.update()
+                else:
+                    point = self._widget_to_image(event.position())
+                    if point is not None:
+                        self._drawing_start = point
+                        self._drawing_current = point
+                        self._selected_annotation = -1
+                        self.update()
+                event.accept()
+                return
         if (
             event.button() == Qt.LeftButton
             and self.has_frame
@@ -449,6 +605,13 @@ class _VideoCanvas(QWidget):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent):
+        if self._annotation_mode and self._drawing_start is not None:
+            point = self._widget_to_image(event.position())
+            if point is not None:
+                self._drawing_current = point
+                self.update()
+            event.accept()
+            return
         if self._dragging:
             current = event.position()
             self._pan += current - self._last_mouse
@@ -459,7 +622,35 @@ class _VideoCanvas(QWidget):
             return
         super().mouseMoveEvent(event)
 
+    def mouseDoubleClickEvent(self, event: QMouseEvent):
+        if self._annotation_mode and event.button() == Qt.LeftButton:
+            index = self._annotation_at(event.position())
+            if index >= 0:
+                self._selected_annotation = index
+                self.annotation_edit_requested.emit(index)
+                self.update()
+                event.accept()
+                return
+        super().mouseDoubleClickEvent(event)
+
     def mouseReleaseEvent(self, event: QMouseEvent):
+        if self._annotation_mode and event.button() == Qt.LeftButton and self._drawing_start is not None:
+            point = self._widget_to_image(event.position()) or self._drawing_current
+            start = self._drawing_start
+            self._drawing_start = None
+            self._drawing_current = None
+            if point is not None:
+                x1, x2 = sorted((start.x(), point.x()))
+                y1, y2 = sorted((start.y(), point.y()))
+                if (x2 - x1) >= 3 and (y2 - y1) >= 3:
+                    self.annotation_created.emit({
+                        "bbox": [round(x1, 2), round(y1, 2), round(x2, 2), round(y2, 2)],
+                        "frame_width": self._pixmap.width(),
+                        "frame_height": self._pixmap.height(),
+                    })
+            self.update()
+            event.accept()
+            return
         if event.button() == Qt.LeftButton and self._dragging:
             self._dragging = False
             self._update_cursor()
@@ -493,6 +684,9 @@ class ViewerWidget(QWidget):
     toggle_annotations_requested = Signal()
     fullscreen_requested = Signal(bool)
     zoom_changed = Signal(float)
+    annotation_mode_changed = Signal(bool)
+    annotation_created = Signal(dict)
+    annotation_updated = Signal(dict)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -510,6 +704,8 @@ class ViewerWidget(QWidget):
         self.label = self.canvas
         self.canvas.zoom_changed.connect(self._sync_zoom_controls)
         self.canvas.zoom_changed.connect(self.zoom_changed.emit)
+        self.canvas.annotation_created.connect(self._create_manual_annotation)
+        self.canvas.annotation_edit_requested.connect(self._edit_annotation_label)
         root.addWidget(self.canvas, 1)
 
         self.toolbar = QFrame(self)
@@ -546,6 +742,9 @@ class ViewerWidget(QWidget):
         self.zoom_slider.setFixedWidth(135)
         self.zoom_slider.setToolTip("Zoom de 10 % à 500 % par rapport à l'ajustement")
 
+        self.btn_annotate = self._button("Annoter", "Activer le dessin et la correction des rectangles sur la frame figée")
+        self.btn_annotate.setCheckable(True)
+        self.btn_annotate.setChecked(False)
         self.btn_reset_screen = self._button(
             "Réinitialiser",
             "Mettre la lecture en pause et vider l'écran sans fermer la source vidéo",
@@ -560,6 +759,7 @@ class ViewerWidget(QWidget):
         bar.addWidget(self.btn_fit)
         bar.addWidget(self.btn_one_to_one)
         bar.addStretch(1)
+        bar.addWidget(self.btn_annotate)
         bar.addWidget(self.btn_reset_screen)
         bar.addWidget(self.btn_capture)
         bar.addWidget(self.btn_fullscreen)
@@ -572,6 +772,7 @@ class ViewerWidget(QWidget):
         self.zoom_slider.valueChanged.connect(
             lambda value: self.canvas.set_zoom(value / 100.0)
         )
+        self.btn_annotate.toggled.connect(self._set_annotation_mode)
         self.btn_reset_screen.clicked.connect(self.reset_screen_requested.emit)
         self.btn_capture.clicked.connect(self.capture_requested.emit)
         self.btn_fullscreen.clicked.connect(self._toggle_fullscreen)
@@ -699,6 +900,48 @@ class ViewerWidget(QWidget):
 
     def _set_native_scale(self):
         self.canvas.set_native_scale()
+
+    def _set_annotation_mode(self, enabled: bool):
+        self.canvas.set_annotation_mode(enabled)
+        self.btn_annotate.setText("Quitter annotation" if enabled else "Annoter")
+        self.annotation_mode_changed.emit(bool(enabled))
+
+    def _create_manual_annotation(self, geometry: dict):
+        label, accepted = QInputDialog.getText(
+            self, "Libellé de l'objet",
+            "Saisissez le texte à afficher sur ce rectangle :",
+        )
+        if not accepted or not label.strip():
+            self.canvas.update()
+            return
+        annotation = dict(geometry)
+        annotation.update({
+            "id": f"manual:{__import__('uuid').uuid4().hex}",
+            "label": label.strip(),
+            "human_label": label.strip(),
+            "source": "human",
+            "status": "missed_detection",
+        })
+        self.canvas.add_manual_annotation(annotation)
+        self.annotation_created.emit(dict(annotation))
+
+    def _edit_annotation_label(self, index: int):
+        if not (0 <= index < len(self.canvas._annotation_boxes)):
+            return
+        item = self.canvas._annotation_boxes[index]
+        label, accepted = QInputDialog.getText(
+            self, "Corriger le libellé",
+            "Modifier le texte affiché sur le rectangle :",
+            text=str(item.get("label", "")),
+        )
+        if not accepted or not label.strip():
+            return
+        updated = self.canvas.update_annotation_label(index, label.strip())
+        if updated is not None:
+            self.annotation_updated.emit(dict(updated))
+
+    def set_detection_overlays(self, detections):
+        self.canvas.set_detection_overlays(detections)
 
     def set_source_status(self, text: str, fps: str = ""):
         self.canvas.set_source_status(text, fps)

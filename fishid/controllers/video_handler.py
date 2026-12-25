@@ -139,6 +139,7 @@ class VideoHandler(QObject):
         self.buffer_frames = 60
 
         self._frame_counter = 0
+        self.current_frame_idx = 0
         self._last_emit_time = 0.0
         self._last_detection_objects = []
         self._missing_detector_notice_sent = False
@@ -519,6 +520,7 @@ class VideoHandler(QObject):
             return
 
         self.last_frame = frame.copy()
+        self.current_frame_idx = int(frame_idx)
         self._frame_counter += 1
 
         if not self.is_processing:
