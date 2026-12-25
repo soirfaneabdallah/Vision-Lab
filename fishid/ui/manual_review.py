@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap, QImage, QIcon
 from PIL import Image as PILImage
-import os, shutil
+import os, re, shutil
 from fishid.utils import add_logo_to_dialog, resource_path
 
 
@@ -38,13 +38,26 @@ class ManualReviewDialog(QDialog):
         if os.path.exists(self.custom_classes_path):
             with open(self.custom_classes_path, 'r', encoding='utf-8') as f:
                 for line in f:
-                    cls = line.strip()
+                    cls = self._safe_class_name(line.strip())
                     if cls and cls not in self.class_names:
                         self.class_names.append(cls)
 
+    @staticmethod
+    def _safe_class_name(value):
+        """Normalise un nom de classe pour éviter toute traversée de répertoire."""
+        cleaned = "".join(
+            char if char.isalnum() or char in " _-" else "_"
+            for char in str(value)
+        ).strip(" ._-")
+        cleaned = re.sub(r"\\s+", " ", cleaned)[:80]
+        reserved = {"CON", "PRN", "AUX", "NUL"}
+        reserved.update("COM" + str(i) for i in range(1, 10))
+        reserved.update("LPT" + str(i) for i in range(1, 10))
+        return "" if not cleaned or cleaned.upper() in reserved else cleaned
+
     def _save_custom_class(self, new_class):
-        with open(self.custom_classes_path, 'a', encoding='utf-8') as f:
-            f.write(new_class + "\n")
+        with open(self.custom_classes_path, "a", encoding="utf-8") as stream:
+            stream.write(new_class + "\n")
 
     def _refresh_images(self):
         """Charge uniquement les images dont le nom commence par session_prefix."""
@@ -193,12 +206,56 @@ class ManualReviewDialog(QDialog):
         if self.current_index < 0:
             return
         path, old_class = self.image_data[self.current_index]
-        new_class = self.class_combo.currentText()
+        new_class = self._safe_class_name(self.class_combo.currentText())
+        if not new_class:
+            QMessageBox.warning(
+                self, "Classe invalide", "Sélectionnez une classe valide."
+            )
+            return
+
+        source_path = os.path.realpath(path)
+        output_root = os.path.realpath(self.output_dir)
+        try:
+            if os.path.commonpath([source_path, output_root]) != output_root:
+                raise ValueError("Le fichier source est en dehors du dossier de sortie.")
+        except ValueError as exc:
+            QMessageBox.critical(self, "Chemin invalide", str(exc))
+            return
+
+        if not os.path.isfile(source_path):
+            QMessageBox.warning(
+                self, "Image introuvable",
+                "Cette image n'existe plus. La liste va être actualisée.",
+            )
+            self._refresh_images()
+            return
+
         if new_class != old_class:
-            dest_dir = os.path.join(self.output_dir, new_class)
-            os.makedirs(dest_dir, exist_ok=True)
-            dest_path = os.path.join(dest_dir, os.path.basename(path))
-            shutil.move(path, dest_path)
+            dest_dir = os.path.realpath(os.path.join(output_root, new_class))
+            if os.path.commonpath([dest_dir, output_root]) != output_root:
+                QMessageBox.critical(
+                    self, "Destination invalide",
+                    "Le dossier de destination est en dehors du répertoire de sortie.",
+                )
+                return
+            try:
+                os.makedirs(dest_dir, exist_ok=True)
+                dest_path = os.path.join(dest_dir, os.path.basename(source_path))
+                if os.path.exists(dest_path):
+                    QMessageBox.warning(
+                        self, "Fichier déjà présent",
+                        "Une image portant ce nom existe déjà dans cette classe. "
+                        "Aucun fichier n'a été écrasé.",
+                    )
+                    return
+                shutil.move(source_path, dest_path)
+            except OSError as exc:
+                QMessageBox.critical(
+                    self, "Erreur de déplacement",
+                    f"L'image n'a pas pu être déplacée :\n{exc}",
+                )
+                return
+
             self.image_data[self.current_index] = (dest_path, new_class)
             self.predicted_class_value.setText(new_class)
             idx = self.class_combo.findText(new_class)
@@ -215,12 +272,28 @@ class ManualReviewDialog(QDialog):
             self, "Nouvelle classe", "Nom de la nouvelle classe :"
         )
         if ok and new_class.strip():
-            new_class = new_class.strip()
-            existing = [self.class_combo.itemText(i) for i in range(self.class_combo.count())]
-            if new_class not in existing:
+            new_class = self._safe_class_name(new_class)
+            if not new_class:
+                QMessageBox.warning(
+                    self,
+                    "Nom de classe invalide",
+                    "Utilisez un nom contenant des lettres, chiffres, espaces, tirets ou underscores.",
+                )
+                return
+            existing = [
+                self.class_combo.itemText(i)
+                for i in range(self.class_combo.count())
+            ]
+            if new_class.casefold() not in {name.casefold() for name in existing}:
                 self.class_combo.addItem(new_class)
                 self.class_combo.setCurrentText(new_class)
-                self._save_custom_class(new_class)
+                try:
+                    self._save_custom_class(new_class)
+                except OSError as exc:
+                    QMessageBox.critical(
+                        self, "Erreur d'enregistrement",
+                        f"La classe n'a pas pu être enregistrée :\n{exc}",
+                    )
 
     def _prev_image(self):
         if self.current_index > 0:
