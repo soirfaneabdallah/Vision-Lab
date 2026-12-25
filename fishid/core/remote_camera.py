@@ -58,6 +58,7 @@ class RemoteCameraServer:
         self._ready = threading.Event()
         self._stopped = threading.Event()
         self._state_lock = threading.Lock()
+        self._stop_requested = threading.Event()
 
         self.start_error = None
         self.https_available = False
@@ -94,6 +95,7 @@ class RemoteCameraServer:
 
         self._ready.clear()
         self._stopped.clear()
+        self._stop_requested.clear()
         self.start_error = None
         self.https_available = False
 
@@ -135,6 +137,7 @@ class RemoteCameraServer:
         app.router.add_get("/status", self.handle_status)
         app.router.add_get("/logo.png", self.handle_logo)
         app.router.add_post("/frame", self.handle_frame)
+        app.router.add_post("/stop", self.handle_stop)
 
         self.runner = web.AppRunner(app, access_log=None)
 
@@ -853,6 +856,24 @@ button {
     const quitButton = document.getElementById("quit");
     const finishButton = document.getElementById("finishButton");
 
+    function notifyVisionLabSessionStopped() {
+        try {
+            const payload = new Blob([], { type: "text/plain" });
+            if (navigator.sendBeacon) {
+                navigator.sendBeacon("/stop", payload);
+            } else {
+                fetch("/stop", {
+                    method: "POST",
+                    body: payload,
+                    keepalive: true,
+                    cache: "no-store"
+                }).catch(() => {});
+            }
+        } catch (_) {
+            // La caméra locale doit tout de même être libérée.
+        }
+    }
+
     const capnote = document.getElementById("capnote");
     const tools = document.getElementById("tools");
     const finished = document.getElementById("finished");
@@ -1552,6 +1573,8 @@ button {
             return;
         }
 
+        // Informe le poste Vision Lab avant de libérer la caméra du téléphone.
+        notifyVisionLabSessionStopped();
         stopCameraSession();
     });
 
@@ -1576,6 +1599,7 @@ button {
 
     window.addEventListener("pagehide", () => {
         if (!stopped) {
+            notifyVisionLabSessionStopped();
             stopCameraSession();
         }
     });
@@ -1626,6 +1650,21 @@ button {
             payload,
             headers={"Cache-Control": "no-store"},
         )
+
+    async def handle_stop(self, request):
+        """Reçoit la fin explicite de session demandée depuis le téléphone."""
+        self._stop_requested.set()
+        return web.json_response(
+            {"stopped": True},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    def consume_stop_request(self) -> bool:
+        """Consomme une demande d'arrêt distante une seule fois."""
+        if self._stop_requested.is_set():
+            self._stop_requested.clear()
+            return True
+        return False
 
     async def handle_frame(self, request):
         if not self.is_running:
