@@ -218,6 +218,12 @@ class FishIDApp(QMainWindow):
             self.detections_panel,
             lambda: self.app_settings["report_author"],
             lambda: self.video_handler.get_current_source_name(),
+            lambda: {
+                "institution": self.app_settings.get("research_institution", ""),
+                "project": self.app_settings.get("research_project", ""),
+                "dataset": self.app_settings.get("research_dataset", ""),
+                "protocol": self.app_settings.get("research_protocol", ""),
+            },
         )
         self.history_handler = HistoryHandler(self.session_history)
         self.settings_handler = SettingsHandler(
