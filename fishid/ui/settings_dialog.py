@@ -902,6 +902,7 @@ class SettingsDialog(QDialog):
             end = lines.index("État des fichiers :")
             payload = json.loads("\n".join(lines[start:end]).strip())
             model = payload.get("model", payload)
+            self.model_name_label.setText(model.get("name") or name)
             installation = payload.get("installation", {})
             dependencies = payload.get("dependencies", [])
 
@@ -989,6 +990,13 @@ class SettingsDialog(QDialog):
                 + html.escape(details)
                 + "</pre></body></html>"
             )
+
+    def closeEvent(self, event):
+        """Attend proprement la fin d'une requête GitHub en cours."""
+        worker = self._release_worker
+        if worker is not None and worker.isRunning():
+            worker.wait(13000)
+        super().closeEvent(event)
 
     # ------------------------------------------------------------------
     # Accesseurs des paramètres
