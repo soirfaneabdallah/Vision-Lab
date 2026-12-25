@@ -1024,9 +1024,43 @@ class VideoHandler(QObject):
                         "Échec de sauvegarde d'une prédiction."
                     )
 
+        if observations:
+            source_image_path = self._save_review_frame(frame, frame_idx)
+            for index, observation in enumerate(observations):
+                observation.source_image_path = source_image_path
+                observation.prediction_id = (
+                    f"{self.session_prefix}:{int(frame_idx)}:{index}"
+                )
+
         if self.annotations_enabled:
             self._draw_overlay(annotated)
         return annotated, observations
+
+    def _save_review_frame(self, frame, frame_idx):
+        """Conserve une image source par frame analysée pour la vérification humaine."""
+        try:
+            review_dir = os.path.join(
+                self.duplicate_checker.output_dir,
+                "review_frames",
+                self.session_prefix or "session_unknown",
+            )
+            os.makedirs(review_dir, exist_ok=True)
+            image_path = os.path.join(
+                review_dir, f"frame_{int(frame_idx):08d}.jpg"
+            )
+            if not os.path.isfile(image_path):
+                saved = cv2.imwrite(
+                    image_path,
+                    frame,
+                    [cv2.IMWRITE_JPEG_QUALITY, 90],
+                )
+                if not saved:
+                    _LOG.warning("Image source non sauvegardée : %s", image_path)
+                    return ""
+            return image_path
+        except (OSError, TypeError, ValueError):
+            _LOG.exception("Impossible de conserver l'image source pour revue.")
+            return ""
 
     # ==================================================================
     # ANALYSE D'UNE IMAGE UNIQUE
