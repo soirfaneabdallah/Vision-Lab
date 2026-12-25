@@ -286,6 +286,10 @@ class _VideoCanvas(QWidget):
                 "id": str(getattr(detection, "prediction_id", "") or ""),
                 "bbox": [float(value) for value in bbox],
                 "label": str(getattr(detection, "class_name", "Objet") or "Objet"),
+                "original_label": (
+                    f"{getattr(detection, 'class_name', 'Objet')} "
+                    f"{float(getattr(detection, 'confidence', 0.0) or 0.0):.0%}"
+                ),
                 "confidence": float(getattr(detection, "confidence", 0.0) or 0.0),
                 "source": "prediction",
                 "model_prediction": {
@@ -364,7 +368,14 @@ class _VideoCanvas(QWidget):
             tag_width = min(max(52, metrics.horizontalAdvance(label) + 12), max(52, self.width() - 20))
             tag_height = metrics.height() + 7
             tag = QRectF(rect.left(), max(2.0, rect.top() - tag_height), tag_width, tag_height)
-            painter.fillRect(tag, color)
+            if item.get("source") == "prediction" and item.get("human_label"):
+                # Masque l'ancien libellé déjà peint dans l'image par OpenCV
+                # avant d'afficher la correction humaine au même emplacement.
+                original_width = metrics.horizontalAdvance(str(item.get("original_label", label))) + 14
+                cover = QRectF(tag.left(), tag.top(), max(tag_width, original_width), tag.height())
+                painter.fillRect(cover, color)
+            else:
+                painter.fillRect(tag, color)
             painter.setPen(QColor("#111827"))
             painter.drawText(tag.adjusted(6, 0, -5, 0), Qt.AlignVCenter | Qt.AlignLeft, label)
         if self._drawing_start is not None and self._drawing_current is not None:
