@@ -115,13 +115,13 @@ class AnalyticsDashboard(QDialog):
         for i, card in enumerate(self.kpis): grid.addWidget(card, 0, i)
         root.addLayout(grid)
 
-        chart_title = QLabel("Abondance par espèce")
+        chart_title = QLabel("Abondance par classe / espèce")
         chart_title.setStyleSheet("font-size:14px;font-weight:700;color:#DCEBFA;margin-top:8px;")
         root.addWidget(chart_title)
         self.chart = _AbundanceChart()
         root.addWidget(self.chart)
 
-        table_title = QLabel("Détail des espèces")
+        table_title = QLabel("Détail des classes / espèces")
         table_title.setStyleSheet("font-size:14px;font-weight:700;color:#DCEBFA;margin-top:6px;")
         root.addWidget(table_title)
         self.table = QTableWidget(0, 4)
