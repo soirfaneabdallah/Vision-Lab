@@ -77,6 +77,13 @@ def create_selected_share_archive(
         if "annotations.json" not in payloads:
             raise ValueError("Les annotations humaines doivent être conservées dans le paquet partagé.")
         if not include_model_predictions:
+            if "README.md" in payloads:
+                readme = payloads["README.md"].decode("utf-8")
+                readme = readme.replace(
+                    "- Original model outputs are retained in annotations.json for provenance.\\n",
+                    "- Raw model predictions were excluded from this shared package by the researcher.\\n",
+                )
+                payloads["README.md"] = readme.encode("utf-8")
             try:
                 annotation_rows = json.loads(payloads["annotations.json"].decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
