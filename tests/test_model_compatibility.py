@@ -1,4 +1,4 @@
-"""Tests du filtrage de classes pour les détecteurs génériques."""
+"""Tests du filtrage prudent des détecteurs génériques COCO."""
 
 import unittest
 
@@ -16,11 +16,13 @@ class TestGenericDetectorFiltering(unittest.TestCase):
             {"class_name": "wine glass", "class_id": 5},
         ]
 
-    def test_fish_mode_keeps_only_fish_detections(self):
-        result = filter_generic_detections(self.detections, "fish")
-        self.assertEqual([item["class_name"] for item in result], ["fish"])
+    def test_generic_coco_detector_never_claims_to_detect_fish(self):
+        self.assertEqual(
+            filter_generic_detections(self.detections, "fish"),
+            [],
+        )
 
-    def test_waste_mode_keeps_only_relevant_generic_candidates(self):
+    def test_waste_mode_keeps_only_candidate_classes(self):
         result = filter_generic_detections(self.detections, "waste")
         self.assertEqual(
             [item["class_name"] for item in result],
@@ -30,7 +32,7 @@ class TestGenericDetectorFiltering(unittest.TestCase):
     def test_french_mode_aliases_are_supported(self):
         fish = filter_generic_detections(self.detections, "poissons")
         waste = filter_generic_detections(self.detections, "déchets")
-        self.assertEqual([item["class_name"] for item in fish], ["fish"])
+        self.assertEqual(fish, [])
         self.assertEqual(len(waste), 3)
 
     def test_unknown_mode_returns_no_generic_detections(self):
@@ -41,11 +43,11 @@ class TestGenericDetectorFiltering(unittest.TestCase):
 
     def test_invalid_detection_entries_are_ignored(self):
         result = filter_generic_detections(
-            [None, "fish", {"class_name": "Fish"}],
-            "fish",
+            [None, "bottle", {"class_name": "Bottle"}],
+            "waste",
         )
         self.assertEqual(len(result), 1)
-        self.assertEqual(result[0]["class_name"], "Fish")
+        self.assertEqual(result[0]["class_name"], "Bottle")
 
 
 if __name__ == "__main__":
