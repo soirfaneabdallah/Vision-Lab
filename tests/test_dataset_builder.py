@@ -118,6 +118,32 @@ class DatasetBuilderTests(unittest.TestCase):
         self.assertEqual(len(frame_splits), 1)
         self.assertEqual(manifest["split_strategy"], "grouped_by_source_frame")
 
+    def test_manual_missed_detection_is_included(self):
+        reviews = self._reviews(count=3)
+        source = str(self.root / "frame_0.png")
+        reviews["manual-missed"] = {
+            "prediction_id": "manual-missed",
+            "source_image_path": source,
+            "frame_idx": 0,
+            "model_prediction": {"class_name": "Non détecté", "confidence": 0.0, "bbox": []},
+            "human_annotation": {
+                "class_name": "glass",
+                "bbox": [60, 10, 90, 60],
+                "status": "missed_detection",
+            },
+        }
+        archive = self.root / "missed.zip"
+        manifest = build_dataset_archive(
+            reviews, str(archive), task="detection",
+            validation_ratio=0.0, test_ratio=0.0,
+        )
+        self.assertIn("glass", manifest["classes"])
+        with zipfile.ZipFile(archive) as package:
+            annotations = json.loads(package.read("annotations.json").decode("utf-8"))
+        missed = [row for row in annotations if row["prediction_id"] == "manual-missed"]
+        self.assertEqual(len(missed), 1)
+        self.assertEqual(missed[0]["class_name"], "glass")
+
     def test_rejects_empty_or_unreviewed_data(self):
         archive = self.root / "empty.zip"
         with self.assertRaisesRegex(ValueError, "Aucune annotation humaine"):
