@@ -63,6 +63,35 @@ class _UltralyticsCatalogWorker(QThread):
             self.completed.emit({"success": False, "error": str(exc)})
 
 
+class _HardwareDiagnosticWorker(QThread):
+    """Collecte les informations matérielles hors du thread graphique."""
+
+    completed = Signal(object)
+
+    def run(self):
+        try:
+            from fishid.core.diagnostics import collect_diagnostics
+            from fishid.core.model_recommender import recommend_yolo_models
+
+            report = collect_diagnostics(
+                include_hardware=True,
+                consent=True,
+            )
+            hardware = report.get("hardware", {})
+            recommendations = recommend_yolo_models(hardware)
+
+            self.completed.emit({
+                "success": True,
+                "hardware": hardware,
+                "recommendations": recommendations,
+            })
+        except Exception as exc:
+            self.completed.emit({
+                "success": False,
+                "error": str(exc),
+            })
+
+
 class SettingsDialog(QDialog):
     """Fenêtre de configuration de Vision Lab."""
 
@@ -79,6 +108,7 @@ class SettingsDialog(QDialog):
         self._all_model_entries = []
         self._release_worker = None
         self._ultralytics_worker = None
+        self._hardware_worker = None
         self._ultralytics_models = []
         self.selected_external_model = None
         if parent is not None and hasattr(parent, "app_settings"):
@@ -1074,6 +1104,14 @@ class SettingsDialog(QDialog):
     # Model Center : diagnostic matériel et Releases
     # ------------------------------------------------------------------
     def _run_hardware_diagnostic(self):
+        """Lance le diagnostic après consentement, sans bloquer l'interface."""
+
+        if (
+            self._hardware_worker is not None
+            and self._hardware_worker.isRunning()
+        ):
+            return
+
         answer = QMessageBox.question(
             self,
             "Autoriser le diagnostic matériel",
@@ -1088,72 +1126,132 @@ class SettingsDialog(QDialog):
 
         self.hardware_diagnostic_button.setEnabled(False)
         self.hardware_diagnostic_button.setText("Analyse en cours…")
-        try:
-            from fishid.core.diagnostics import collect_diagnostics
-            from fishid.core.model_recommender import recommend_yolo_models
+        self.hardware_summary_text.setPlainText(
+            "Collecte des informations matérielles…\n"
+            "Cette opération s'exécute en arrière-plan."
+        )
+        self._hardware_diagnostic_status = "Analyse en cours…"
+        self._update_model_center_overview()
 
-            report = collect_diagnostics(include_hardware=True, consent=True)
-            hw = report.get("hardware", {})
-            rec = recommend_yolo_models(hw)
-            cpu, mem = hw.get("cpu", {}), hw.get("memory", {})
-            gpu, ort, disk = hw.get("gpu", {}), hw.get("onnx_runtime", {}), hw.get("disk", {})
-            rows = [
-                "<h3>Configuration détectée</h3>",
-                f"<p><b>CPU</b> : {cpu.get('physical_cores', '—')} cœurs physiques / {cpu.get('logical_cores', '—')} logiques</p>",
-                f"<p><b>RAM</b> : {mem.get('total_gb', '—')} Go total · {mem.get('available_gb', '—')} Go disponible</p>",
-            ]
-            devices = gpu.get("devices", [])
-            if devices:
-                for device in devices:
-                    rows.append(
-                        f"<p><b>GPU</b> : {device.get('name', 'Inconnu')} · "
-                        f"{device.get('total_vram_gb', '—')} Go VRAM</p>"
-                    )
-            else:
-                rows.append("<p><b>GPU CUDA</b> : non confirmé par PyTorch</p>")
-            rows.extend([
-                f"<p><b>CUDA PyTorch</b> : {'disponible' if gpu.get('cuda_available') else 'non confirmé dans cette installation'} "
-                f"({gpu.get('cuda_version') or 'version inconnue'})</p>",
-                f"<p><b>ONNX Runtime</b> : {ort.get('version', 'non installé')} · "
-                f"{', '.join(ort.get('available_providers', [])) or 'aucun provider'}</p>",
-                f"<p><b>Disque</b> : {disk.get('free_gb', '—')} Go libres sur {disk.get('path', 'volume système')}</p>",
-                "<hr><h3>Exemple de recommandation matérielle · YOLO26</h3>",
-                "<p>Résultats COCO officiels à 640 px. Les seuils matériels sont des estimations, pas des mesures de vitesse locales.</p>",
-            ])
-            labels = {
-                "recommended": "Adapté selon les seuils indicatifs",
-                "possible": "Possible, à évaluer",
-                "not_recommended": "Déconseillé pour cette configuration",
-            }
-            for model in rec.get("models", []):
-                rows.append(
-                    f"<p><b>{model['name']}</b> · {labels.get(model['status'], model['status'])}<br>"
-                    f"mAP50–95 : {model['map50_95']} · Paramètres : {model['parameters_m']} M · "
-                    f"Calcul : {model['flops_b']} GFLOPs · entrée : {model['input_size']} px<br>"
-                    "<span style='color:#d69e45'>Non activable : le pipeline actuel reste YOLOv8 ONNX. "
-                    "Un export ONNX et des tests d'intégration sont nécessaires.</span></p>"
-                )
-            rows.append(
-                "<p><a href='https://docs.ultralytics.com/models/yolo26'>Documentation officielle Ultralytics YOLO26</a></p>"
+        self._hardware_worker = _HardwareDiagnosticWorker(self)
+        self._hardware_worker.completed.connect(
+            self._on_hardware_diagnostic_loaded
+        )
+        self._hardware_worker.finished.connect(
+            self._on_hardware_diagnostic_worker_finished
+        )
+        self._hardware_worker.finished.connect(
+            self._hardware_worker.deleteLater
+        )
+        self._hardware_worker.start()
+
+    def _on_hardware_diagnostic_loaded(self, payload):
+        """Présente les informations collectées par le worker."""
+
+        if not isinstance(payload, dict) or not payload.get("success"):
+            error = (
+                payload.get("error", "Erreur inconnue.")
+                if isinstance(payload, dict)
+                else "Le worker a renvoyé un résultat inattendu."
             )
-            if hw.get("warnings"):
-                rows.append("<hr><b>Informations indisponibles</b><ul>")
-                rows.extend(f"<li>{str(item)}</li>" for item in hw["warnings"])
-                rows.append("</ul>")
-            text_color = self.hardware_summary_text.palette().color(QPalette.Text).name()
-            self.hardware_summary_text.setHtml(
-                f"<html><body style='color:{text_color};font-family:Segoe UI,Arial,sans-serif;'>"
-                + "".join(rows)
-                + "</body></html>"
+            self.hardware_summary_text.setPlainText(
+                f"Diagnostic impossible : {error}"
             )
-            self._hardware_diagnostic_status = "Diagnostic terminé"
-        except Exception as exc:
-            self.hardware_summary_text.setPlainText(f"Diagnostic impossible : {exc}")
             self._hardware_diagnostic_status = "Erreur de diagnostic"
-        finally:
             self._update_model_center_overview()
-            self.hardware_diagnostic_button.setEnabled(True)
-            self.hardware_diagnostic_button.setText("Analyser cette machine")
+            return
+
+        hw = payload.get("hardware", {})
+        rec = payload.get("recommendations", {})
+        cpu = hw.get("cpu", {})
+        mem = hw.get("memory", {})
+        gpu = hw.get("gpu", {})
+        ort = hw.get("onnx_runtime", {})
+        disk = hw.get("disk", {})
+
+        rows = [
+            "<h3>Configuration détectée</h3>",
+            f"<p><b>CPU</b> : {cpu.get('physical_cores', '—')} cœurs physiques / "
+            f"{cpu.get('logical_cores', '—')} logiques</p>",
+            f"<p><b>RAM</b> : {mem.get('total_gb', '—')} Go total · "
+            f"{mem.get('available_gb', '—')} Go disponible</p>",
+        ]
+
+        devices = gpu.get("devices", [])
+        if devices:
+            for device in devices:
+                rows.append(
+                    f"<p><b>GPU</b> : {device.get('name', 'Inconnu')} · "
+                    f"{device.get('total_vram_gb', '—')} Go VRAM</p>"
+                )
+        else:
+            rows.append(
+                "<p><b>GPU CUDA</b> : non confirmé par PyTorch</p>"
+            )
+
+        rows.extend([
+            f"<p><b>CUDA PyTorch</b> : "
+            f"{'disponible' if gpu.get('cuda_available') else 'non confirmé dans cette installation'} "
+            f"({gpu.get('cuda_version') or 'version inconnue'})</p>",
+            f"<p><b>ONNX Runtime</b> : {ort.get('version', 'non installé')} · "
+            f"{', '.join(ort.get('available_providers', [])) or 'aucun provider'}</p>",
+            f"<p><b>Disque</b> : {disk.get('free_gb', '—')} Go libres sur "
+            f"{disk.get('path', 'volume système')}</p>",
+            "<hr><h3>Exemple de recommandation matérielle · YOLO26</h3>",
+            "<p>Résultats COCO officiels à 640 px. Les seuils matériels sont "
+            "des estimations, pas des mesures de vitesse locales.</p>",
+        ])
+
+        labels = {
+            "recommended": "Adapté selon les seuils indicatifs",
+            "possible": "Possible, à évaluer",
+            "not_recommended": "Déconseillé pour cette configuration",
+        }
+        for model in rec.get("models", []):
+            rows.append(
+                f"<p><b>{model['name']}</b> · "
+                f"{labels.get(model['status'], model['status'])}<br>"
+                f"mAP50–95 : {model['map50_95']} · "
+                f"Paramètres : {model['parameters_m']} M · "
+                f"Calcul : {model['flops_b']} GFLOPs · "
+                f"entrée : {model['input_size']} px<br>"
+                "<span style='color:#d69e45'>Non activable : le pipeline actuel "
+                "reste YOLOv8 ONNX. Un export ONNX et des tests d'intégration "
+                "sont nécessaires.</span></p>"
+            )
+
+        rows.append(
+            "<p><a href='https://docs.ultralytics.com/models/yolo26'>"
+            "Documentation officielle Ultralytics YOLO26</a></p>"
+        )
+        if hw.get("warnings"):
+            rows.append("<hr><b>Informations indisponibles</b><ul>")
+            rows.extend(
+                f"<li>{html.escape(str(item))}</li>"
+                for item in hw["warnings"]
+            )
+            rows.append("</ul>")
+
+        text_color = (
+            self.hardware_summary_text.palette()
+            .color(QPalette.Text)
+            .name()
+        )
+        self.hardware_summary_text.setHtml(
+            f"<html><body style='color:{text_color};"
+            "font-family:Segoe UI,Arial,sans-serif;'>"
+            + "".join(rows)
+            + "</body></html>"
+        )
+        self._hardware_diagnostic_status = "Diagnostic terminé"
+        self._update_model_center_overview()
+
+    def _on_hardware_diagnostic_worker_finished(self):
+        """Restaure les contrôles après la fin du diagnostic."""
+
+        self._hardware_worker = None
+        self.hardware_diagnostic_button.setEnabled(True)
+        self.hardware_diagnostic_button.setText("Analyser cette machine")
 
     def _refresh_release_catalog(self):
         if self._release_worker is not None and self._release_worker.isRunning():
@@ -1583,7 +1681,11 @@ class SettingsDialog(QDialog):
 
     def closeEvent(self, event):
         """Attend proprement la fin d'une requête GitHub en cours."""
-        for worker in (self._release_worker, self._ultralytics_worker):
+        for worker in (
+            self._release_worker,
+            self._ultralytics_worker,
+            self._hardware_worker,
+        ):
             if worker is not None and worker.isRunning():
                 worker.wait(16000)
         super().closeEvent(event)
