@@ -164,3 +164,37 @@ def build_publication_figure(
             ha="right", va="bottom", fontsize=7, color="#555555",
         )
         return fig
+
+
+
+def save_publication_figure(
+    data: pd.DataFrame,
+    path: str,
+    plot_type: str = "line",
+    selected_classes: Iterable[str] | None = None,
+    title: str = "Temporal distribution of observations",
+    interval_label: str = "Time interval (s)",
+    dpi: int = 600,
+) -> None:
+    """Render and save a figure while publication font settings are active."""
+    with matplotlib.rc_context(PUBLICATION_STYLE):
+        figure = build_publication_figure(
+            data=data,
+            plot_type=plot_type,
+            selected_classes=selected_classes,
+            title=title,
+            interval_label=interval_label,
+        )
+        try:
+            figure.savefig(
+                path,
+                dpi=int(dpi),
+                bbox_inches="tight",
+                facecolor="white",
+                metadata={
+                    "Creator": "Vision Lab",
+                    "Title": str(title),
+                },
+            )
+        finally:
+            figure.clear()
