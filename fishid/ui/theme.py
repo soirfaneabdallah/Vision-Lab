@@ -300,26 +300,16 @@ QTabBar::tab:hover:!selected {
 #modelWorkspaceNav {
     background: $side;
     border: 1px solid $line;
-    border-radius: 11px;
-}
-#modelWorkspaceNavTitle {
-    color: $muted;
-    font-size: 10px;
-    font-weight: 750;
-    padding: 3px 7px 8px;
-}
-#modelWorkspaceNavNote {
-    color: $muted;
-    font-size: 10px;
-    padding: 8px 7px 3px;
+    border-radius: 10px;
 }
 QPushButton#modelNavButton {
     background: transparent;
     color: $muted;
     border: 1px solid transparent;
     border-radius: 7px;
-    padding: 9px 10px;
-    text-align: left;
+    padding: 8px 9px;
+    text-align: center;
+    font-size: 11px;
     font-weight: 650;
 }
 QPushButton#modelNavButton:hover {
@@ -367,16 +357,44 @@ QPushButton#modelNavButton:checked {
     font-size: 11px;
     font-weight: 700;
 }
-QPushButton#modelQuickAction {
-    background: $button;
+#modelValidationStep {
+    background: $tile;
+    color: $text;
     border: 1px solid $line;
-    border-radius: 8px;
-    padding: 9px 10px;
+    border-radius: 7px;
+    padding: 8px 9px;
+    font-size: 10px;
+    font-weight: 700;
 }
-QPushButton#modelQuickAction:hover {
+
+/* Navigation générale des paramètres */
+QListWidget#settingsMenu {
+    background: $side;
+    border: 1px solid $line;
+    border-radius: 10px;
+    padding: 5px;
+    outline: 0;
+}
+QListWidget#settingsMenu::item {
+    color: $muted;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 10px 9px;
+    margin: 2px 1px;
+    min-height: 22px;
+}
+QListWidget#settingsMenu::item:hover {
+    color: $text;
     background: $hover;
-    border-color: $accent;
 }
+QListWidget#settingsMenu::item:selected {
+    color: $accent;
+    background: $selection;
+    border-left: 3px solid $accent;
+    font-weight: 750;
+}
+
 
 /* Tables et arbres */
 QTableWidget, QTreeWidget, QListWidget {
