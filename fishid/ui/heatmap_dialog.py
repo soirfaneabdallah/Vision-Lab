@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 import os
 
+import matplotlib
 import numpy as np
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -153,10 +154,11 @@ class HeatmapDialog(QDialog):
             QMessageBox.warning(self, "Format non pris en charge", "Choisissez PDF, SVG ou PNG.")
             return
         try:
-            self.figure.savefig(
-                path, dpi=600, bbox_inches="tight", facecolor="white",
-                metadata={"Creator": "Vision Lab", "Title": "Spatial detection density"},
-            )
+            with matplotlib.rc_context({"pdf.fonttype": 42, "ps.fonttype": 42, "svg.fonttype": "none"}):
+                self.figure.savefig(
+                    path, dpi=600, bbox_inches="tight", facecolor="white",
+                    metadata={"Creator": "Vision Lab", "Title": "Spatial detection density"},
+                )
             QMessageBox.information(
                 self, "Figure exportée",
                 f"Carte enregistrée :\\n{path}\\nPDF/SVG vectoriel · PNG 600 DPI.",
