@@ -7,6 +7,9 @@ from pathlib import Path
 
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QFont
+import pandas as pd
+from fishid.core.publication import build_publication_figure
+
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QFrame,
     QTableWidget, QTableWidgetItem, QPushButton, QFileDialog, QMessageBox,
@@ -94,6 +97,11 @@ class AnalyticsDashboard(QDialog):
         self.export_btn = QPushButton("Exporter les données CSV")
         self.export_btn.clicked.connect(self.export_csv)
         header.addWidget(self.export_btn)
+
+        self.export_figure_btn = QPushButton("Figure publiable")
+        self.export_figure_btn.setToolTip("Exporter l'abondance par classe en PDF, SVG ou PNG 600 DPI")
+        self.export_figure_btn.clicked.connect(self.export_publication_figure)
+        header.addWidget(self.export_figure_btn)
         root.addLayout(header)
 
         grid = QGridLayout(); grid.setSpacing(12)
@@ -189,3 +197,49 @@ class AnalyticsDashboard(QDialog):
             QMessageBox.information(self, "Export terminé", f"Les données ont été exportées :\n{path}")
         except OSError as exc:
             QMessageBox.critical(self, "Erreur d'export", str(exc))
+
+    def export_publication_figure(self):
+        """Exporte l'abondance par classe avec une mise en page de publication."""
+        if not self._rows:
+            QMessageBox.information(self, "Figure publiable", "Aucune donnée à représenter.")
+            return
+        path, selected_filter = QFileDialog.getSaveFileName(
+            self,
+            "Exporter une figure scientifique",
+            f"visionlab_abundance_{datetime.now():%Y%m%d_%H%M%S}.pdf",
+            "PDF vectoriel (*.pdf);;SVG vectoriel (*.svg);;PNG haute résolution (*.png)",
+        )
+        if not path:
+            return
+        suffix = os.path.splitext(path)[1].lower()
+        if not suffix:
+            suffix = ".pdf" if "PDF" in selected_filter else ".svg" if "SVG" in selected_filter else ".png"
+            path += suffix
+        if suffix not in {".pdf", ".svg", ".png"}:
+            QMessageBox.warning(self, "Format non pris en charge", "Choisissez PDF, SVG ou PNG.")
+            return
+        figure = None
+        try:
+            frame = pd.DataFrame([
+                {"time_bin": 0, "class_name": row["species"], "count": row["count"]}
+                for row in self._rows
+            ])
+            figure = build_publication_figure(
+                frame,
+                plot_type="class_bar",
+                title="Abundance by class",
+                interval_label="Observation session",
+            )
+            figure.savefig(
+                path, dpi=600, bbox_inches="tight", facecolor="white",
+                metadata={"Creator": "Vision Lab", "Title": "Abundance by class"},
+            )
+            QMessageBox.information(
+                self, "Figure exportée",
+                f"Figure scientifique enregistrée :\\n{path}\\nPDF/SVG vectoriel · PNG 600 DPI.",
+            )
+        except (OSError, ValueError, RuntimeError) as exc:
+            QMessageBox.critical(self, "Échec de l'export", str(exc))
+        finally:
+            if figure is not None:
+                figure.clear()
