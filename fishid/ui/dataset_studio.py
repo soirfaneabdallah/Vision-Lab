@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout,
 )
 
+from fishid.ui.dataset_share_dialog import DatasetShareDialog
+
 from fishid.core.dataset_builder import (
     build_dataset_archive,
     extract_dataset_archive,
@@ -203,9 +205,11 @@ class DatasetStudioDialog(QDialog):
             )
             QMessageBox.information(
                 self, "Dataset prêt",
-                "Le paquet a été créé et peut être transmis à un collaborateur. "
-                "Il contient un manifeste et des sommes de contrôle pour vérifier son intégrité.",
+                "Le dataset source a été créé localement. Vous allez maintenant choisir "
+                "précisément les fichiers à préparer pour un partage public ou confidentiel.",
             )
+            sharing = DatasetShareDialog(self, path)
+            sharing.exec()
         except (OSError, ValueError, RuntimeError) as exc:
             QMessageBox.critical(self, "Échec de construction", str(exc))
 
