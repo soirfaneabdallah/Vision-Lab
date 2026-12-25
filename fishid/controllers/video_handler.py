@@ -140,6 +140,7 @@ class VideoHandler(QObject):
         self._frame_counter = 0
         self._last_emit_time = 0.0
         self._last_detection_objects = []
+        self._missing_detector_notice_sent = False
 
         self._session_started_at = datetime.now()
 
@@ -787,7 +788,14 @@ class VideoHandler(QObject):
         detector = self._get_detector()
 
         if detector is None:
-            _LOG.debug("Détecteur YOLO indisponible.")
+            _LOG.debug("Détecteur spécialisé Vision Lab indisponible.")
+            if not self._missing_detector_notice_sent:
+                self.error_occurred.emit(
+                    "Détection indisponible : aucun détecteur spécialisé Vision Lab "
+                    "n'est installé. Les classifieurs seuls ne peuvent pas localiser "
+                    "les objets dans l'image."
+                )
+                self._missing_detector_notice_sent = True
             return annotated, observations
 
         if getattr(detector, "session", None) is None:
