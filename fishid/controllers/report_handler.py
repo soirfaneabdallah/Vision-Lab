@@ -10,11 +10,19 @@ from fishid.utils import find_asset_path
 
 
 class ReportHandler:
-    def __init__(self, duplicate_checker, detections_panel, get_author, get_video_name):
+    def __init__(
+        self,
+        duplicate_checker,
+        detections_panel,
+        get_author,
+        get_video_name,
+        get_research_metadata=None,
+    ):
         self.duplicate_checker = duplicate_checker
         self.detections_panel = detections_panel
         self.get_author = get_author
         self.get_video_name = get_video_name
+        self.get_research_metadata = get_research_metadata or (lambda: {})
 
     def export_report(self, parent_widget):
         stats = self.detections_panel.get_all_stats()
@@ -43,7 +51,8 @@ class ReportHandler:
             output_dir=tmp_dir,
             video_name=self.get_video_name(),
             author=self.get_author(),
-            logo_path=logo_dst
+            logo_path=logo_dst,
+            research_metadata=self.get_research_metadata(),
         )
         try:
             generator.generate(stats, best_images, filename=tmp_name)
