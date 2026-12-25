@@ -409,6 +409,42 @@ class SettingsHandler:
 
         return "Absent"
 
+    def _can_install_model(self, model_details, status) -> bool:
+        """True only when every missing required file has a verified remote source."""
+        model = self._value(model_details, "model", model_details)
+        if not isinstance(model, dict):
+            return False
+
+        files = model.get("files", [])
+        status_files = self._value(status, "files", [])
+        local_states = {
+            item.get("filename"): item
+            for item in status_files
+            if isinstance(item, dict)
+        }
+
+        for file_info in files:
+            if not isinstance(file_info, dict) or not file_info.get("required", True):
+                continue
+
+            filename = file_info.get("filename")
+            local_state = local_states.get(filename, {})
+            if local_state.get("exists") is True:
+                continue
+
+            source = file_info.get("source") or model.get("source", {})
+            if not isinstance(source, dict):
+                return False
+
+            provider = source.get("provider")
+            checksum = source.get("sha256")
+            if provider not in {"github", "huggingface", "direct_url", "url"}:
+                return False
+            if not isinstance(checksum, str) or len(checksum) != 64:
+                return False
+
+        return bool(files)
+
     # ==================================================================
     # Catalogue des modèles
     # ==================================================================
@@ -521,10 +557,18 @@ class SettingsHandler:
                 "\n".join(details),
             )
 
+            installable = self._can_install_model(model, status)
             dialog.install_model_button.setEnabled(
                 not self._is_model_installed(status)
+                and installable
                 and self.install_thread is None
             )
+            if not self._is_model_installed(status) and not installable:
+                dialog.model_progress_label.setText(
+                    "Ce modèle n'est pas téléchargeable depuis une Release vérifiée. "
+                    "Les fichiers requis sont absents du dossier local ou ne disposent "
+                    "pas d'une source distante avec SHA-256."
+                )
 
             dialog.validate_model_button.setEnabled(
                 self.install_thread is None
