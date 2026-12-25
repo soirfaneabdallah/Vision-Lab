@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
     QProgressBar,
     QTextEdit,
+    QTextBrowser,
     QScrollArea,
     QTabWidget,
     QTableWidget,
@@ -516,9 +517,10 @@ class SettingsDialog(QDialog):
         )
         external_layout.addWidget(self.ultralytics_table, 3)
 
-        self.ultralytics_details = QTextEdit()
+        self.ultralytics_details = QTextBrowser()
+        self.ultralytics_details.setOpenExternalLinks(True)
         self.ultralytics_details.setReadOnly(True)
-        self.ultralytics_details.setMaximumHeight(175)
+        self.ultralytics_details.setMaximumHeight(190)
         self.ultralytics_details.setPlaceholderText(
             "Sélectionnez une famille pour consulter ses tâches, son statut et sa documentation."
         )
@@ -760,7 +762,6 @@ class SettingsDialog(QDialog):
             "Consulter la documentation officielle</a></p>"
         )
         self.ultralytics_details.setHtml(text)
-        self.ultralytics_details.setOpenExternalLinks(True)
         self.ultralytics_candidate_button.setEnabled(
             model.get("availability") in {"released", "limited", "export_only"}
         )
@@ -772,6 +773,13 @@ class SettingsDialog(QDialog):
         self.selected_external_model = model
         self.ultralytics_candidate_label.setText(
             f"Candidat retenu : {model.get('name')} — à exporter et évaluer avant utilisation."
+        )
+        QMessageBox.information(
+            self,
+            "Candidat enregistré",
+            f"{model.get('name')} est retenu dans cette session comme candidat à évaluer. "
+            "Le détecteur actif n'est pas modifié : l'intégration nécessite un export "
+            "et une validation spécifiques à Vision Lab.",
         )
 
     # ------------------------------------------------------------------
