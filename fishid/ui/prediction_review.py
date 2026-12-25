@@ -146,7 +146,9 @@ class PredictionReviewDialog(QDialog):
         description = QLabel(
             "Chaque ligne correspond à une prédiction enregistrée. Les corrections humaines "
             "sont conservées séparément : les résultats originaux du modèle ne sont jamais écrasés. "
-            "Sélectionnez une ligne puis dessinez une nouvelle boîte sur l'image si nécessaire."
+            "Vous pouvez signaler un faux positif, corriger une classe ou une boîte, parcourir "
+            "toutes les frames analysées et ajouter les objets manqués par le modèle. "
+            "Les frames sources sont conservées sur disque pour permettre cette vérification."
         )
         description.setWordWrap(True)
         layout.addWidget(description)
