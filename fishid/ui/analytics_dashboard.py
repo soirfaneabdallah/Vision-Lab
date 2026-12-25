@@ -174,6 +174,7 @@ class AnalyticsDashboard(QDialog):
         close_button.clicked.connect(self.accept)
         footer.addWidget(close_button)
         root.addLayout(footer)
+        self._confusion_signature = None
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh)
         self.refresh()
@@ -202,6 +203,7 @@ class AnalyticsDashboard(QDialog):
             self.confusion_page.figure.clear()
             self.confusion_page.figure.text(.5, .5, "Aucune annotation prédiction/référence appariée", ha="center", va="center")
             self.confusion_page.canvas.draw()
+            self._confusion_signature = ("empty",)
             self.metrics_table.setRowCount(0)
             self.data_table.setRowCount(0)
             self.quality_table.setRowCount(0)
@@ -274,27 +276,37 @@ class AnalyticsDashboard(QDialog):
     def _refresh_evaluation(self):
         matrix = getattr(self.manager, "confusion_matrix", pd.DataFrame())
         evaluation = getattr(self.manager, "df_evaluation", pd.DataFrame())
-        self.confusion_page.figure.clear()
         self._refresh_calibration(evaluation)
         if matrix is None or matrix.empty:
-            self.confusion_page.figure.text(
-                .5, .55, "Matrice indisponible : aucune paire prédiction / vérité terrain.",
-                ha="center", va="center", fontsize=11,
-            )
-            self.confusion_page.figure.text(
-                .5, .43,
-                "Importez des images annotées puis lancez l'inférence, ou corrigez une prédiction existante.",
-                ha="center", va="center", fontsize=9,
-            )
+            empty_signature = ("empty",)
+            if self._confusion_signature != empty_signature:
+                self.confusion_page.figure.clear()
+                self.confusion_page.figure.text(
+                    .5, .55,
+                    "Matrice indisponible : aucune paire prédiction / vérité terrain.",
+                    ha="center", va="center", fontsize=11,
+                )
+                self.confusion_page.figure.text(
+                    .5, .43,
+                    "Importez des images annotées puis lancez l'inférence, ou corrigez une prédiction existante.",
+                    ha="center", va="center", fontsize=9,
+                )
+                self.confusion_page.canvas.draw()
+                self._confusion_signature = empty_signature
             self.metrics_note.setText(
                 "Aucune métrique de classification n'est calculée. Les annotations manuelles sans prédiction "
                 "constituent une vérité terrain utile, mais ne sont pas des prédictions évaluées."
             )
             self.metrics_table.setRowCount(0)
-            self.confusion_page.canvas.draw()
             return
-        figure = build_confusion_matrix_figure(matrix, normalize=self.normalized)
-        self.confusion_page.set_figure(figure)
+        signature = (
+            tuple(map(str, matrix.index)), tuple(map(str, matrix.columns)),
+            tuple(tuple(row) for row in matrix.to_numpy().tolist()), self.normalized,
+        )
+        if signature != self._confusion_signature:
+            figure = build_confusion_matrix_figure(matrix, normalize=self.normalized)
+            self.confusion_page.set_figure(figure)
+            self._confusion_signature = signature
         metrics = getattr(self.manager, "classification_metrics", pd.DataFrame())
         self.metrics_table.setRowCount(len(metrics))
         for row_idx, item in metrics.iterrows():
@@ -313,8 +325,8 @@ class AnalyticsDashboard(QDialog):
         self.metrics_note.setText(
             f"Évaluation de classification sur {len(evaluation)} annotations appariées. "
             f"Accuracy : {accuracy:.3f} · F1 macro : {summary.get('macro_f1_score', 0.0):.3f} · "
-            f"F1 micro : {getattr(self.manager, 'evaluation_summary', {}).get('micro_f1_score', 0.0):.3f} · "
-            f"F1 pondéré : {getattr(self.manager, 'evaluation_summary', {}).get('weighted_f1_score', 0.0):.3f}. "
+            f"F1 micro : {summary.get('micro_f1_score', 0.0):.3f} · "
+            f"F1 pondéré : {summary.get('weighted_f1_score', 0.0):.3f}. "
             "Les annotations « détection manquée » sont exclues de cette matrice. "
             "mAP/IoU et courbes ROC/PR restent indisponibles tant que toutes les boîtes de référence "
             "et les scores par classe ne sont pas enregistrés."
