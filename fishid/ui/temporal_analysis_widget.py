@@ -38,7 +38,7 @@ from PySide6.QtGui import QAction
 
 from PySide6.QtGui import QMouseEvent, QColor
 from fishid.core.analysis_manager import AnalysisDataManager
-from fishid.core.publication import build_publication_figure
+from fishid.core.publication import save_publication_figure
 from fishid.utils import load_svg_icon
 # Palette de couleurs (agrandie)
 COLORS = [
@@ -457,21 +457,15 @@ class TemporalAnalysisWidget(QWidget):
             QMessageBox.warning(self, "Format non pris en charge", "Choisissez PDF, SVG ou PNG.")
             return
 
-        figure = None
         try:
-            figure = build_publication_figure(
+            save_publication_figure(
                 data,
+                path,
                 plot_type=self._current_plot_type,
                 selected_classes=selected,
                 title="Temporal distribution of observations",
                 interval_label=f"Elapsed time (s; aggregation = {self._interval_sec} s)",
-            )
-            figure.savefig(
-                path,
                 dpi=600,
-                bbox_inches="tight",
-                facecolor="white",
-                metadata={"Creator": "Vision Lab", "Title": "Scientific observation analysis"},
             )
             QMessageBox.information(
                 self,
@@ -481,9 +475,6 @@ class TemporalAnalysisWidget(QWidget):
             )
         except (OSError, ValueError, RuntimeError) as exc:
             QMessageBox.critical(self, "Échec de l'export", str(exc))
-        finally:
-            if figure is not None:
-                figure.clear()
 
     # ----------------------------------------------------------------------
     # Rafraîchissement et dessin
