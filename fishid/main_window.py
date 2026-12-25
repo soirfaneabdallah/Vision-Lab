@@ -1001,7 +1001,10 @@ class FishIDApp(QMainWindow):
         """Archive la frame, les coordonnées XYXY, le crop de classe et le label YOLO."""
         if not isinstance(annotation, dict):
             return
-        frame = getattr(self.video_handler, "last_frame", None)
+        source_path = str(annotation.get("source_image_path") or "")
+        frame = cv2.imread(source_path) if source_path and os.path.isfile(source_path) else None
+        if frame is None:
+            frame = getattr(self.video_handler, "last_frame", None)
         if frame is None:
             logger.warning("Annotation ignorée : aucune frame source disponible.")
             return

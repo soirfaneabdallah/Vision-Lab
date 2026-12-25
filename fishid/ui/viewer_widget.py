@@ -296,6 +296,7 @@ class _VideoCanvas(QWidget):
                 "timestamp_ms": int(getattr(detection, "timestamp_ms", 0) or 0),
                 "frame_width": int(getattr(detection, "frame_width", 0) or 0),
                 "frame_height": int(getattr(detection, "frame_height", 0) or 0),
+                "source_image_path": str(getattr(detection, "source_image_path", "") or ""),
                 "source": "prediction",
                 "model_prediction": {
                     "class_id": int(getattr(detection, "class_id", -1)),
