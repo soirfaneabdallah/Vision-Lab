@@ -201,10 +201,8 @@ class VideoHandler(QObject):
                 )
 
         if self._is_waste_mode():
-            return (
-                getattr(self.model_manager, "classifier_waste_direct", None)
-                or getattr(self.model_manager, "classifier_waste", None)
-            )
+            # Le mode déchets ne doit jamais retomber sur un ancien classifieur.
+            return getattr(self.model_manager, "classifier_waste_direct", None)
 
         return getattr(self.model_manager, "classifier_fish", None)
 
@@ -229,10 +227,7 @@ class VideoHandler(QObject):
                     "Erreur lors de la récupération du classifieur direct."
                 )
 
-        return (
-            getattr(self.model_manager, "classifier_waste_direct", None)
-            or self.direct_classifier
-        )
+        return getattr(self.model_manager, "classifier_waste_direct", None)
 
     def _is_waste_mode(self) -> bool:
         mode = str(self.current_mode or "").strip().lower()
@@ -561,8 +556,9 @@ class VideoHandler(QObject):
 
         if self._is_waste_mode():
 
-            # Priorité au modèle direct déchets.
-            active_classifier = direct_classifier or classifier
+            # Source unique de classification des déchets :
+            # models/classifier_waste_direct.onnx via DirectClassifier.
+            active_classifier = direct_classifier
 
             if active_classifier is None:
                 return None
@@ -686,6 +682,12 @@ class VideoHandler(QObject):
         """
         if self.current_reader is None:          # image fixe : classification immédiate
             return self._classify_crop(**inputs)
+
+        # En mode déchets, le classifieur direct fonctionne sans identifiant
+        # de piste. Cela garantit aussi la classification lorsque le suivi est désactivé.
+        if self._is_waste_mode() and track_id is None:
+            return self._classify_crop(**inputs)
+
         pending = {"class_name": "?", "confidence": 1.0}
         if track_id is None:                     # piste pas encore confirmée
             return pending
@@ -934,6 +936,13 @@ class VideoHandler(QObject):
 
                     if confidence < self.conf_threshold:
                         class_name = "Incertain"
+
+                elif self._is_waste_mode():
+                    # Ne jamais présenter la classe du détecteur comme une
+                    # classification déchets si le classifieur dédié échoue.
+                    class_name = "Classification indisponible"
+                    class_id = -1
+                    confidence = 0.0
 
             except Exception:
                 _LOG.exception(
