@@ -49,7 +49,7 @@ class ManualReviewDialog(QDialog):
             char if char.isalnum() or char in " _-" else "_"
             for char in str(value)
         ).strip(" ._-")
-        cleaned = re.sub(r"\\s+", " ", cleaned)[:80]
+        cleaned = re.sub(r"\s+", " ", cleaned)[:80]
         reserved = {"CON", "PRN", "AUX", "NUL"}
         reserved.update("COM" + str(i) for i in range(1, 10))
         reserved.update("LPT" + str(i) for i in range(1, 10))
