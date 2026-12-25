@@ -475,6 +475,14 @@ class FishIDApp(QMainWindow):
         """Ouvre la revue de toutes les prédictions de la session courante."""
         from fishid.ui.prediction_review import PredictionReviewDialog
 
+        # Une revue manuelle ne doit jamais concurrencer le traitement vidéo.
+        if self.video_handler.is_playing:
+            self.video_handler.pause_processing()
+            self.player_controls.update_play_pause_icon()
+            self.app_status.set_ready(
+                "Traitement en pause — vous pouvez vérifier et corriger les prédictions."
+            )
+
         detections = list(self.video_handler.detections_history or [])
         if not detections:
             QMessageBox.information(
