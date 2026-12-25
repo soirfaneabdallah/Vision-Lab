@@ -118,6 +118,28 @@ class DatasetBuilderTests(unittest.TestCase):
         self.assertEqual(len(frame_splits), 1)
         self.assertEqual(manifest["split_strategy"], "grouped_by_source_frame")
 
+    def test_false_positive_is_excluded_from_training_data(self):
+        reviews = self._reviews(count=3)
+        reviews["false-positive"] = {
+            "prediction_id": "false-positive",
+            "source_image_path": str(self.root / "frame_0.png"),
+            "frame_idx": 0,
+            "human_annotation": {
+                "class_name": "plastic",
+                "bbox": [10, 10, 40, 40],
+                "status": "false_positive",
+            },
+        }
+        archive = self.root / "false_positive.zip"
+        manifest = build_dataset_archive(
+            reviews, str(archive), task="detection",
+            validation_ratio=0.0, test_ratio=0.0,
+        )
+        self.assertEqual(manifest["excluded_records"], 2)
+        with zipfile.ZipFile(archive) as package:
+            annotations = json.loads(package.read("annotations.json").decode("utf-8"))
+        self.assertNotIn("false-positive", {row["prediction_id"] for row in annotations})
+
     def test_manual_missed_detection_is_included(self):
         reviews = self._reviews(count=3)
         source = str(self.root / "frame_0.png")
