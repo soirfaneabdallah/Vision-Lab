@@ -9,7 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QFont
 import pandas as pd
-from fishid.core.publication import build_publication_figure
+from fishid.core.publication import save_publication_figure
 
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QFrame,
@@ -219,21 +219,18 @@ class AnalyticsDashboard(QDialog):
         if suffix not in {".pdf", ".svg", ".png"}:
             QMessageBox.warning(self, "Format non pris en charge", "Choisissez PDF, SVG ou PNG.")
             return
-        figure = None
         try:
             frame = pd.DataFrame([
                 {"time_bin": 0, "class_name": row["species"], "count": row["count"]}
                 for row in self._rows
             ])
-            figure = build_publication_figure(
+            save_publication_figure(
                 frame,
+                path,
                 plot_type="class_bar",
                 title="Abundance by class",
                 interval_label="Observation session",
-            )
-            figure.savefig(
-                path, dpi=600, bbox_inches="tight", facecolor="white",
-                metadata={"Creator": "Vision Lab", "Title": "Abundance by class"},
+                dpi=600,
             )
             QMessageBox.information(
                 self, "Figure exportée",
@@ -241,6 +238,3 @@ class AnalyticsDashboard(QDialog):
             )
         except (OSError, ValueError, RuntimeError) as exc:
             QMessageBox.critical(self, "Échec de l'export", str(exc))
-        finally:
-            if figure is not None:
-                figure.clear()
