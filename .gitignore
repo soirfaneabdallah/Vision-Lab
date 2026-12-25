@@ -21,11 +21,7 @@ fishid/controllers/__pycache__/
 fishid/core/__pycache__/
 fishid/ui/__pycache__/
 
-# Fichiers spécifiques à fishid (si vous voulez les ignorer globalement)
-fishid/__init__.py
-fishid/helpers.py
-fishid/main_window.py
-fishid/utils.py
+# Les modules Python de fishid sont du code source et doivent être versionnés.
 
 # Fichiers d'environnement virtuel
 venv/
