@@ -60,18 +60,18 @@ class DatasetStudioDialog(QDialog):
 
         self.validation_ratio = QDoubleSpinBox()
         self.validation_ratio.setRange(0.0, 45.0)
-        self.validation_ratio.setSingleStep(0.05)
+        self.validation_ratio.setSingleStep(5.0)
         self.validation_ratio.setValue(15.0)
         self.validation_ratio.setSuffix(" %")
-        self.validation_ratio.setToolTip("Proportion de validation (0 à 0,45).")
+        self.validation_ratio.setToolTip("Proportion de validation (0 à 45 %).")
         form.addRow("Validation", self.validation_ratio)
 
         self.test_ratio = QDoubleSpinBox()
         self.test_ratio.setRange(0.0, 45.0)
-        self.test_ratio.setSingleStep(0.05)
+        self.test_ratio.setSingleStep(5.0)
         self.test_ratio.setValue(15.0)
         self.test_ratio.setSuffix(" %")
-        self.test_ratio.setToolTip("Proportion de test (0 à 0,45).")
+        self.test_ratio.setToolTip("Proportion de test (0 à 45 %).")
         form.addRow("Test", self.test_ratio)
 
         self.license_combo = QComboBox()
