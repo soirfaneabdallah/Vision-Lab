@@ -201,8 +201,10 @@ class VideoHandler(QObject):
                 )
 
         if self._is_waste_mode():
-            # Le mode déchets ne doit jamais retomber sur un ancien classifieur.
-            return getattr(self.model_manager, "classifier_waste_direct", None)
+            return (
+                getattr(self.model_manager, "classifier_waste_direct", None)
+                or getattr(self.model_manager, "classifier_waste", None)
+            )
 
         return getattr(self.model_manager, "classifier_fish", None)
 
@@ -227,7 +229,10 @@ class VideoHandler(QObject):
                     "Erreur lors de la récupération du classifieur direct."
                 )
 
-        return getattr(self.model_manager, "classifier_waste_direct", None)
+        return (
+            getattr(self.model_manager, "classifier_waste_direct", None)
+            or self.direct_classifier
+        )
 
     def _is_waste_mode(self) -> bool:
         mode = str(self.current_mode or "").strip().lower()
@@ -556,9 +561,8 @@ class VideoHandler(QObject):
 
         if self._is_waste_mode():
 
-            # Source unique de classification des déchets :
-            # models/classifier_waste_direct.onnx via DirectClassifier.
-            active_classifier = direct_classifier
+            # Priorité au modèle direct déchets.
+            active_classifier = direct_classifier or classifier
 
             if active_classifier is None:
                 return None
@@ -682,12 +686,6 @@ class VideoHandler(QObject):
         """
         if self.current_reader is None:          # image fixe : classification immédiate
             return self._classify_crop(**inputs)
-
-        # En mode déchets, le classifieur direct fonctionne sans identifiant
-        # de piste. Cela garantit aussi la classification lorsque le suivi est désactivé.
-        if self._is_waste_mode() and track_id is None:
-            return self._classify_crop(**inputs)
-
         pending = {"class_name": "?", "confidence": 1.0}
         if track_id is None:                     # piste pas encore confirmée
             return pending
@@ -702,17 +700,11 @@ class VideoHandler(QObject):
             if result is not None:
                 name = str(result.get("class_name", "Inconnu"))
                 score = float(result.get("confidence", 0.0))
-                try:
-                    predicted_class_id = int(result.get("class_id", -1))
-                except (TypeError, ValueError):
-                    predicted_class_id = -1
                 if name != "Inconnu" and score < self.conf_threshold:
                     name = "Incertain"
-                total = state["votes"].setdefault(name, [0.0, 0, -1])
+                total = state["votes"].setdefault(name, [0.0, 0])
                 total[0] += score
                 total[1] += 1
-                if predicted_class_id >= 0:
-                    total[2] = predicted_class_id
         named = {n: v for n, v in state["votes"].items() if n not in ("Inconnu", "Incertain")}
         # Arrêt après 3 votes identifiés concordants ou 8 essais.
         settled = max((v[1] for v in named.values()), default=0) >= 3 or state["tries"] >= 8
@@ -721,14 +713,12 @@ class VideoHandler(QObject):
             state["tries"] += 1
             state["job"] = self._executor.submit(self._classify_crop, **inputs)
         if named:
-            name, (weight, count, class_id) = max(named.items(), key=lambda item: item[1][0])
+            name, (weight, count) = max(named.items(), key=lambda item: item[1][0])
         elif state["votes"]:
-            name, (weight, count, class_id) = max(state["votes"].items(), key=lambda item: item[1][1])
-        elif settled:
-            return {"class_name": "Classification indisponible", "class_id": -1, "confidence": 0.0}
+            name, (weight, count) = max(state["votes"].items(), key=lambda item: item[1][1])
         else:
             return pending
-        return {"class_name": name, "class_id": class_id, "confidence": weight / count}
+        return {"class_name": name, "confidence": weight / count}
 
     def _busy(self) -> bool:
         """Limite la file d'attente à quatre classifications."""
@@ -944,13 +934,6 @@ class VideoHandler(QObject):
 
                     if confidence < self.conf_threshold:
                         class_name = "Incertain"
-
-                elif self._is_waste_mode():
-                    # Ne jamais présenter la classe du détecteur comme une
-                    # classification déchets si le classifieur dédié échoue.
-                    class_name = "Classification indisponible"
-                    class_id = -1
-                    confidence = 0.0
 
             except Exception:
                 _LOG.exception(
