@@ -21,6 +21,7 @@ class HeatmapDialog(QDialog):
         super().__init__(parent)
         self.analysis_manager = analysis_manager
         self._has_heatmap = False
+        self._heatmap = None
         self.setWindowTitle("Carte de densité spatiale — Vision Lab")
         self.setMinimumSize(900, 700)
         self.setModal(True)
@@ -37,6 +38,9 @@ class HeatmapDialog(QDialog):
         self.export_button = QPushButton("Exporter la figure")
         self.export_button.clicked.connect(self._export_figure)
         controls.addWidget(self.export_button)
+        self.export_matrix_button = QPushButton("Exporter matrice CSV")
+        self.export_matrix_button.clicked.connect(self._export_matrix_csv)
+        controls.addWidget(self.export_matrix_button)
         controls.addStretch()
 
         close_button = QPushButton("Fermer")
@@ -56,6 +60,7 @@ class HeatmapDialog(QDialog):
     def update_plot(self):
         self.figure.clear()
         self._has_heatmap = False
+        self._heatmap = None
         manager = self.analysis_manager
         if manager is None or manager.df_detections is None or manager.df_detections.empty:
             self._show_no_data("Aucune observation disponible.")
@@ -99,6 +104,7 @@ class HeatmapDialog(QDialog):
         heatmap, _, _ = np.histogram2d(
             x, y, bins=24, range=[[0, 1], [0, 1]]
         )
+        self._heatmap = heatmap
         ax = self.figure.add_subplot(111)
         image = ax.imshow(
             heatmap.T,
@@ -162,6 +168,38 @@ class HeatmapDialog(QDialog):
             QMessageBox.information(
                 self, "Figure exportée",
                 f"Carte enregistrée :\\n{path}\\nPDF/SVG vectoriel · PNG 600 DPI.",
+            )
+        except OSError as exc:
+            QMessageBox.critical(self, "Échec de l'export", str(exc))
+
+    def _export_matrix_csv(self):
+        if self._heatmap is None:
+            QMessageBox.information(
+                self, "Export impossible", "Aucune matrice de densité à exporter."
+            )
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Exporter la matrice de densité",
+            f"visionlab_spatial_density_{datetime.now():%Y%m%d_%H%M%S}.csv",
+            "CSV (*.csv)",
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".csv"):
+            path += ".csv"
+        try:
+            np.savetxt(
+                path,
+                self._heatmap.T,
+                delimiter=";",
+                fmt="%.6f",
+                header="Rows=normalized_y_bins;Columns=normalized_x_bins;Bins=24",
+                encoding="utf-8",
+            )
+            QMessageBox.information(
+                self, "Matrice exportée",
+                f"Matrice 24 × 24 enregistrée :\\n{path}",
             )
         except OSError as exc:
             QMessageBox.critical(self, "Échec de l'export", str(exc))
