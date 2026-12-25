@@ -319,6 +319,7 @@ class SettingsDialog(QDialog):
         # SECTION 6 : Gestion des modèles
         # ================================================================
         models_group = QGroupBox("Gestion des modèles")
+        models_group.setObjectName("modelCenterContainer")
         models_layout = QVBoxLayout(models_group)
         models_layout.setSpacing(10)
 
@@ -416,6 +417,7 @@ class SettingsDialog(QDialog):
         models_body.setHandleWidth(6)
 
         local_left_panel = QWidget()
+        local_left_panel.setMaximumWidth(320)
         local_left_layout = QVBoxLayout(local_left_panel)
         local_left_layout.setContentsMargins(0, 0, 0, 0)
         local_left_layout.setSpacing(8)
@@ -461,6 +463,7 @@ class SettingsDialog(QDialog):
         self.model_details_text.setReadOnly(True)
         self.model_details_text.setObjectName('modelDetails')
         self.model_details_text.setMinimumHeight(190)
+        self.model_details_text.setMinimumWidth(220)
         self.model_details_text.setPlaceholderText(
             "Les informations du modèle apparaîtront ici."
         )
@@ -723,8 +726,8 @@ class SettingsDialog(QDialog):
         overview_layout.addStretch()
 
         # Le QTabWidget reste le conteneur des pages : le contrôleur conserve
-        # ainsi ses points d'accès et ses signaux existants. Sa navigation
-        # visuelle est remplacée par un rail latéral plus lisible.
+        # ainsi ses points d'accès et ses signaux existants. La navigation
+        # visuelle dédiée reste compacte et horizontale dans cette page.
         self.model_center_tabs = QTabWidget()
         self.model_center_tabs.tabBar().hide()
         self.model_center_tabs.addTab(overview_page, "Vue d'ensemble")
@@ -1238,7 +1241,7 @@ class SettingsDialog(QDialog):
 
         self.settings_menu = QListWidget()
         self.settings_menu.setObjectName("settingsMenu")
-        self.settings_menu.setFixedWidth(200)
+        self.settings_menu.setFixedWidth(184)
 
         self.settings_stack = QStackedWidget()
 
