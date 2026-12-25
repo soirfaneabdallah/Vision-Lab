@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import importlib.util
 import platform
+import shutil
 import sys
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 
@@ -160,6 +162,20 @@ def collect_hardware_diagnostics(
             f"Diagnostic GPU PyTorch impossible : {exc}"
         )
 
+    # Espace disque du volume qui héberge le dossier utilisateur.
+    try:
+        disk_path = Path.home().anchor or str(Path.home())
+        disk_usage = shutil.disk_usage(disk_path)
+        result["disk"] = {
+            "path": disk_path,
+            "total_gb": round(disk_usage.total / (1024 ** 3), 2),
+            "used_gb": round(disk_usage.used / (1024 ** 3), 2),
+            "free_gb": round(disk_usage.free / (1024 ** 3), 2),
+        }
+    except Exception as exc:
+        result["disk"] = {}
+        result["warnings"].append(f"Informations disque indisponibles : {exc}")
+
     # ONNX Runtime : inventaire des fournisseurs disponibles.
     try:
         import onnxruntime as ort
@@ -296,6 +312,13 @@ def format_diagnostics(data: dict[str, Any]) -> str:
             )
             lines.append(
                 f"VRAM totale : {device['total_vram_gb']} Go"
+            )
+
+        disk = hardware.get("disk", {})
+        if disk:
+            lines.append(
+                f"Espace disque libre : {disk.get('free_gb', 'Inconnu')} Go "
+                f"sur {disk.get('path', 'volume système')}"
             )
 
         if ort:
