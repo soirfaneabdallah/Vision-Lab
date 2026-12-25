@@ -486,6 +486,7 @@ class FishIDApp(QMainWindow):
         path = QFileDialog.getExistingDirectory(self, "Choisir le dossier de sortie")
         if path:
             self.duplicate_checker.set_output_dir(path)
+            self.annotation_store = AnnotationStore(path)
             self.app_settings["output_dir"] = path
             save_settings(self.app_settings)
             self.app_status.set_ready(f"📁 Dossier de sortie modifié : {path}")
