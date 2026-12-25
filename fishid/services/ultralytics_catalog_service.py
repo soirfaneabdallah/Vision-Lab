@@ -172,27 +172,35 @@ def parse_ultralytics_model_index(html: str) -> dict[str, Any]:
             "runtime_compatible": False,
         })
 
-    # Les annonces à venir peuvent être présentées hors du tableau des
-    # modèles publiés. On les expose comme aperçus, jamais comme poids disponibles.
-    if "yolo27" in all_text and "coming soon" in all_text and not any(
-        item["name"].upper() == "YOLO27" for item in models
-    ):
+    # Les titres annonçant de futurs modèles sont suivis, même
+    # lorsqu'ils ne figurent pas encore dans le tableau des modèles publiés.
+    known_names = {item["name"].casefold() for item in models}
+    for heading in parser.headings:
+        if not re.search(r"coming soon|upcoming|preview|à venir", heading, re.IGNORECASE):
+            continue
+        candidate = re.split(r"\s*[—–:-]\s*", heading, maxsplit=1)[0].strip()
+        if not candidate or candidate.casefold() in known_names:
+            continue
+        slug = _slug(candidate)
         models.insert(0, {
-            "id": "yolo27",
-            "name": "YOLO27",
-            "tasks": ["Detect", "Segment", "Semantic", "Depth", "Classify", "Pose", "OBB"],
+            "id": slug,
+            "name": candidate,
+            "tasks": [],
             "modes": [],
-            "use_case": "Aperçu de la prochaine famille annoncée par Ultralytics.",
+            "use_case": "Modèle annoncé dans la documentation officielle ; détails en attente.",
+            "detection_checkpoints": [],
+            "license_note": "À vérifier lors de la publication officielle.",
             "availability": "preview",
             "availability_note": (
-                "Aperçu annoncé sur la documentation officielle ; les poids et "
-                "la prise en charge du package ne sont pas encore disponibles."
+                "Annonce / aperçu officiel ; aucun poids ni support d'exécution "
+                "n'est considéré comme disponible à ce stade."
             ),
-            "official_url": f"{CATALOG_URL}/yolo27",
+            "official_url": f"{CATALOG_URL}/{slug}",
             "source_url": CATALOG_URL,
             "selection_only": True,
             "runtime_compatible": False,
         })
+        known_names.add(candidate.casefold())
 
     if not models:
         raise ValueError("L'index Ultralytics n'a renvoyé aucun modèle exploitable.")
