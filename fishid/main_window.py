@@ -912,7 +912,7 @@ class FishIDApp(QMainWindow):
             from fishid.ui.temporal_analysis_widget import TemporalAnalysisWidget
 
             dialog = QDialog(self)
-            dialog.setWindowTitle("📊 Graphique Temporel")
+            dialog.setWindowTitle("Analyse temporelle")
             dialog.setMinimumSize(900, 600)
             dialog.setModal(True)
 
@@ -968,7 +968,7 @@ class FishIDApp(QMainWindow):
             from fishid.ui.heatmap_dialog import HeatmapDialog
 
             dialog = HeatmapDialog(self, manager)
-            dialog.setWindowTitle("🔥 Carte de Densité")
+            dialog.setWindowTitle("Carte de densité spatiale")
             dialog.resize(900, 700)
             dialog.exec()
         except ImportError as exc:
