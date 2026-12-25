@@ -278,6 +278,20 @@ QTabBar::tab:hover:!selected {
     color: $muted;
     padding: 4px 2px;
 }
+#modelLibraryCount {
+    color: $muted;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 3px 2px;
+}
+#modelEmptyState {
+    background: $tile;
+    color: $muted;
+    border: 1px dashed $line;
+    border-radius: 8px;
+    padding: 11px;
+    font-size: 11px;
+}
 
 /* Model Center : espace de travail et vue d'ensemble */
 #modelHero {
@@ -334,6 +348,21 @@ QPushButton#modelNavButton:checked {
     border-color: $accent;
     color: $accent;
     font-weight: 750;
+}
+QPushButton#modelQuickActionButton {
+    background: $tile;
+    color: $text;
+    border: 1px solid $line;
+    border-radius: 8px;
+    padding: 9px 10px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 650;
+}
+QPushButton#modelQuickActionButton:hover {
+    background: $hover;
+    border-color: $accent;
+    color: $accent;
 }
 #modelMetricCard, #modelOverviewCard {
     background: $card;
