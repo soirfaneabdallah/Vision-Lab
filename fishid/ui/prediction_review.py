@@ -129,6 +129,8 @@ class PredictionReviewDialog(QDialog):
         self.session_prefix = str(session_prefix or "session")
         self.detections = list(detections or [])
         self._current_detection = None
+        self._current_frame_path = ""
+        self._current_frame_idx = 0
         self._adding_missed = False
         self._reviews = {}
         self.review_path = os.path.join(
@@ -170,6 +172,11 @@ class PredictionReviewDialog(QDialog):
 
         right = QWidget()
         right_layout = QVBoxLayout(right)
+        right_layout.addWidget(QLabel("Frames analysées (y compris sans détection)"))
+        self.frame_selector = QComboBox()
+        self._populate_frame_selector()
+        self.frame_selector.currentIndexChanged.connect(self._frame_selected)
+        right_layout.addWidget(self.frame_selector)
         self.editor = BoundingBoxEditor()
         right_layout.addWidget(self.editor, 1)
         self.editor.bbox_changed.connect(self._bbox_updated)
@@ -269,6 +276,36 @@ class PredictionReviewDialog(QDialog):
         )
         self.table.itemSelectionChanged.connect(self._selection_changed)
 
+    def _populate_frame_selector(self):
+        frames_dir = Path(self.output_dir) / "review_frames" / self.session_prefix
+        if not frames_dir.is_dir():
+            self.frame_selector.setEnabled(False)
+            return
+        frames = sorted(frames_dir.glob("frame_*.jpg"))
+        for frame_path in frames:
+            self.frame_selector.addItem(frame_path.stem, str(frame_path))
+        self.frame_selector.setEnabled(bool(frames))
+        if frames:
+            self._frame_selected(0)
+
+    def _frame_selected(self, index):
+        if index < 0:
+            return
+        path = str(self.frame_selector.itemData(index) or "")
+        if not path:
+            return
+        self._current_frame_path = path
+        try:
+            self._current_frame_idx = int(Path(path).stem.rsplit("_", 1)[-1])
+        except ValueError:
+            self._current_frame_idx = 0
+        self._current_detection = None
+        self.editor.set_image(path, None)
+        self.image_info.setText(
+            f"Frame {self._current_frame_idx} — dessinez une boîte pour ajouter "
+            "un objet absent du modèle."
+        )
+
     def _selection_changed(self):
         self._adding_missed = False
         selected = self.table.selectionModel().selectedRows()
@@ -282,6 +319,14 @@ class PredictionReviewDialog(QDialog):
         self._current_detection = detection
         original_bbox = list(getattr(detection, "bbox", []) or [])
         image_path = str(getattr(detection, "source_image_path", "") or "")
+        self._current_frame_path = image_path
+        self._current_frame_idx = int(getattr(detection, "frame_idx", 0))
+        if image_path:
+            selector_index = self.frame_selector.findData(image_path)
+            if selector_index >= 0:
+                self.frame_selector.blockSignals(True)
+                self.frame_selector.setCurrentIndex(selector_index)
+                self.frame_selector.blockSignals(False)
         self.editor.set_image(image_path, original_bbox)
         self.image_info.setText(
             f"Prédiction originale : {getattr(detection, 'class_name', '—')} · "
@@ -307,7 +352,9 @@ class PredictionReviewDialog(QDialog):
     def _add_missed_detection(self):
         """Start a new manual annotation on the currently displayed source frame."""
         detection = self._current_detection
-        image_path = str(getattr(detection, "source_image_path", "") or "")
+        image_path = self._current_frame_path or str(
+            getattr(detection, "source_image_path", "") or ""
+        )
         if not image_path or not os.path.isfile(image_path):
             QMessageBox.warning(
                 self, "Image source indisponible",
@@ -327,10 +374,16 @@ class PredictionReviewDialog(QDialog):
 
     def _save_current_review(self):
         detection = self._current_detection
-        if detection is None:
-            return
-
         is_new_missed = self._adding_missed
+        if detection is None and not is_new_missed:
+            return
+        if is_new_missed and detection is None:
+            detection = SimpleNamespace(
+                frame_idx=self._current_frame_idx,
+                timestamp_ms=0,
+                source_image_path=self._current_frame_path,
+            )
+
         if is_new_missed:
             new_bbox = self.editor.bbox()
             if not new_bbox:
@@ -345,14 +398,14 @@ class PredictionReviewDialog(QDialog):
             )
             detection = SimpleNamespace(
                 prediction_id=prediction_id,
-                frame_idx=int(getattr(self._current_detection, "frame_idx", 0)),
-                timestamp_ms=int(getattr(self._current_detection, "timestamp_ms", 0)),
+                frame_idx=int(getattr(detection, "frame_idx", self._current_frame_idx)),
+                timestamp_ms=int(getattr(detection, "timestamp_ms", 0)),
                 track_id=None,
                 class_id=-1,
                 class_name="Non détecté par le modèle",
                 confidence=0.0,
                 bbox=[],
-                source_image_path=str(getattr(self._current_detection, "source_image_path", "")),
+                source_image_path=str(getattr(detection, "source_image_path", self._current_frame_path)),
             )
             self.detections.append(detection)
             self._current_detection = detection
