@@ -127,6 +127,7 @@ def parse_ultralytics_model_index(html: str) -> dict[str, Any]:
             continue
         row = dict(zip(header, cells))
         name = _clean(row.get("model", ""))
+        name = re.sub(r"\s*[🚀⭐]?\s*NEW$", "", name, flags=re.IGNORECASE).strip()
         if not name:
             continue
         tasks = _clean(row.get("tasks", ""))
