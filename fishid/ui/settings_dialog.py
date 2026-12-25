@@ -680,9 +680,9 @@ class SettingsDialog(QDialog):
         validation_title = QLabel("Cycle de validation avant activation")
         validation_title.setObjectName("modelOverviewTitle")
         validation_description = QLabel(
-            "Un modèle repéré dans un catalogue n'est pas automatiquement compatible. "
-            "Vision Lab doit vérifier ses poids, son format, son pré/post-traitement "
-            "et son comportement sur des séquences réelles."
+            "Un modèle du registre n'est pas automatiquement activable. Vision Lab "
+            "vérifie son intégrité, son format, son pré/post-traitement et son "
+            "comportement sur des séquences réelles."
         )
         validation_description.setObjectName("modelMetricCaption")
         validation_description.setWordWrap(True)
@@ -754,7 +754,6 @@ class SettingsDialog(QDialog):
         self.model_center_tabs.addTab(pipeline_page, "Pipelines Vision Lab")
         self.model_center_tabs.addTab(hardware_card, "Compatibilité matérielle")
         self.model_center_tabs.addTab(release_card, "Releases Vision Lab")
-        self.model_center_tabs.currentChanged.connect(self._on_model_center_tab_changed)
 
         workspace = QWidget()
         workspace_layout = QVBoxLayout(workspace)
@@ -832,7 +831,7 @@ class SettingsDialog(QDialog):
                 (
                     models_group,
                     "Modèles",
-                    "Catalogue, validation et installation des modèles",
+                    "Bibliothèque, état des pipelines et installation des modèles Vision Lab",
                 ),
             ),
         )

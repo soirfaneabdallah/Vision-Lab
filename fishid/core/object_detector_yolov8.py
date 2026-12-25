@@ -24,7 +24,7 @@ class YOLOv8Detector(QObject):
 
     def __init__(
         self,
-        model_path: str = "models/yolov8n.onnx",
+        model_path: str = "models/fish_detector.onnx",
         conf_threshold: float = 0.2,
         nms_threshold: float = 0.1
     ):
@@ -54,15 +54,10 @@ class YOLOv8Detector(QObject):
         return fallback
 
     def _load_names(self):
-        """Charge les noms de classes à côté du modèle ou du projet."""
+        """Charge exclusivement les étiquettes livrées avec le détecteur Vision Lab."""
 
         candidates = [
             os.path.splitext(os.path.abspath(self.model_path))[0] + ".names",
-            os.path.join(
-                os.path.dirname(os.path.abspath(self.model_path)),
-                "coco.names"
-            ),
-            os.path.join("models", "coco.names"),
         ]
 
         for filename in candidates:
@@ -88,8 +83,8 @@ class YOLOv8Detector(QObject):
                         "Impossible de lire %s", filename
                     )
 
-        if not self.class_names:
-            self.class_names = [str(i) for i in range(80)]
+        # Sans fichier .names, le décodeur utilisera class_<id> au lieu
+        # d'inventer des étiquettes COCO pour un modèle métier.
 
     def _inspect_input(self):
         inputs = self.session.get_inputs()
