@@ -24,6 +24,17 @@ class RemoteCameraTest(unittest.TestCase):
                 reply = urllib.request.urlopen(url + "/frame", data=jpeg, context=context, timeout=5)
                 self.assertEqual(reply.status, 204)
             self.assertEqual(server.get_frame().shape, (48, 64, 3))
+
+            stop_request = urllib.request.Request(
+                "http://127.0.0.1:5761/stop",
+                data=b"",
+                method="POST",
+            )
+            with urllib.request.urlopen(stop_request, timeout=5) as reply:
+                self.assertEqual(reply.status, 200)
+
+            self.assertTrue(server.consume_stop_request())
+            self.assertFalse(server.consume_stop_request())
         finally:
             server.stop()
 
