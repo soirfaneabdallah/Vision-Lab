@@ -19,7 +19,7 @@ class PublicationFigureTests(unittest.TestCase):
             title="Abundance through time",
         )
         self.assertEqual(len(figure.axes), 1)
-        self.assertEqual(figure.axes[0].get_title(), "Abundance through time")
+        self.assertEqual(figure.axes[0].get_title(loc="left"), "Abundance through time")
         self.assertEqual(len(figure.axes[0].lines), 2)
 
     def test_publication_abundance_bar_chart(self):
