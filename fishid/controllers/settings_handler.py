@@ -148,15 +148,14 @@ class SettingsHandler:
             self.settings_dialog = SettingsDialog(self.parent)
             self._connect_dialog_signals()
 
-        self._load_current_settings()
-        self.settings_dialog.update_active_detector_display(
-            self.model_manager
-        )
-
         self.settings_dialog.setStyleSheet(
             self.parent.styleSheet()
         )
         self.settings_dialog.ensurePolished()
+        self._load_current_settings()
+        self.settings_dialog.update_active_detector_display(
+            self.model_manager
+        )
 
         self._refresh_models()
 
@@ -277,10 +276,6 @@ class SettingsHandler:
         self.app_settings["buffer_frames"] = (
             dialog.get_buffer_frames()
         )
-        self.app_settings["performance_monitoring_enabled"] = (
-            dialog.get_performance_monitoring_enabled()
-        )
-
         self.app_settings["performance_monitoring_enabled"] = (
             dialog.get_performance_monitoring_enabled()
         )

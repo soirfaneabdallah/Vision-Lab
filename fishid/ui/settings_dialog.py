@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QPalette
 from fishid.utils import add_logo_to_dialog
+from fishid.ui.theme import DARK_THEME, LIGHT_THEME
 
 
 class _ReleaseCatalogWorker(QThread):
@@ -127,6 +128,7 @@ class SettingsDialog(QDialog):
         self.theme_combo = QComboBox()
         self.theme_combo.addItems(["Sombre", "Clair"])
         self.theme_combo.setMinimumWidth(160)
+        self.theme_combo.currentIndexChanged.connect(self._preview_theme)
 
         theme_layout.addWidget(self.theme_combo)
         theme_layout.addStretch()
@@ -1374,6 +1376,11 @@ class SettingsDialog(QDialog):
         self.save_mode_combo.setEnabled(enabled)
         self.folder_edit.setEnabled(enabled)
         self.browse_folder_button.setEnabled(enabled)
+
+    def _preview_theme(self, index: int) -> None:
+        """Prévisualise le thème dans la boîte de dialogue sans modifier l’application."""
+        self.setStyleSheet(DARK_THEME if int(index) == 0 else LIGHT_THEME)
+        self.ensurePolished()
 
     # ------------------------------------------------------------------
     # Initialisation des paramètres
