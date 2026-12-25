@@ -102,6 +102,7 @@ class VideoHandler(QObject):
 
         self.is_playing = False
         self.is_processing = False
+        self.is_paused = False
 
         self.tracking_enabled = True
         self.annotations_enabled = True
@@ -394,6 +395,7 @@ class VideoHandler(QObject):
         try:
             self.current_reader.play()
             self.is_playing = True
+            self.is_paused = False
 
         except Exception as exc:
             self.is_playing = False
@@ -410,6 +412,7 @@ class VideoHandler(QObject):
 
         self.is_processing = False
         self.is_playing = False
+        self.is_paused = False
 
         self._progress_timer.stop()
 
@@ -432,11 +435,37 @@ class VideoHandler(QObject):
         if was_active:
             self.processing_stopped.emit()
 
+    def pause_processing(self):
+        """Suspend la lecture sans clôturer ni réinitialiser la session d'analyse."""
+        if not self.is_processing or not self.is_playing:
+            return False
+        if self.current_reader is None:
+            return False
+        try:
+            self.current_reader.pause()
+        except Exception as exc:
+            _LOG.exception("Impossible de mettre le traitement en pause.")
+            self.error_occurred.emit(f"Impossible de mettre en pause : {exc}")
+            return False
+        self.is_playing = False
+        self.is_paused = True
+        return True
+
+    def resume_processing(self):
+        """Reprend la même session au point où elle a été suspendue."""
+        if not self.is_processing:
+            return self.start_processing()
+        if self.is_playing:
+            return True
+        self._play_reader()
+        return self.is_playing
+
     def toggle_play_pause(self):
         if self.is_playing:
-            self.stop_processing()
-        else:
-            self.start_processing()
+            return self.pause_processing()
+        if self.is_processing and self.is_paused:
+            return self.resume_processing()
+        return self.start_processing()
 
     def seek(self, frame_idx):
         if self.current_reader is None:
@@ -463,6 +492,7 @@ class VideoHandler(QObject):
     def _on_playback_finished(self):
         self.is_playing = False
         self.is_processing = False
+        self.is_paused = False
 
         self._progress_timer.stop()
 
