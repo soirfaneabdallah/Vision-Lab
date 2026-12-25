@@ -408,7 +408,7 @@ class SettingsDialog(QDialog):
         self.hardware_summary_text = QTextEdit()
         self.hardware_summary_text.setObjectName("hardwareSummary")
         self.hardware_summary_text.setReadOnly(True)
-        self.hardware_summary_text.setMinimumHeight(210)
+        self.hardware_summary_text.setMinimumHeight(165)
         self.hardware_summary_text.setPlaceholderText(
             "Aucun diagnostic effectué. L'analyse démarre uniquement à votre demande."
         )
@@ -431,7 +431,7 @@ class SettingsDialog(QDialog):
         self.release_catalog_text = QTextEdit()
         self.release_catalog_text.setObjectName("releaseCatalog")
         self.release_catalog_text.setReadOnly(True)
-        self.release_catalog_text.setMinimumHeight(210)
+        self.release_catalog_text.setMinimumHeight(165)
         self.release_catalog_text.setPlaceholderText(
             "Cliquez sur Actualiser pour consulter les Releases publiques."
         )
@@ -463,6 +463,19 @@ class SettingsDialog(QDialog):
         self.model_status_filter.currentTextChanged.connect(self._filter_model_entries)
         local_left_layout.addWidget(self.model_status_filter)
 
+        self.model_library_count_label = QLabel("Registre local")
+        self.model_library_count_label.setObjectName("modelLibraryCount")
+        local_left_layout.addWidget(self.model_library_count_label)
+
+        self.model_library_empty_label = QLabel(
+            "Les modèles déclarés dans le registre apparaîtront ici."
+        )
+        self.model_library_empty_label.setObjectName("modelEmptyState")
+        self.model_library_empty_label.setWordWrap(True)
+        self.model_library_empty_label.setAlignment(Qt.AlignCenter)
+        self.model_library_empty_label.hide()
+        local_left_layout.addWidget(self.model_library_empty_label)
+
         self.model_list = QListWidget()
         self.model_list.setMinimumWidth(180)
         self.model_list.setMaximumWidth(280)
@@ -492,7 +505,7 @@ class SettingsDialog(QDialog):
         self.model_details_text = QTextEdit()
         self.model_details_text.setReadOnly(True)
         self.model_details_text.setObjectName('modelDetails')
-        self.model_details_text.setMinimumHeight(190)
+        self.model_details_text.setMinimumHeight(160)
         self.model_details_text.setMinimumWidth(220)
         self.model_details_text.setPlaceholderText(
             "Les informations du modèle apparaîtront ici."
@@ -575,6 +588,15 @@ class SettingsDialog(QDialog):
         self.ultralytics_catalog_status.setWordWrap(True)
         external_layout.addWidget(self.ultralytics_catalog_status)
 
+        self.ultralytics_empty_label = QLabel(
+            "Aucune architecture ne correspond aux critères sélectionnés."
+        )
+        self.ultralytics_empty_label.setObjectName("modelEmptyState")
+        self.ultralytics_empty_label.setWordWrap(True)
+        self.ultralytics_empty_label.setAlignment(Qt.AlignCenter)
+        self.ultralytics_empty_label.hide()
+        external_layout.addWidget(self.ultralytics_empty_label)
+
         self.ultralytics_table = QTableWidget(0, 4)
         self.ultralytics_table.setHorizontalHeaderLabels([
             "Architecture", "Tâches", "Disponibilité", "Vision Lab",
@@ -596,7 +618,7 @@ class SettingsDialog(QDialog):
         self.ultralytics_details = QTextBrowser()
         self.ultralytics_details.setOpenExternalLinks(True)
         self.ultralytics_details.setReadOnly(True)
-        self.ultralytics_details.setMinimumHeight(115)
+        self.ultralytics_details.setMinimumHeight(100)
         self.ultralytics_details.setPlaceholderText(
             "Sélectionnez une architecture pour consulter ses tâches, sa disponibilité "
             "et les conditions d'intégration."
@@ -609,7 +631,7 @@ class SettingsDialog(QDialog):
         catalog_splitter.addWidget(self.ultralytics_details)
         catalog_splitter.setStretchFactor(0, 3)
         catalog_splitter.setStretchFactor(1, 1)
-        catalog_splitter.setSizes([410, 150])
+        catalog_splitter.setSizes([360, 130])
         external_layout.addWidget(catalog_splitter, 1)
 
         external_actions = QHBoxLayout()
@@ -682,6 +704,36 @@ class SettingsDialog(QDialog):
         metrics_row.addWidget(installed_metric, 1)
         metrics_row.addWidget(candidate_metric, 1)
         overview_layout.addLayout(metrics_row)
+
+        quick_actions_card = QFrame()
+        quick_actions_card.setObjectName("modelOverviewCard")
+        quick_actions_layout = QVBoxLayout(quick_actions_card)
+        quick_actions_layout.setContentsMargins(16, 12, 16, 12)
+        quick_actions_layout.setSpacing(9)
+        quick_actions_title = QLabel("Accès direct")
+        quick_actions_title.setObjectName("modelOverviewTitle")
+        quick_actions_layout.addWidget(quick_actions_title)
+
+        quick_actions_row = QHBoxLayout()
+        quick_actions_row.setSpacing(8)
+        quick_actions = (
+            ("Bibliothèque locale", 1, "Consulter les modèles et leurs fichiers locaux"),
+            ("Explorer le catalogue", 2, "Rechercher une architecture officielle"),
+            ("Compatibilité matérielle", 3, "Analyser cette machine après consentement"),
+            ("Releases du projet", 4, "Consulter les fichiers réellement publiés"),
+        )
+        for label, page_index, tooltip in quick_actions:
+            action_button = QPushButton(label)
+            action_button.setObjectName("modelQuickActionButton")
+            action_button.setMinimumHeight(42)
+            action_button.setToolTip(tooltip)
+            action_button.clicked.connect(
+                lambda _checked=False, target=page_index:
+                    self.model_center_tabs.setCurrentIndex(target)
+            )
+            quick_actions_row.addWidget(action_button, 1)
+        quick_actions_layout.addLayout(quick_actions_row)
+        overview_layout.addWidget(quick_actions_card)
 
         validation_card = QFrame()
         validation_card.setObjectName("modelOverviewCard")
@@ -943,30 +995,65 @@ class SettingsDialog(QDialog):
         super().hideEvent(event)
 
     def _filter_model_entries(self, *_args):
+        """Filtre le registre local et présente un état vide explicite."""
+
         query = self.model_search_edit.text().strip().lower()
         status_filter = self.model_status_filter.currentText()
         self.model_list.clear()
         self._model_items.clear()
+
         for entry in self._all_model_entries:
             model_id = entry.get("id") or entry.get("model_id")
             name = entry.get("name") or model_id or ""
             status = entry.get("display_status", "")
-            haystack = f"{name} {model_id} {entry.get('description', '')}".lower()
+            haystack = (
+                f"{name} {model_id} {entry.get('description', '')}"
+            ).lower()
+
             if query and query not in haystack:
                 continue
             if status_filter != "Tous les états" and status != status_filter:
                 continue
-            item = QListWidgetItem(f"{name}  ·  {status}" if status else str(name))
+
+            item = QListWidgetItem(
+                f"{name}  ·  {status}" if status else str(name)
+            )
             item.setData(Qt.UserRole, model_id)
             item.setToolTip(entry.get("description", ""))
             self.model_list.addItem(item)
             self._model_items[model_id] = item
-        if self.model_list.count():
+
+        total_count = len(self._all_model_entries)
+        visible_count = self.model_list.count()
+        self.model_library_count_label.setText(
+            f"{visible_count} affiché(s) sur {total_count} modèle(s)"
+        )
+
+        if visible_count:
+            self.model_library_empty_label.hide()
             self.model_list.setCurrentRow(0)
         else:
-            self.model_name_label.setText("Aucun résultat")
-            self.model_status_label.setText("Modifiez les filtres pour afficher des modèles.")
+            self.model_library_empty_label.show()
+            if total_count == 0:
+                self.model_library_empty_label.setText(
+                    "Aucun modèle n'est déclaré dans le registre local. "
+                    "Actualisez la bibliothèque ou vérifiez le registre du projet."
+                )
+                self.model_name_label.setText("Bibliothèque vide")
+                self.model_status_label.setText(
+                    "Aucun modèle disponible dans le registre local."
+                )
+            else:
+                self.model_library_empty_label.setText(
+                    "Aucun modèle ne correspond à la recherche et aux filtres. "
+                    "Modifiez les critères pour afficher des résultats."
+                )
+                self.model_name_label.setText("Aucun résultat")
+                self.model_status_label.setText(
+                    "Ajustez la recherche ou sélectionnez un autre état."
+                )
             self.model_details_text.clear()
+
         self._update_model_center_overview()
 
     def _refresh_ultralytics_catalog(self):
@@ -1063,10 +1150,25 @@ class SettingsDialog(QDialog):
             self.ultralytics_table.setRowHeight(row, 34)
 
         if selected:
+            self.ultralytics_empty_label.hide()
             self.ultralytics_table.selectRow(0)
         else:
             self.ultralytics_details.clear()
             self.ultralytics_candidate_button.setEnabled(False)
+            if self._ultralytics_last_refresh is not None:
+                if self._ultralytics_models:
+                    message = (
+                        "Aucune architecture ne correspond à la recherche ou à la tâche "
+                        "sélectionnée. Modifiez les filtres pour retrouver des résultats."
+                    )
+                else:
+                    message = (
+                        "La consultation du catalogue n'a retourné aucune architecture."
+                    )
+                self.ultralytics_empty_label.setText(message)
+                self.ultralytics_empty_label.show()
+            else:
+                self.ultralytics_empty_label.hide()
 
     def _selected_external_model(self):
         row = self.ultralytics_table.currentRow()
