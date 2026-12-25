@@ -162,8 +162,14 @@ class DatasetStudioDialog(QDialog):
 
         task = self.task_combo.currentData()
         extension = "classification" if task == "classification" else "detection_yolo"
+        dataset_directory = Path(self.output_dir) / "datasets"
+        try:
+            dataset_directory.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            QMessageBox.critical(self, "Dossier indisponible", str(exc))
+            return
         default_path = str(
-            Path(self.output_dir) / "datasets" /
+            dataset_directory /
             f"{self.dataset_name.text().strip() or 'visionlab'}_{extension}_{datetime.now():%Y%m%d_%H%M}.zip"
         )
         path, _ = QFileDialog.getSaveFileName(
