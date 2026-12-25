@@ -366,8 +366,28 @@ class SettingsDialog(QDialog):
         )
         release_layout.addWidget(self.release_catalog_text, 1)
 
+        local_page = QWidget()
+        local_layout = QVBoxLayout(local_page)
+        local_layout.setContentsMargins(0, 0, 0, 0)
+        local_layout.setSpacing(12)
+
         models_body = QHBoxLayout()
         models_body.setSpacing(12)
+
+        local_left_panel = QWidget()
+        local_left_layout = QVBoxLayout(local_left_panel)
+        local_left_layout.setContentsMargins(0, 0, 0, 0)
+        local_left_layout.setSpacing(8)
+        self.model_search_edit = QLineEdit()
+        self.model_search_edit.setPlaceholderText("Rechercher un modèle local…")
+        self.model_search_edit.textChanged.connect(self._filter_model_entries)
+        local_left_layout.addWidget(self.model_search_edit)
+        self.model_status_filter = QComboBox()
+        self.model_status_filter.addItems([
+            "Tous les états", "Installé", "Absent", "Incomplet", "Erreur"
+        ])
+        self.model_status_filter.currentTextChanged.connect(self._filter_model_entries)
+        local_left_layout.addWidget(self.model_status_filter)
 
         self.model_list = QListWidget()
         self.model_list.setMinimumWidth(240)
@@ -376,7 +396,8 @@ class SettingsDialog(QDialog):
         self.model_list.setToolTip(
             "Sélectionnez un modèle pour consulter ses informations."
         )
-        models_body.addWidget(self.model_list)
+        local_left_layout.addWidget(self.model_list, 1)
+        models_body.addWidget(local_left_panel)
 
         details_panel = QWidget()
         details_layout = QVBoxLayout(details_panel)
@@ -404,7 +425,7 @@ class SettingsDialog(QDialog):
         details_layout.addWidget(self.model_details_text, 1)
 
         models_body.addWidget(details_panel, 1)
-        models_layout.addLayout(models_body, 1)
+        local_layout.addLayout(models_body, 1)
 
         model_actions = QHBoxLayout()
 
@@ -425,20 +446,106 @@ class SettingsDialog(QDialog):
         self.cancel_install_button.setEnabled(False)
         model_actions.addWidget(self.cancel_install_button)
 
-        models_layout.addLayout(model_actions)
+        local_layout.addLayout(model_actions)
 
         self.model_progress_bar = QProgressBar()
         self.model_progress_bar.setRange(0, 100)
         self.model_progress_bar.setValue(0)
         self.model_progress_bar.setTextVisible(True)
-        models_layout.addWidget(self.model_progress_bar)
+        local_layout.addWidget(self.model_progress_bar)
 
         self.model_progress_label = QLabel(
             "Aucune opération en cours."
         )
         self.model_progress_label.setWordWrap(True)
         self.model_progress_label.setObjectName("muted")
-        models_layout.addWidget(self.model_progress_label)
+        local_layout.addWidget(self.model_progress_label)
+
+        # Catalogue externe actualisé depuis l'index officiel Ultralytics.
+        external_page = QWidget()
+        external_layout = QVBoxLayout(external_page)
+        external_layout.setContentsMargins(0, 0, 0, 0)
+        external_layout.setSpacing(12)
+        external_toolbar = QHBoxLayout()
+        self.ultralytics_search_edit = QLineEdit()
+        self.ultralytics_search_edit.setPlaceholderText(
+            "Rechercher une famille, une tâche ou un modèle…"
+        )
+        self.ultralytics_search_edit.textChanged.connect(self._filter_ultralytics_catalog)
+        external_toolbar.addWidget(self.ultralytics_search_edit, 1)
+        self.ultralytics_task_filter = QComboBox()
+        self.ultralytics_task_filter.addItems([
+            "Toutes les tâches", "Détection", "Classification",
+            "Segmentation", "Pose", "Profondeur", "OBB",
+        ])
+        self.ultralytics_task_filter.currentTextChanged.connect(
+            self._filter_ultralytics_catalog
+        )
+        external_toolbar.addWidget(self.ultralytics_task_filter)
+        self.ultralytics_refresh_button = QPushButton("Actualiser le catalogue")
+        self.ultralytics_refresh_button.setObjectName("primary")
+        self.ultralytics_refresh_button.clicked.connect(self._refresh_ultralytics_catalog)
+        external_toolbar.addWidget(self.ultralytics_refresh_button)
+        external_layout.addLayout(external_toolbar)
+
+        self.ultralytics_catalog_status = QLabel(
+            "Le catalogue officiel sera consulté à l'ouverture de cet onglet."
+        )
+        self.ultralytics_catalog_status.setObjectName("muted")
+        self.ultralytics_catalog_status.setWordWrap(True)
+        external_layout.addWidget(self.ultralytics_catalog_status)
+
+        self.ultralytics_table = QTableWidget(0, 4)
+        self.ultralytics_table.setHorizontalHeaderLabels([
+            "Famille / modèle", "Tâches prises en charge",
+            "Disponibilité officielle", "Statut Vision Lab",
+        ])
+        self.ultralytics_table.setAlternatingRowColors(True)
+        self.ultralytics_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.ultralytics_table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.ultralytics_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.ultralytics_table.verticalHeader().setVisible(False)
+        header = self.ultralytics_table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.ultralytics_table.setMinimumHeight(300)
+        self.ultralytics_table.itemSelectionChanged.connect(
+            self._show_external_model_details
+        )
+        external_layout.addWidget(self.ultralytics_table, 3)
+
+        self.ultralytics_details = QTextEdit()
+        self.ultralytics_details.setReadOnly(True)
+        self.ultralytics_details.setMaximumHeight(175)
+        self.ultralytics_details.setPlaceholderText(
+            "Sélectionnez une famille pour consulter ses tâches, son statut et sa documentation."
+        )
+        external_layout.addWidget(self.ultralytics_details)
+
+        external_actions = QHBoxLayout()
+        self.ultralytics_candidate_button = QPushButton("Retenir comme candidat à évaluer")
+        self.ultralytics_candidate_button.setEnabled(False)
+        self.ultralytics_candidate_button.clicked.connect(self._select_external_candidate)
+        external_actions.addWidget(self.ultralytics_candidate_button)
+        self.ultralytics_candidate_label = QLabel("Aucun candidat sélectionné.")
+        self.ultralytics_candidate_label.setObjectName("muted")
+        external_actions.addWidget(self.ultralytics_candidate_label, 1)
+        external_layout.addLayout(external_actions)
+
+        self.model_center_tabs = QTabWidget()
+        self.model_center_tabs.addTab(local_page, "Bibliothèque locale")
+        self.model_center_tabs.addTab(external_page, "Catalogue Ultralytics")
+        self.model_center_tabs.addTab(hardware_card, "Compatibilité matérielle")
+        self.model_center_tabs.addTab(release_card, "Releases Vision Lab")
+        self.model_center_tabs.currentChanged.connect(self._on_model_center_tab_changed)
+        models_layout.addWidget(self.model_center_tabs, 1)
+
+        self._ultralytics_refresh_timer = QTimer(self)
+        self._ultralytics_refresh_timer.setInterval(6 * 60 * 60 * 1000)
+        self._ultralytics_refresh_timer.timeout.connect(self._refresh_ultralytics_catalog)
+        self._ultralytics_refresh_timer.start()
 
         # ================================================================
         # Pages et navigation
