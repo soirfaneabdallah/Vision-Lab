@@ -43,6 +43,7 @@ from fishid.ui.theme import DARK_THEME, LIGHT_THEME, icon_color
 from fishid.ui.shell import Shell
 from fishid.ui.temporal_analysis_widget import TemporalAnalysisWidget
 from fishid.ui.analytics_dashboard import AnalyticsDashboard
+from fishid.ui.session_ended_dialog import SessionEndedDialog
 
 from fishid.controllers.model_manager import ModelManager
 from fishid.controllers.video_handler import VideoHandler
@@ -209,6 +210,7 @@ class FishIDApp(QMainWindow):
             app_status_msg,
             start_cb,
             stop_cb,
+            session_finished_callback=self._on_remote_session_finished,
         )
 
         # Gestionnaires de rapports, historique et paramètres.
@@ -560,6 +562,15 @@ class FishIDApp(QMainWindow):
 
     def _on_browser_camera_requested(self):
         self.camera_handler.start_browser_camera(self)
+
+    def _on_remote_session_finished(self):
+        """Clôture l'analyse distante puis affiche son écran de fin."""
+        self._save_session()
+        self._refresh_views()
+        self.app_status.set_ready(
+            "Session distante terminée — diffusion arrêtée."
+        )
+        SessionEndedDialog(self).exec()
 
     def _toggle_play_pause(self):
         self.player_controls.on_play_pause_clicked()
