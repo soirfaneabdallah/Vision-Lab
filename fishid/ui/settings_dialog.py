@@ -1349,13 +1349,27 @@ class SettingsDialog(QDialog):
         self.settings_feedback_label.setObjectName("settingsFooter")
         footer.addWidget(self.settings_feedback_label, 1)
 
-        self.restore_defaults_button = QPushButton(
-            "Restaurer les valeurs par défaut"
+        self.export_settings_button = QPushButton("Exporter la configuration")
+        self.export_settings_button.setObjectName("subtleButton")
+        self.export_settings_button.setToolTip(
+            "Enregistre les préférences Vision Lab dans un fichier JSON."
         )
+        self.export_settings_button.clicked.connect(self._export_settings)
+        footer.addWidget(self.export_settings_button)
+
+        self.import_settings_button = QPushButton("Importer")
+        self.import_settings_button.setObjectName("subtleButton")
+        self.import_settings_button.setToolTip(
+            "Charge une configuration JSON sans l'appliquer avant validation."
+        )
+        self.import_settings_button.clicked.connect(self._import_settings)
+        footer.addWidget(self.import_settings_button)
+
+        self.restore_defaults_button = QPushButton("Valeurs par défaut")
         self.restore_defaults_button.setObjectName("subtleButton")
         self.restore_defaults_button.clicked.connect(self._restore_defaults)
         footer.addWidget(self.restore_defaults_button)
-        layout.addLayout(footer)
+        layout.addWidget(footer)
 
     def _filter_settings_pages(self, query: str = "") -> None:
         """Filtre la navigation sans supprimer ni modifier les réglages."""
@@ -1383,6 +1397,118 @@ class SettingsDialog(QDialog):
         else:
             self.settings_feedback_label.setText(
                 "Aucune rubrique ne correspond. Essayez un autre terme."
+            )
+
+    def _configuration_payload(self) -> dict:
+        """Construit un instantané des préférences visibles."""
+        return {
+            "format": "vision-lab-settings",
+            "version": 1,
+            "mode": self.get_mode(),
+            "theme": self.get_theme(),
+            "report_author": self.get_author(),
+            "save_predictions": self.save_checkbox.isChecked(),
+            "save_mode": self.get_save_mode(),
+            "output_dir": self.folder_edit.text().strip(),
+            "frame_interval": self.frame_spin.value(),
+            "conf_threshold": self.conf_slider.value() / 100.0,
+            "anomaly_threshold": self.anom_slider.value() / 100.0,
+            "buffer_enabled": self.get_buffer_enabled(),
+            "buffer_frames": self.get_buffer_frames(),
+            "performance_monitoring_enabled": (
+                self.get_performance_monitoring_enabled()
+            ),
+            "use_gpu": self.get_use_gpu(),
+        }
+
+    def _export_settings(self) -> None:
+        """Exporte les préférences dans un fichier JSON lisible."""
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Exporter la configuration",
+            "vision-lab-settings.json",
+            "Configuration JSON (*.json)",
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".json"):
+            path += ".json"
+        try:
+            Path(path).write_text(
+                json.dumps(
+                    self._configuration_payload(),
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+            self.settings_feedback_label.setText(
+                f"Configuration exportée : {Path(path).name}"
+            )
+        except OSError as exc:
+            QMessageBox.warning(
+                self,
+                "Export impossible",
+                f"Impossible d'écrire le fichier :\\n{exc}",
+            )
+
+    def _import_settings(self) -> None:
+        """Importe uniquement les préférences connues, sans toucher aux modèles."""
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Importer une configuration",
+            "",
+            "Configuration JSON (*.json)",
+        )
+        if not path:
+            return
+        try:
+            payload = json.loads(Path(path).read_text(encoding="utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("Le fichier doit contenir un objet JSON.")
+            if payload.get("format") not in (None, "vision-lab-settings"):
+                raise ValueError("Ce fichier ne correspond pas à une configuration Vision Lab.")
+
+            if "mode" in payload:
+                self.set_mode(payload["mode"])
+            if "theme" in payload:
+                self.set_theme(payload["theme"])
+            if "report_author" in payload:
+                self.author_edit.setText(str(payload["report_author"]))
+            if "save_predictions" in payload:
+                self.save_checkbox.setChecked(bool(payload["save_predictions"]))
+            if "save_mode" in payload:
+                self.save_mode_combo.setCurrentIndex(
+                    0 if payload["save_mode"] == "best" else 1
+                )
+            if "output_dir" in payload:
+                self.folder_edit.setText(str(payload["output_dir"]))
+            if "frame_interval" in payload:
+                self.frame_spin.setValue(int(payload["frame_interval"]))
+            if "conf_threshold" in payload:
+                self.conf_slider.setValue(round(float(payload["conf_threshold"]) * 100))
+            if "anomaly_threshold" in payload:
+                self.anom_slider.setValue(round(float(payload["anomaly_threshold"]) * 100))
+            if "buffer_enabled" in payload:
+                self.buffer_enabled_checkbox.setChecked(bool(payload["buffer_enabled"]))
+            if "buffer_frames" in payload:
+                self.buffer_frames_spin.setValue(int(payload["buffer_frames"]))
+            if "performance_monitoring_enabled" in payload:
+                self.performance_monitoring_checkbox.setChecked(
+                    bool(payload["performance_monitoring_enabled"])
+                )
+            if "use_gpu" in payload:
+                self.gpu_checkbox.setChecked(bool(payload["use_gpu"]))
+
+            self._sync_save_controls()
+            self.settings_feedback_label.setText(
+                "Configuration importée dans l'aperçu. Cliquez sur Enregistrer pour l'appliquer."
+            )
+        except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+            QMessageBox.warning(
+                self,
+                "Import impossible",
+                f"Configuration invalide ou illisible :\\n{exc}",
             )
 
     def _restore_defaults(self) -> None:
