@@ -35,7 +35,9 @@ class TestUltralyticsCatalogService(unittest.TestCase):
         </table></body></html>
         """
         result = parse_ultralytics_model_index(html)
-        self.assertEqual(result["models"][0]["availability"], "released")
+        self.assertEqual(result["models"][0]["availability"], "preview")
+        self.assertEqual(result["models"][0]["name"], "YOLO27")
+        self.assertTrue(any(item["name"] == "YOLO26" for item in result["models"]))
         self.assertFalse(result["models"][0]["runtime_compatible"])
 
     def test_rejects_missing_official_table(self):
