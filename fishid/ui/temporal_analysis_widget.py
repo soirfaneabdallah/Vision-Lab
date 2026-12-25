@@ -5,7 +5,7 @@ Fonctionnalités :
 - Types de graphiques : lignes, barres, aires, points, histogramme, boxplot, camembert, tendance
 - Agrégation temporelle : 1s, 5s, 10s, 30s, 1min, 5min
 - Filtrage par espèce (cases à cocher) et par plage temporelle
-- Export PNG, SVG, CSV
+- Export PDF/SVG vectoriel, PNG 600 DPI et CSV
 - Légende interactive (clic pour masquer/afficher)
 - Statistiques détaillées (min, max, moyenne, total par espèce)
 - Zoom et déplacement (barre d'outils matplotlib intégrée)
