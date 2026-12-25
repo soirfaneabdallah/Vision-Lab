@@ -652,7 +652,7 @@ class FishIDApp(QMainWindow):
                 self.video_handler.video_reader_file.set_muted(False)
 
     def _on_process_image_folder(self):
-        """Traite toutes les images d'un dossier dans une session commune."""
+        """Analyse un dossier avec progression, annulation et sauvegarde de session."""
         self._stop_processing()
         self.camera_handler.stop_remote_camera()
 
@@ -668,9 +668,7 @@ class FishIDApp(QMainWindow):
         extensions = ("*.jpg", "*.jpeg", "*.png", "*.bmp", "*.tif", "*.tiff")
         image_files = []
         for extension in extensions:
-            image_files.extend(
-                glob.glob(os.path.join(folder, extension))
-            )
+            image_files.extend(glob.glob(os.path.join(folder, extension)))
         image_files.sort(key=str.casefold)
 
         if not image_files:
@@ -681,40 +679,90 @@ class FishIDApp(QMainWindow):
             )
             return
 
+        total = len(image_files)
+        progress = QProgressDialog(
+            "Préparation de l'analyse…",
+            "Annuler",
+            0,
+            total,
+            self,
+        )
+        progress.setWindowTitle("Analyse du dossier")
+        progress.setWindowModality(Qt.WindowModal)
+        progress.setMinimumDuration(0)
+        progress.setAutoClose(False)
+        progress.setAutoReset(False)
+        progress.setValue(0)
+
         self.video_handler.new_session()
-        batch_started = False
         self.video_handler._batch_mode = True
         processed = 0
         skipped = 0
+        cancelled = False
 
         try:
             for index, image_path in enumerate(image_files, start=1):
-                self.app_status.set_ready(
-                    f"🖼️ Traitement {index}/{len(image_files)} : "
-                    f"{os.path.basename(image_path)}"
+                filename = os.path.basename(image_path)
+                progress.setLabelText(
+                    f"Analyse de l'image {index}/{total} :\\n{filename}"
                 )
+                self.app_status.set_ready(
+                    f"Analyse du dossier · {index}/{total} · {filename}"
+                )
+                QApplication.processEvents()
+
+                # L'annulation est vérifiée entre deux images : une inférence
+                # déjà lancée est laissée se terminer proprement.
+                if progress.wasCanceled():
+                    cancelled = True
+                    break
 
                 image = cv2.imread(image_path)
                 if image is None:
                     logger.warning("Image illisible ignorée : %s", image_path)
                     skipped += 1
+                    progress.setValue(index)
                     continue
 
-                # new_session() a déjà réinitialisé l'historique une seule fois
-                # avant la boucle ; process_single_image() ajoute ensuite chaque
-                # résultat à la même session cumulative.
-                self.video_handler.process_single_image(image, image_path)
-                batch_started = True
-                processed += 1
+                try:
+                    # Une seule session cumulative pour l'ensemble du dossier.
+                    self.video_handler.process_single_image(image, image_path)
+                    processed += 1
+                except Exception:
+                    logger.exception(
+                        "Échec de l'analyse de l'image : %s",
+                        image_path,
+                    )
+                    skipped += 1
+
+                progress.setValue(index)
                 QApplication.processEvents()
-                QThread.msleep(300)
+
+                if progress.wasCanceled():
+                    cancelled = True
+                    break
         finally:
             self.video_handler._batch_mode = False
+            progress.close()
 
-        self.app_status.set_ready(
-            f"✅ Traitement terminé : {processed}/{len(image_files)} images "
-            f"analysées, {skipped} ignorée(s)."
-        )
+        # Met à jour les vues et sauvegarde aussi les sessions issues d'images,
+        # qui ne déclenchent pas les signaux de fin de lecture vidéo.
+        self._refresh_views()
+        self._save_session()
+
+        if cancelled:
+            summary = (
+                f"Analyse interrompue : {processed} image(s) analysée(s), "
+                f"{skipped} ignorée(s) sur {total}."
+            )
+        else:
+            summary = (
+                f"Analyse terminée : {processed}/{total} image(s) analysée(s), "
+                f"{skipped} ignorée(s)."
+            )
+
+        self.app_status.set_ready(summary)
+        QMessageBox.information(self, "Analyse du dossier", summary)
 
     def _on_analyze_single_image(self):
         """Charge puis, sur confirmation, analyse une image."""
