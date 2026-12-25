@@ -224,6 +224,18 @@ QGroupBox::title {
     color: $accent;
     font-weight: 700;
 }
+QGroupBox#modelCenterContainer {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    margin: 0;
+    padding: 0;
+}
+QGroupBox#modelCenterContainer::title {
+    color: transparent;
+    padding: 0;
+    left: 0;
+}
 #modelDetails, #hardwareSummary, #releaseCatalog {
     background: $input;
     color: $text;
