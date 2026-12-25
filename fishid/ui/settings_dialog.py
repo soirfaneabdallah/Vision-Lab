@@ -23,9 +23,22 @@ from PySide6.QtWidgets import (
     QWidget,
     QProgressBar,
     QTextEdit,
+    QScrollArea,
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QThread, Signal
 from fishid.utils import add_logo_to_dialog
+
+
+class _ReleaseCatalogWorker(QThread):
+    completed = Signal(object)
+
+    def run(self):
+        try:
+            from fishid.services.release_catalog_service import fetch_vision_lab_releases
+            data = fetch_vision_lab_releases()
+            self.completed.emit({"success": True, "data": data})
+        except Exception as exc:
+            self.completed.emit({"success": False, "error": str(exc)})
 
 
 class SettingsDialog(QDialog):
@@ -35,11 +48,13 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
 
         self.setWindowTitle("Paramètres")
-        self.setMinimumSize(960, 650)
+        self.setMinimumSize(1180, 790)
+        self.resize(1320, 900)
 
         add_logo_to_dialog(self)
 
         self._model_items = {}
+        self._release_worker = None
 
         layout = QVBoxLayout(self)
         layout.setSpacing(16)
@@ -282,6 +297,50 @@ class SettingsDialog(QDialog):
         intro.setWordWrap(True)
         models_layout.addWidget(intro)
 
+        # Tableau de bord matériel et inventaire des Releases.
+        center_row = QHBoxLayout()
+        center_row.setSpacing(12)
+
+        hardware_card = QGroupBox("Compatibilité matérielle")
+        hardware_layout = QVBoxLayout(hardware_card)
+        hardware_layout.addWidget(QLabel(
+            "Diagnostic local du CPU, de la RAM, du GPU, de CUDA, "
+            "des fournisseurs ONNX Runtime et de l'espace disque."
+        ))
+        self.hardware_diagnostic_button = QPushButton("Analyser cette machine")
+        self.hardware_diagnostic_button.setObjectName("primary")
+        self.hardware_diagnostic_button.clicked.connect(self._run_hardware_diagnostic)
+        hardware_layout.addWidget(self.hardware_diagnostic_button)
+        self.hardware_summary_text = QTextEdit()
+        self.hardware_summary_text.setReadOnly(True)
+        self.hardware_summary_text.setMinimumHeight(150)
+        self.hardware_summary_text.setMaximumHeight(220)
+        self.hardware_summary_text.setPlaceholderText(
+            "Aucun diagnostic effectué. L'analyse démarre uniquement à votre demande."
+        )
+        hardware_layout.addWidget(self.hardware_summary_text)
+        center_row.addWidget(hardware_card, 1)
+
+        release_card = QGroupBox("Publications officielles — GitHub Releases")
+        release_layout = QVBoxLayout(release_card)
+        release_layout.addWidget(QLabel(
+            "Inventaire des fichiers réellement attachés aux Releases du dépôt Vision Lab."
+        ))
+        self.refresh_releases_button = QPushButton("Actualiser les Releases")
+        self.refresh_releases_button.setProperty("class", "controlButton")
+        self.refresh_releases_button.clicked.connect(self._refresh_release_catalog)
+        release_layout.addWidget(self.refresh_releases_button)
+        self.release_catalog_text = QTextEdit()
+        self.release_catalog_text.setReadOnly(True)
+        self.release_catalog_text.setMinimumHeight(150)
+        self.release_catalog_text.setMaximumHeight(220)
+        self.release_catalog_text.setPlaceholderText(
+            "Cliquez sur Actualiser pour consulter les Releases publiques."
+        )
+        release_layout.addWidget(self.release_catalog_text)
+        center_row.addWidget(release_card, 1)
+        models_layout.addLayout(center_row)
+
         models_body = QHBoxLayout()
         models_body.setSpacing(12)
 
@@ -312,7 +371,8 @@ class SettingsDialog(QDialog):
 
         self.model_details_text = QTextEdit()
         self.model_details_text.setReadOnly(True)
-        self.model_details_text.setMinimumHeight(150)
+        self.model_details_text.setObjectName('modelDetails')
+        self.model_details_text.setMinimumHeight(260)
         self.model_details_text.setPlaceholderText(
             "Les informations du modèle apparaîtront ici."
         )
@@ -413,6 +473,138 @@ class SettingsDialog(QDialog):
         self._init_values(parent)
 
     # ------------------------------------------------------------------
+    # Model Center : diagnostic matériel et Releases
+    # ------------------------------------------------------------------
+    def _run_hardware_diagnostic(self):
+        answer = QMessageBox.question(
+            self,
+            "Autoriser le diagnostic matériel",
+            "Le diagnostic interroge localement le CPU, la RAM, le GPU, CUDA, "
+            "ONNX Runtime et le disque. Aucune donnée matérielle ne sera envoyée. "
+            "Lancer l'analyse ?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+
+        self.hardware_diagnostic_button.setEnabled(False)
+        self.hardware_diagnostic_button.setText("Analyse en cours…")
+        try:
+            from fishid.core.diagnostics import collect_diagnostics
+            from fishid.core.model_recommender import recommend_yolo_models
+
+            report = collect_diagnostics(include_hardware=True, consent=True)
+            hw = report.get("hardware", {})
+            rec = recommend_yolo_models(hw)
+            cpu, mem = hw.get("cpu", {}), hw.get("memory", {})
+            gpu, ort, disk = hw.get("gpu", {}), hw.get("onnx_runtime", {}), hw.get("disk", {})
+            rows = [
+                "<h3>Configuration détectée</h3>",
+                f"<p><b>CPU</b> : {cpu.get('physical_cores', '—')} cœurs physiques / {cpu.get('logical_cores', '—')} logiques</p>",
+                f"<p><b>RAM</b> : {mem.get('total_gb', '—')} Go total · {mem.get('available_gb', '—')} Go disponible</p>",
+            ]
+            devices = gpu.get("devices", [])
+            if devices:
+                for device in devices:
+                    rows.append(
+                        f"<p><b>GPU</b> : {device.get('name', 'Inconnu')} · "
+                        f"{device.get('total_vram_gb', '—')} Go VRAM</p>"
+                    )
+            else:
+                rows.append("<p><b>GPU CUDA</b> : non confirmé par PyTorch</p>")
+            rows.extend([
+                f"<p><b>CUDA</b> : {'disponible' if gpu.get('cuda_available') else 'non disponible'} "
+                f"({gpu.get('cuda_version') or 'version inconnue'})</p>",
+                f"<p><b>ONNX Runtime</b> : {ort.get('version', 'non installé')} · "
+                f"{', '.join(ort.get('available_providers', [])) or 'aucun provider'}</p>",
+                f"<p><b>Disque</b> : {disk.get('free_gb', '—')} Go libres sur {disk.get('path', 'volume système')}</p>",
+                "<hr><h3>Recommandations YOLO26 · détection</h3>",
+                "<p>Résultats COCO officiels à 640 px. Les seuils matériels sont des estimations, pas des mesures de vitesse locales.</p>",
+            ])
+            labels = {
+                "recommended": "Adapté selon les seuils indicatifs",
+                "possible": "Possible, à évaluer",
+                "not_recommended": "Déconseillé pour cette configuration",
+            }
+            for model in rec.get("models", []):
+                rows.append(
+                    f"<p><b>{model['name']}</b> · {labels.get(model['status'], model['status'])}<br>"
+                    f"mAP50–95 : {model['map50_95']} · Paramètres : {model['parameters_m']} M · "
+                    f"Calcul : {model['flops_b']} GFLOPs · entrée : {model['input_size']} px<br>"
+                    "<span style='color:#d69e45'>Non activable : le pipeline actuel reste YOLOv8 ONNX. "
+                    "Un export ONNX et des tests d'intégration sont nécessaires.</span></p>"
+                )
+            rows.append(
+                "<p><a href='https://docs.ultralytics.com/models/yolo26'>Documentation officielle Ultralytics YOLO26</a></p>"
+            )
+            if hw.get("warnings"):
+                rows.append("<hr><b>Informations indisponibles</b><ul>")
+                rows.extend(f"<li>{str(item)}</li>" for item in hw["warnings"])
+                rows.append("</ul>")
+            self.hardware_summary_text.setHtml("".join(rows))
+        except Exception as exc:
+            self.hardware_summary_text.setPlainText(f"Diagnostic impossible : {exc}")
+        finally:
+            self.hardware_diagnostic_button.setEnabled(True)
+            self.hardware_diagnostic_button.setText("Analyser cette machine")
+
+    def _refresh_release_catalog(self):
+        if self._release_worker is not None and self._release_worker.isRunning():
+            return
+        self.refresh_releases_button.setEnabled(False)
+        self.refresh_releases_button.setText("Connexion à GitHub…")
+        self.release_catalog_text.setPlainText("Lecture des Releases de soirfaneabdallah/Vision-Lab…")
+        self._release_worker = _ReleaseCatalogWorker(self)
+        self._release_worker.completed.connect(self._on_release_catalog_loaded)
+        self._release_worker.finished.connect(self._release_worker.deleteLater)
+        self._release_worker.start()
+
+    def _on_release_catalog_loaded(self, payload):
+        self.refresh_releases_button.setEnabled(True)
+        self.refresh_releases_button.setText("Actualiser les Releases")
+        self._release_worker = None
+        if not payload.get("success"):
+            self.release_catalog_text.setPlainText(
+                "Impossible de consulter GitHub : " + payload.get("error", "erreur inconnue")
+            )
+            return
+
+        data = payload.get("data", {})
+        releases = data.get("releases", [])
+        if not releases:
+            self.release_catalog_text.setPlainText("Aucune Release publique trouvée.")
+            return
+
+        lines = [
+            f"Dépôt : {data.get('repository', 'soirfaneabdallah/Vision-Lab')}",
+            f"Releases : {len(releases)}",
+            "",
+        ]
+        classifier_assets = []
+        for release in releases:
+            lines.append(f"{release.get('tag_name', 'tag inconnu')} — {release.get('name') or 'Sans titre'}")
+            for asset in release.get("assets", []):
+                filename = asset.get("name", "fichier inconnu")
+                size_mb = asset.get("size", 0) / (1024 * 1024)
+                lines.append(f"  • {filename} — {size_mb:.2f} Mo")
+                lower = filename.lower()
+                if ("fish" in lower or "classifier" in lower) and lower.endswith((".onnx", ".pt", ".pth")):
+                    classifier_assets.append(filename)
+            lines.append("")
+        lines.extend(["CLASSIFICATION DES POISSONS", "=" * 30])
+        if classifier_assets:
+            lines.append("Poids repérés : " + ", ".join(classifier_assets))
+            lines.append("Ils devront encore être contrôlés (empreinte, format et compatibilité) avant installation.")
+        else:
+            lines.append(
+                "Aucun poids autonome de classifieur poissons (.onnx, .pt ou .pth) "
+                "n'a été trouvé dans les assets des Releases consultées. "
+                "Le classifieur du registre local n'est donc pas présenté comme téléchargeable."
+            )
+        self.release_catalog_text.setPlainText("\n".join(lines))
+
+    # ------------------------------------------------------------------
     # Navigation entre les pages
     # ------------------------------------------------------------------
     def _arrange_pages(self, layout: QVBoxLayout, sections: tuple) -> None:
@@ -464,7 +656,11 @@ class SettingsDialog(QDialog):
             box.addWidget(group)
             box.addStretch()
 
-            self.settings_stack.addWidget(page)
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.NoFrame)
+            scroll.setWidget(page)
+            self.settings_stack.addWidget(scroll)
 
         self.settings_menu.currentRowChanged.connect(
             self.settings_stack.setCurrentIndex
