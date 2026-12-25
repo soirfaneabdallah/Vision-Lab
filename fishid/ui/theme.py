@@ -1,69 +1,362 @@
-"""Thèmes sombre et clair générés à partir d'une seule feuille de style."""
+"""Design system centralisé de Vision Lab (thèmes sombre et clair).
+
+Les composants utilisent des noms d'objets Qt stables ; cette feuille de style
+harmonise leur apparence sans modifier leur logique métier.
+"""
 from string import Template
 
-_QSS = Template("""
-QWidget{background:$bg;color:$text;font-family:"Segoe UI","Inter",sans-serif;font-size:13px}
-QLabel{background:transparent}
-#sidebar{background:$side;border-right:1px solid $line}
-#brand{font-size:20px;font-weight:700;padding:6px 8px}
-#muted{color:$muted}
-#title{font-size:22px;font-weight:600}
-#topbar{border-bottom:1px solid $line}
-#nav{text-align:left;padding:10px 12px;border:0;border-radius:8px;background:transparent;color:$muted}
-#nav:hover{background:$card;color:$text}
-#nav:checked{background:$accent;color:white;font-weight:600}
-#card{background:$card;border:1px solid $line;border-radius:12px}
-#kpi{font-size:34px;font-weight:700;color:$accent}
-#primary{background:$accent;color:white;border:0;font-weight:600;padding:10px 22px}
-#controlBar{background:$side;border-top:1px solid $line}
-#controlButton{background:$card;border:1px solid $line;border-radius:10px;padding:0}
-#controlButton:hover{border-color:$accent;background:$bg}
-#controlButton:pressed{background:$line}
-#controlButton[primary="true"]{border:2px solid $accent}
-#controlButton::menu-indicator{width:0;image:none}
-#separator{background:$line}
-QSlider{background:transparent}
-QSlider::groove:horizontal{height:6px;background:$line;border-radius:3px}
-QSlider::sub-page:horizontal{background:$accent;border-radius:3px}
-QSlider::handle:horizontal{width:14px;margin:-5px 0;background:$accent;border:2px solid $side;border-radius:8px}
-#timeLabel,#timeLabel:disabled{color:$text;background:$card;border:1px solid $line;border-radius:8px;padding:6px 10px;font-family:"Consolas",monospace}
-QScrollBar:vertical{background:transparent;width:10px}
-QScrollBar::handle:vertical{background:$line;border-radius:5px;min-height:30px}
-QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}
-QPushButton{background:$card;border:1px solid $line;border-radius:8px;padding:7px 14px}
-QPushButton:hover{border-color:$accent}
-QPushButton:disabled{color:$muted}
-QHeaderView::section{background:$side;color:$muted;border:0;border-bottom:1px solid $line;padding:8px}
-QTableWidget,QTreeWidget{background:$card;border:1px solid $line;border-radius:8px;gridline-color:$line}
-QProgressBar{background:$bg;border:0;border-radius:4px;max-height:8px}
-QProgressBar::chunk{background:$accent;border-radius:4px}
-QMenuBar,QMenu,QStatusBar{background:$side}
-QMenu::item:selected,QMenuBar::item:selected{background:$accent;color:white}
-QSplitter::handle{background:$line}
-QGroupBox{background:transparent;border:0;margin:0;padding:0}
-QCheckBox,QSlider{background:transparent}
-QGroupBox QComboBox,QGroupBox QLineEdit{background:$bg;min-height:24px}
-QCheckBox{spacing:10px}
-QCheckBox::indicator{width:16px;height:16px;border:1px solid $muted;border-radius:4px}
-QCheckBox::indicator:checked{background:$accent;border-color:$accent}
-#settingsMenu{background:$side;border:1px solid $line;border-radius:10px;padding:6px;outline:0}
-#settingsMenu::item{padding:11px;border-radius:7px;color:$muted}
-#settingsMenu::item:selected{background:$accent;color:white}
-#section{color:#5B9BFF;font-size:15px;font-weight:600}
-#tile{background:$bg;border-radius:8px}
-#banner{background:#9CCBF7;border-radius:8px}
-#bannerTitle{color:#0F1B2D;font-size:20px;font-weight:700}
-#bannerText{color:#24405F}
-#group{text-align:left;font-weight:600;background:$card;border:0;padding:10px 12px}
-QComboBox,QLineEdit{background:$card;border:1px solid $line;border-radius:6px;padding:5px}
+
+_QSS = Template(r"""
+/* Base */
+QWidget {
+    background: $bg;
+    color: $text;
+    font-family: "Segoe UI", "Inter", sans-serif;
+    font-size: 13px;
+}
+QMainWindow {
+    background: $bg;
+    border: 1px solid $line;
+}
+QDialog { background: $bg; color: $text; }
+QLabel { background: transparent; color: $text; }
+QFrame { border: 0; }
+
+/* Structure et navigation */
+#sidebar {
+    background: $side;
+    border-right: 1px solid $line;
+}
+#brand {
+    color: $text;
+    font-size: 20px;
+    font-weight: 750;
+    padding: 7px 9px;
+}
+#muted, QLabel#muted {
+    color: $muted;
+}
+#title {
+    color: $text;
+    font-size: 22px;
+    font-weight: 700;
+}
+#topbar {
+    background: $side;
+    border-bottom: 1px solid $line;
+}
+#nav {
+    text-align: left;
+    padding: 10px 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: $muted;
+    font-weight: 600;
+}
+#nav:hover {
+    background: $card;
+    color: $text;
+    border-color: $line;
+}
+#nav:checked {
+    background: $accent;
+    color: #FFFFFF;
+    border-color: $accent;
+    font-weight: 700;
+}
+#group {
+    text-align: left;
+    color: $text;
+    font-weight: 650;
+    background: transparent;
+    border: 0;
+    padding: 10px 12px;
+}
+#group:hover { background: $card; }
+
+/* Surfaces, cartes et tableaux de bord */
+#card, #tileCard, #summaryCard, #treeContainer {
+    background: $card;
+    border: 1px solid $line;
+    border-radius: 12px;
+}
+#tile {
+    background: $tile;
+    border: 1px solid $line;
+    border-radius: 10px;
+}
+#kpi {
+    color: $accent;
+    font-size: 32px;
+    font-weight: 750;
+}
+#section {
+    color: $accent;
+    font-size: 14px;
+    font-weight: 700;
+}
+#banner {
+    background: $banner;
+    border: 1px solid $line;
+    border-radius: 12px;
+}
+#bannerTitle {
+    color: $banner_text;
+    font-size: 21px;
+    font-weight: 750;
+}
+#bannerText { color: $banner_muted; }
+#statValue {
+    color: $accent;
+    font-size: 22px;
+    font-weight: 750;
+}
+
+/* Boutons */
+QPushButton, QToolButton {
+    background: $button;
+    color: $text;
+    border: 1px solid $line;
+    border-radius: 8px;
+    padding: 8px 13px;
+    font-weight: 600;
+}
+QPushButton:hover, QToolButton:hover {
+    background: $hover;
+    border-color: $accent;
+}
+QPushButton:pressed, QToolButton:pressed {
+    background: $pressed;
+}
+QPushButton:disabled, QToolButton:disabled {
+    color: $disabled;
+    background: $side;
+    border-color: $line;
+}
+#primary, QPushButton#primary {
+    background: $accent;
+    color: #FFFFFF;
+    border: 1px solid $accent;
+    font-weight: 700;
+    padding: 9px 18px;
+}
+#primary:hover, QPushButton#primary:hover {
+    background: $accent_hover;
+    border-color: $accent_hover;
+}
+#controlBar {
+    background: $side;
+    border-top: 1px solid $line;
+}
+#controlButton {
+    background: $button;
+    border: 1px solid $line;
+    border-radius: 10px;
+    padding: 0;
+}
+#controlButton:hover {
+    border-color: $accent;
+    background: $hover;
+}
+#controlButton:pressed { background: $pressed; }
+#controlButton[primary="true"] { border: 2px solid $accent; }
+#controlButton::menu-indicator { width: 0; image: none; }
+#separator { background: $line; }
+
+/* Champs et listes */
+QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {
+    background: $input;
+    color: $text;
+    border: 1px solid $line;
+    border-radius: 7px;
+    padding: 7px 9px;
+    selection-background-color: $selection;
+}
+QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus,
+QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {
+    border: 1px solid $accent;
+}
+QComboBox::drop-down { border: 0; width: 24px; }
+QComboBox QAbstractItemView {
+    background: $card;
+    color: $text;
+    border: 1px solid $line;
+    selection-background-color: $selection;
+}
+QCheckBox, QRadioButton { spacing: 8px; background: transparent; }
+QCheckBox::indicator, QRadioButton::indicator {
+    width: 16px;
+    height: 16px;
+    border: 1px solid $muted;
+    border-radius: 4px;
+    background: $input;
+}
+QCheckBox::indicator:checked, QRadioButton::indicator:checked {
+    background: $accent;
+    border-color: $accent;
+}
+QGroupBox {
+    background: transparent;
+    border: 1px solid $line;
+    border-radius: 9px;
+    margin-top: 12px;
+    padding: 12px 8px 8px;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 10px;
+    padding: 0 5px;
+    color: $accent;
+    font-weight: 700;
+}
+
+/* Tables et arbres */
+QTableWidget, QTreeWidget, QListWidget {
+    background: $card;
+    alternate-background-color: $row_alt;
+    color: $text;
+    border: 1px solid $line;
+    border-radius: 9px;
+    gridline-color: $line;
+    outline: 0;
+}
+QTableWidget::item, QTreeWidget::item, QListWidget::item {
+    padding: 5px 7px;
+    min-height: 28px;
+}
+QTableWidget::item:selected, QTreeWidget::item:selected,
+QListWidget::item:selected {
+    background: $selection;
+    color: $text;
+}
+QHeaderView::section {
+    background: $side;
+    color: $muted;
+    border: 0;
+    border-bottom: 1px solid $line;
+    padding: 9px 8px;
+    font-weight: 700;
+}
+
+/* Lecture vidéo, curseurs et progression */
+QSlider { background: transparent; }
+QSlider::groove:horizontal {
+    height: 6px;
+    background: $line;
+    border-radius: 3px;
+}
+QSlider::sub-page:horizontal {
+    background: $accent;
+    border-radius: 3px;
+}
+QSlider::handle:horizontal {
+    width: 14px;
+    margin: -5px 0;
+    background: $accent;
+    border: 2px solid $side;
+    border-radius: 8px;
+}
+#timeLabel, #timeLabel:disabled {
+    color: $text;
+    background: $card;
+    border: 1px solid $line;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-family: "Consolas", monospace;
+}
+QProgressBar {
+    background: $input;
+    color: $text;
+    border: 1px solid $line;
+    border-radius: 5px;
+    text-align: center;
+    min-height: 8px;
+}
+QProgressBar::chunk {
+    background: $accent;
+    border-radius: 4px;
+}
+
+/* Menus, barres et fenêtres */
+QMenuBar, QStatusBar {
+    background: $side;
+    color: $muted;
+    border-bottom: 1px solid $line;
+}
+QMenuBar::item { padding: 7px 10px; border-radius: 6px; }
+QMenuBar::item:selected { background: $hover; color: $text; }
+QMenu {
+    background: $card;
+    color: $text;
+    border: 1px solid $line;
+    padding: 5px;
+}
+QMenu::item { padding: 8px 24px; border-radius: 5px; }
+QMenu::item:selected { background: $selection; color: $text; }
+QStatusBar::item { border: 0; }
+QSplitter::handle { background: $line; }
+QSplitter::handle:hover { background: $accent; }
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+    margin: 2px;
+}
+QScrollBar::handle:vertical {
+    background: $scroll;
+    border-radius: 5px;
+    min-height: 28px;
+}
+QScrollBar::handle:vertical:hover { background: $accent; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar:horizontal { background: transparent; height: 10px; }
+QScrollBar::handle:horizontal {
+    background: $scroll;
+    border-radius: 5px;
+    min-width: 28px;
+}
+QToolTip {
+    background: $card;
+    color: $text;
+    border: 1px solid $line;
+    padding: 6px 8px;
+    border-radius: 5px;
+}
+#titleBar {
+    background: $side;
+    border-bottom: 1px solid $line;
+}
+#titleLabel { color: $text; font-size: 14px; font-weight: 700; }
+#titleSubLabel { color: $muted; font-size: 11px; }
+#windowMinButton, #windowMaxButton, #windowCloseButton {
+    background: transparent;
+    border: 0;
+    padding: 5px 10px;
+}
+#windowMinButton:hover, #windowMaxButton:hover { background: $hover; }
+#windowCloseButton:hover { background: #B83246; color: #FFFFFF; }
 """)
 
-DARK_THEME = _QSS.substitute(bg="#0D1420", side="#111A2B", card="#162235",
-                             line="#24344D", text="#E6EDF7", muted="#8A9BB5", accent="#2F6FDB")
-LIGHT_THEME = _QSS.substitute(bg="#F4F6FA", side="#FFFFFF", card="#FFFFFF",
-                              line="#D9E0EB", text="#172033", muted="#5D6B84", accent="#1F5FBF")
+DARK_THEME = _QSS.substitute(
+    bg="#0B1220", side="#101A2B", card="#142238", tile="#172940",
+    line="#263A55", text="#E7EEF8", muted="#91A4BD",
+    accent="#3987D5", accent_hover="#4A9AE8",
+    button="#192C45", hover="#203B5B", pressed="#12253D",
+    disabled="#64758B", input="#0D192B", selection="#28527D",
+    row_alt="#172940", scroll="#344B68",
+    banner="#162E49", banner_text="#F0F6FF", banner_muted="#B8CBE2",
+)
+LIGHT_THEME = _QSS.substitute(
+    bg="#F3F6FA", side="#FFFFFF", card="#FFFFFF", tile="#F7FAFD",
+    line="#D9E2EC", text="#1C2B3D", muted="#66788E",
+    accent="#2468AD", accent_hover="#347FC5",
+    button="#F7FAFD", hover="#EAF2FA", pressed="#DDEAF7",
+    disabled="#9AA8B7", input="#FFFFFF", selection="#D7E9FA",
+    row_alt="#F5F8FB", scroll="#C1CDDA",
+    banner="#E7F1FC", banner_text="#173B60", banner_muted="#526F8D",
+)
 
 
 def icon_color(theme: str) -> str:
-    """Couleur des icônes de contrôle, lisible sur le fond du thème actif."""
-    return "#E6EDF7" if theme == "dark" else "#172033"
+    """Retourne une couleur d'icône lisible dans le thème actif."""
+    return "#E7EEF8" if theme == "dark" else "#1C2B3D"
