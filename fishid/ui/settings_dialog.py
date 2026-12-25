@@ -1004,7 +1004,7 @@ class SettingsDialog(QDialog):
         self.ultralytics_catalog_status.setText(
             f"{len(self._ultralytics_models)} familles et architectures lues depuis "
             "la documentation officielle. Actualisation automatique toutes les 6 heures "
-            "pendant que le Model Center est ouvert."
+            "tant que ce catalogue est visible."
         )
         self._ultralytics_catalog_state = (
             f"{len(self._ultralytics_models)} architectures consultées"
