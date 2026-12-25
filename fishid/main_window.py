@@ -425,6 +425,12 @@ class FishIDApp(QMainWindow):
             self.duplicate_checker.output_dir,
             self.video_handler.session_prefix,
             project=self.app_settings.get("research_project", ""),
+            research_metadata={
+                "institution": self.app_settings.get("research_institution", ""),
+                "project": self.app_settings.get("research_project", ""),
+                "dataset": self.app_settings.get("research_dataset", ""),
+                "protocol": self.app_settings.get("research_protocol", ""),
+            },
         )
         dialog.exec()
 
