@@ -22,7 +22,7 @@ from fishid.core.dataset_builder import (
 class DatasetStudioDialog(QDialog):
     """Build local training datasets and exchange validated ZIP packages."""
 
-    def __init__(self, parent, output_dir: str, session_prefix: str, project: str = ""):
+    def __init__(self, parent, output_dir: str, session_prefix: str, project: str = "", research_metadata=None):
         super().__init__(parent)
         self.setWindowTitle("Atelier de datasets — Vision Lab")
         self.resize(760, 590)
@@ -30,6 +30,7 @@ class DatasetStudioDialog(QDialog):
         self.output_dir = str(output_dir)
         self.session_prefix = str(session_prefix or "session")
         self.project = str(project or "")
+        self.research_metadata = dict(research_metadata or {})
         self.review_path = Path(self.output_dir) / "reviews" / f"{self.session_prefix}_human_review.json"
 
         layout = QVBoxLayout(self)
@@ -191,6 +192,7 @@ class DatasetStudioDialog(QDialog):
                 seed=42,
                 license_name=self.license_combo.currentText(),
                 project=self.project,
+                research_metadata=self.research_metadata,
             )
             self.status.setText(
                 f"Dataset créé : {path}\n"
