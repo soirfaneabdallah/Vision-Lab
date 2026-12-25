@@ -147,6 +147,18 @@ def parse_ultralytics_model_index(html: str) -> dict[str, Any]:
             if prefix and "Detect" in tasks
             else []
         )
+        if name == "YOLOv10":
+            detection_checkpoints = [
+                f"yolov10{scale}.pt" for scale in ("n", "s", "m", "b", "l", "x")
+            ]
+        elif name == "YOLOv9":
+            detection_checkpoints = [
+                f"yolov9{scale}.pt" for scale in ("t", "s", "m", "c", "e")
+            ]
+        elif name == "YOLOv5":
+            detection_checkpoints = [
+                f"yolov5{scale}u.pt" for scale in ("n", "s", "m", "l", "x")
+            ]
         license_note = (
             "AGPL-3.0 selon la documentation Ultralytics ; vérifier les obligations "
             "de licence avant distribution ou intégration propriétaire."
