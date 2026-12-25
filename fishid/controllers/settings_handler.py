@@ -220,6 +220,18 @@ class SettingsHandler:
         dialog.author_edit.setText(
             settings.get("report_author", "Vision Lab")
         )
+        dialog.research_institution_edit.setText(
+            settings.get("research_institution", "")
+        )
+        dialog.research_project_edit.setText(
+            settings.get("research_project", "")
+        )
+        dialog.research_dataset_edit.setText(
+            settings.get("research_dataset", "")
+        )
+        dialog.research_protocol_edit.setText(
+            settings.get("research_protocol", "")
+        )
 
         dialog.buffer_enabled_checkbox.setChecked(
             settings.get("buffer_enabled", True)
@@ -265,6 +277,11 @@ class SettingsHandler:
         self.app_settings["report_author"] = (
             dialog.get_author()
         )
+        research_metadata = dialog.get_research_metadata()
+        self.app_settings["research_institution"] = research_metadata["institution"]
+        self.app_settings["research_project"] = research_metadata["project"]
+        self.app_settings["research_dataset"] = research_metadata["dataset"]
+        self.app_settings["research_protocol"] = research_metadata["protocol"]
 
         self.app_settings["buffer_enabled"] = (
             dialog.get_buffer_enabled()
