@@ -1,6 +1,9 @@
 
 # fishid/ui/settings_dialog.py
 
+import html
+import json
+
 from PySide6.QtWidgets import (
     QDialog,
     QVBoxLayout,
