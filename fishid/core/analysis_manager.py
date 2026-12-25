@@ -43,6 +43,8 @@ class AnalysisDataManager:
         "x_max",
         "y_max",
         "timestamp_sec",
+        "frame_width",
+        "frame_height",
     ]
 
     def __init__(self):
@@ -175,6 +177,8 @@ class AnalysisDataManager:
                     "x_max": x_max,
                     "y_max": y_max,
                     "timestamp_sec": timestamp_ms / 1000.0,
+                    "frame_width": int(getattr(detection, "frame_width", 0) or 0),
+                    "frame_height": int(getattr(detection, "frame_height", 0) or 0),
                 }
 
                 row["track_key"] = detection.track_key
