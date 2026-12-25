@@ -1,6 +1,6 @@
 # core/detection.py
 class Detection:
-    def __init__(self, frame_idx: int, timestamp_ms: int, class_id: int, class_name: str, confidence: float, bbox: list[int]):
+    def __init__(self, frame_idx: int, timestamp_ms: int, class_id: int, class_name: str, confidence: float, bbox: list[int], source_image_path: str = "", prediction_id: str = ""):
         """
         Args:
             frame_idx (int): Index de la frame où la détection a eu lieu.
@@ -17,4 +17,6 @@ class Detection:
         self.confidence = confidence
         self.bbox = bbox
         self.track_id = None
-        self.track_key = None  # (source, segment, track_id) # Format: [x_min, y_min, x_max, y_max]
+        self.track_key = None  # (source, segment, track_id)
+        self.source_image_path = str(source_image_path or "")
+        self.prediction_id = str(prediction_id or "")
