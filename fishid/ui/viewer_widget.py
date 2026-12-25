@@ -805,12 +805,6 @@ class ViewerWidget(QWidget):
 
         self.setContextMenuPolicy(Qt.CustomContextMenu)
         self.customContextMenuRequested.connect(self._show_context_menu)
-        # Le canvas occupe presque toute la surface : son menu contextuel
-        # doit lui aussi proposer le tableau de bord au clic droit.
-        self.canvas.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.canvas.customContextMenuRequested.connect(
-            lambda pos: self._show_context_menu(self.canvas.mapTo(self, pos))
-        )
 
         self._shortcuts = [
             QShortcut(QKeySequence("Ctrl+Plus"), self, activated=self.canvas.zoom_in),
