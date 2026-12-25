@@ -277,6 +277,9 @@ class SettingsHandler:
         self.app_settings["buffer_frames"] = (
             dialog.get_buffer_frames()
         )
+        self.app_settings["performance_monitoring_enabled"] = (
+            dialog.get_performance_monitoring_enabled()
+        )
 
         self.app_settings["performance_monitoring_enabled"] = (
             dialog.get_performance_monitoring_enabled()

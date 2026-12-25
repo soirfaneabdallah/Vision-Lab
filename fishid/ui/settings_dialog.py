@@ -152,6 +152,8 @@ class SettingsDialog(QDialog):
             "Enregistrer les images de prédiction"
         )
         save_layout.addWidget(self.save_checkbox)
+        self.save_checkbox.setToolTip("Enregistre les images annotées produites pendant les analyses.")
+        self.save_checkbox.toggled.connect(self._sync_save_controls)
 
         save_mode_layout = QHBoxLayout()
         save_mode_layout.addWidget(QLabel("Mode de sauvegarde :"))
@@ -174,11 +176,11 @@ class SettingsDialog(QDialog):
         self.folder_edit.setPlaceholderText("Choisir un dossier...")
         folder_layout.addWidget(self.folder_edit)
 
-        browse_btn = QPushButton("Parcourir...")
-        browse_btn.setProperty("class", "controlButton")
-        browse_btn.clicked.connect(self._browse_folder)
+        self.browse_folder_button = QPushButton("Parcourir…")
+        self.browse_folder_button.setProperty("class", "controlButton")
+        self.browse_folder_button.clicked.connect(self._browse_folder)
 
-        folder_layout.addWidget(browse_btn)
+        folder_layout.addWidget(self.browse_folder_button)
         save_layout.addLayout(folder_layout)
 
         # ================================================================
@@ -193,6 +195,7 @@ class SettingsDialog(QDialog):
 
         self.frame_spin = QSpinBox()
         self.frame_spin.setRange(1, 30)
+        self.frame_spin.setToolTip("Traite une image sur N. Une valeur basse améliore la finesse temporelle, mais augmente la charge de calcul.")
         self.frame_spin.setSuffix(" frames")
 
         interval_layout.addWidget(self.frame_spin)
@@ -201,11 +204,12 @@ class SettingsDialog(QDialog):
 
         conf_layout = QHBoxLayout()
         conf_layout.addWidget(
-            QLabel("Seuil de confiance classification :")
+            QLabel("Seuil minimal de confiance de détection :")
         )
 
         self.conf_slider = QSlider(Qt.Horizontal)
         self.conf_slider.setRange(10, 99)
+        self.conf_slider.setToolTip("Confiance minimale exigée pour conserver une détection. Une valeur élevée réduit les faux positifs, mais peut écarter des objets difficiles.")
 
         self.conf_label = QLabel("40%")
         self.conf_label.setFixedWidth(35)
@@ -226,6 +230,7 @@ class SettingsDialog(QDialog):
 
         self.anom_slider = QSlider(Qt.Horizontal)
         self.anom_slider.setRange(50, 99)
+        self.anom_slider.setToolTip("Seuil du détecteur d’anomalies, lorsqu’il est disponible. Les objets sous ce seuil peuvent être signalés comme inconnus.")
 
         self.anom_label = QLabel("90%")
         self.anom_label.setFixedWidth(35)
@@ -1191,55 +1196,88 @@ class SettingsDialog(QDialog):
     # Navigation entre les pages
     # ------------------------------------------------------------------
     def _arrange_pages(self, layout: QVBoxLayout, sections: tuple) -> None:
-        """Répartit les groupes de réglages en pages avec menu latéral."""
+        """Construit une navigation de paramètres claire, filtrable et cohérente."""
 
-        banner = QFrame()
-        banner.setObjectName("banner")
+        header = QFrame()
+        header.setObjectName("settingsHeader")
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(20, 16, 20, 16)
+        header_layout.setSpacing(18)
 
-        head = QVBoxLayout(banner)
+        intro = QVBoxLayout()
+        intro.setSpacing(4)
+        title = QLabel("Paramètres")
+        title.setObjectName("settingsHeaderTitle")
+        subtitle = QLabel(
+            "Personnalisez l’analyse, les performances, les sorties et les modèles "
+            "de Vision Lab."
+        )
+        subtitle.setObjectName("settingsHeaderCaption")
+        subtitle.setWordWrap(True)
+        intro.addWidget(title)
+        intro.addWidget(subtitle)
+        header_layout.addLayout(intro, 1)
 
-        for text, name in (
-            ("Paramètres", "bannerTitle"),
-            ("Configuration de Vision Lab", "bannerText"),
-        ):
-            label = QLabel(text)
-            label.setObjectName(name)
-            head.addWidget(label)
+        badge = QLabel("CONFIGURATION LOCALE")
+        badge.setObjectName("settingsHeaderBadge")
+        badge.setAlignment(Qt.AlignCenter)
+        header_layout.addWidget(badge, 0, Qt.AlignVCenter)
+        layout.addWidget(header)
 
-        layout.addWidget(banner)
+        search_row = QHBoxLayout()
+        self.settings_search_edit = QLineEdit()
+        self.settings_search_edit.setObjectName("settingsSearch")
+        self.settings_search_edit.setClearButtonEnabled(True)
+        self.settings_search_edit.setPlaceholderText(
+            "Rechercher une rubrique : apparence, analyse, stockage, GPU…"
+        )
+        self.settings_search_edit.textChanged.connect(
+            self._filter_settings_pages
+        )
+        search_row.addWidget(self.settings_search_edit, 1)
+
+        self.settings_search_status = QLabel(
+            f"{len(sections)} rubriques disponibles"
+        )
+        self.settings_search_status.setObjectName("settingsSearchStatus")
+        search_row.addWidget(self.settings_search_status)
+        layout.addLayout(search_row)
 
         self.settings_menu = QListWidget()
         self.settings_menu.setObjectName("settingsMenu")
-        self.settings_menu.setFixedWidth(184)
-
+        self.settings_menu.setFixedWidth(208)
+        self.settings_menu.setSpacing(3)
         self.settings_stack = QStackedWidget()
 
-        for group, title, description in sections:
-            self.settings_menu.addItem(title)
+        for group, page_title, description in sections:
+            item = QListWidgetItem(page_title)
+            item.setToolTip(description)
+            item.setData(Qt.UserRole, f"{page_title} {description}".casefold())
+            self.settings_menu.addItem(item)
 
             page = QFrame()
-            page.setObjectName("card")
+            page.setObjectName("settingsPageCard")
+            page_layout = QVBoxLayout(page)
+            page_layout.setContentsMargins(22, 20, 22, 20)
+            page_layout.setSpacing(12)
 
-            box = QVBoxLayout(page)
-            box.setContentsMargins(20, 18, 20, 18)
+            heading = QLabel(page_title)
+            heading.setObjectName("settingsPageTitle")
+            page_layout.addWidget(heading)
 
-            title_label = QLabel(title)
-            title_label.setObjectName("section")
-            box.addWidget(title_label)
-
-            description_label = QLabel(description)
-            description_label.setObjectName("muted")
-            description_label.setWordWrap(True)
-            box.addWidget(description_label)
+            caption = QLabel(description)
+            caption.setObjectName("settingsPageCaption")
+            caption.setWordWrap(True)
+            page_layout.addWidget(caption)
 
             layout.removeWidget(group)
             group.setTitle("")
-
-            box.addSpacing(8)
-            box.addWidget(group)
-            box.addStretch()
+            page_layout.addSpacing(5)
+            page_layout.addWidget(group)
+            page_layout.addStretch(1)
 
             scroll = QScrollArea()
+            scroll.setObjectName("settingsScroll")
             scroll.setWidgetResizable(True)
             scroll.setFrameShape(QFrame.NoFrame)
             scroll.setWidget(page)
@@ -1251,10 +1289,91 @@ class SettingsDialog(QDialog):
         self.settings_menu.setCurrentRow(0)
 
         body = QHBoxLayout()
+        body.setSpacing(14)
         body.addWidget(self.settings_menu)
         body.addWidget(self.settings_stack, 1)
-
         layout.addLayout(body, 1)
+
+        footer = QHBoxLayout()
+        self.settings_feedback_label = QLabel(
+            "Les modifications sont enregistrées uniquement après validation."
+        )
+        self.settings_feedback_label.setObjectName("settingsFooter")
+        footer.addWidget(self.settings_feedback_label, 1)
+
+        self.restore_defaults_button = QPushButton(
+            "Restaurer les valeurs par défaut"
+        )
+        self.restore_defaults_button.setObjectName("subtleButton")
+        self.restore_defaults_button.clicked.connect(self._restore_defaults)
+        footer.addWidget(self.restore_defaults_button)
+        layout.addLayout(footer)
+
+    def _filter_settings_pages(self, query: str = "") -> None:
+        """Filtre la navigation sans supprimer ni modifier les réglages."""
+        needle = (query or "").strip().casefold()
+        visible_rows = []
+        for index in range(self.settings_menu.count()):
+            item = self.settings_menu.item(index)
+            haystack = str(item.data(Qt.UserRole) or item.text()).casefold()
+            visible = not needle or needle in haystack
+            item.setHidden(not visible)
+            if visible:
+                visible_rows.append(index)
+
+        self.settings_search_status.setText(
+            f"{len(visible_rows)} rubrique(s) trouvée(s)"
+            if needle else f"{len(visible_rows)} rubriques disponibles"
+        )
+        if visible_rows:
+            current = self.settings_menu.currentRow()
+            if current not in visible_rows:
+                self.settings_menu.setCurrentRow(visible_rows[0])
+            self.settings_feedback_label.setText(
+                "Les modifications sont enregistrées uniquement après validation."
+            )
+        else:
+            self.settings_feedback_label.setText(
+                "Aucune rubrique ne correspond. Essayez un autre terme."
+            )
+
+    def _restore_defaults(self) -> None:
+        """Restaure les valeurs recommandées sans les enregistrer immédiatement."""
+        answer = QMessageBox.question(
+            self,
+            "Restaurer les paramètres",
+            "Réinitialiser les réglages affichés aux valeurs recommandées ? "
+            "Les changements ne seront appliqués qu'après avoir cliqué sur Enregistrer.",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+
+        self.mode_combo.setCurrentIndex(0)
+        self.theme_combo.setCurrentIndex(0)
+        self.author_edit.setText("Vision Lab")
+        self.save_checkbox.setChecked(False)
+        self.save_mode_combo.setCurrentIndex(0)
+        self.folder_edit.setText("output")
+        self.frame_spin.setValue(10)
+        self.conf_slider.setValue(40)
+        self.anom_slider.setValue(90)
+        self.buffer_enabled_checkbox.setChecked(True)
+        self.buffer_frames_spin.setValue(60)
+        self.performance_monitoring_checkbox.setChecked(False)
+        self.gpu_checkbox.setChecked(False)
+        self._sync_save_controls()
+        self.settings_feedback_label.setText(
+            "Valeurs recommandées chargées. Cliquez sur Enregistrer pour les appliquer."
+        )
+
+    def _sync_save_controls(self, *_args) -> None:
+        """Désactive les options de stockage lorsque la sauvegarde est coupée."""
+        enabled = self.save_checkbox.isChecked()
+        self.save_mode_combo.setEnabled(enabled)
+        self.folder_edit.setEnabled(enabled)
+        self.browse_folder_button.setEnabled(enabled)
 
     # ------------------------------------------------------------------
     # Initialisation des paramètres
@@ -1268,6 +1387,7 @@ class SettingsDialog(QDialog):
             self.anom_slider.setValue(90)
             self.buffer_enabled_checkbox.setChecked(True)
             self.buffer_frames_spin.setValue(60)
+            self._sync_save_controls()
             return
 
         settings = parent.app_settings
@@ -1329,6 +1449,7 @@ class SettingsDialog(QDialog):
         self.gpu_checkbox.setChecked(
             settings.get("use_gpu", False)
         )
+        self._sync_save_controls()
 
     # ------------------------------------------------------------------
     # GPU

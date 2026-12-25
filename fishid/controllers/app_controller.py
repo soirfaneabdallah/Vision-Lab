@@ -14,6 +14,7 @@ DEFAULT_SETTINGS = {
     "theme": "dark",
     "buffer_enabled": True,
     "buffer_frames": 60,
+    "performance_monitoring_enabled": False,
     "active_detector_model": "",
 }
 

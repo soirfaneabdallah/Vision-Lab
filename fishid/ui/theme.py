@@ -408,6 +408,70 @@ QPushButton#modelQuickActionButton:hover {
     font-weight: 700;
 }
 
+/* Espace de paramètres : hiérarchie, recherche et navigation */
+#settingsHeader {
+    background: $banner;
+    border: 1px solid $line;
+    border-radius: 13px;
+}
+#settingsHeaderTitle {
+    color: $banner_text;
+    font-size: 22px;
+    font-weight: 750;
+}
+#settingsHeaderCaption {
+    color: $banner_muted;
+    font-size: 12px;
+}
+#settingsHeaderBadge {
+    color: $banner_text;
+    background: $accent;
+    border: 1px solid $accent;
+    border-radius: 7px;
+    padding: 8px 11px;
+    font-size: 9px;
+    font-weight: 800;
+}
+#settingsSearch {
+    min-height: 38px;
+    padding-left: 12px;
+    border-radius: 9px;
+}
+#settingsSearchStatus, #settingsFooter {
+    color: $muted;
+    font-size: 11px;
+}
+#settingsPageCard {
+    background: $card;
+    border: 1px solid $line;
+    border-radius: 12px;
+}
+#settingsPageTitle {
+    color: $text;
+    font-size: 19px;
+    font-weight: 750;
+}
+#settingsPageCaption {
+    color: $muted;
+    font-size: 12px;
+}
+#settingsScroll {
+    background: transparent;
+}
+QPushButton#subtleButton {
+    background: transparent;
+    color: $muted;
+    border: 1px solid $line;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-weight: 600;
+}
+QPushButton#subtleButton:hover {
+    background: $hover;
+    color: $text;
+    border-color: $accent;
+}
+
 /* Navigation générale des paramètres */
 QListWidget#settingsMenu {
     background: $side;

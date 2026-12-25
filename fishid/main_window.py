@@ -337,6 +337,9 @@ class FishIDApp(QMainWindow):
     def _create_status_bar(self):
         self.app_status = AppStatusBar()
         self.setStatusBar(self.app_status)
+        self.app_status.performance_monitor.apply(
+            bool(self.app_settings.get("performance_monitoring_enabled", False))
+        )
 
     def _connect_ui_signals(self):
         self.viewer.capture_requested.connect(self._on_capture)
@@ -424,6 +427,19 @@ class FishIDApp(QMainWindow):
         self.app_settings["buffer_enabled"] = buffer_enabled
         self.app_settings["buffer_frames"] = buffer_frames
         self.video_handler.set_buffer_settings(buffer_enabled, buffer_frames)
+        self.video_handler.set_settings(
+            mode=self.app_settings.get("mode", "fish"),
+            frame_interval=self.app_settings.get("frame_interval", 10),
+            conf_threshold=self.app_settings.get("conf_threshold", 0.4),
+            anomaly_threshold=self.app_settings.get("anomaly_threshold", 0.9),
+            save_predictions=self.app_settings.get("save_predictions", False),
+            save_mode=self.app_settings.get("save_mode", "best"),
+            use_gpu=self.app_settings.get("use_gpu", False),
+        )
+        if hasattr(self, "app_status") and hasattr(self.app_status, "performance_monitor"):
+            self.app_status.performance_monitor.apply(
+                bool(self.app_settings.get("performance_monitoring_enabled", False))
+            )
 
         self.detections_panel.set_mode(self.app_settings["mode"])
         self.current_theme = self.app_settings["theme"]
