@@ -477,7 +477,13 @@ class FishIDApp(QMainWindow):
 
         # Une revue manuelle ne doit jamais concurrencer le traitement vidéo.
         if self.video_handler.is_playing:
-            self.video_handler.pause_processing()
+            if not self.video_handler.pause_processing():
+                QMessageBox.warning(
+                    self,
+                    "Mise en pause impossible",
+                    "Le traitement n'a pas pu être suspendu. Réessayez avant d'ouvrir la revue.",
+                )
+                return
             self.player_controls.update_play_pause_icon()
             self.app_status.set_ready(
                 "Traitement en pause — vous pouvez vérifier et corriger les prédictions."
