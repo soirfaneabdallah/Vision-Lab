@@ -997,6 +997,8 @@ class VideoHandler(QObject):
                 class_name=class_name,
                 confidence=confidence,
                 bbox=[x1, y1, x2, y2],
+                frame_width=width,
+                frame_height=height,
             )
 
             observation.track_id = item.get("track_id")
