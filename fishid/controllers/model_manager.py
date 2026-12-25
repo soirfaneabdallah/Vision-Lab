@@ -431,12 +431,13 @@ class ModelManager:
             status_callback,
         )
 
-        # Ancien/autre classifieur déchets : facultatif.
-        self._load_component(
-            "waste",
-            DirectClassifier,
-            use_gpu,
+        # L'ancien classifieur déchets n'est plus chargé.
+        # Le pipeline déchets utilise exclusivement classifier_waste_direct.onnx.
+        self.states["waste"] = False
+        self.classifier_waste = None
+        self._report(
             status_callback,
+            "Classifieur déchets historique ignoré : seul le modèle direct Vision Lab est utilisé.",
         )
 
         # Détecteur YOLO : indépendant des classifieurs.
@@ -515,7 +516,9 @@ class ModelManager:
             return self.classifier_fish
 
         if mode in ("waste", "dechet", "dechets", "déchets"):
-            return self.classifier_waste_direct or self.classifier_waste
+            # Aucun fallback vers un ancien classifieur : le modèle direct est
+            # l'unique classifieur autorisé pour les déchets.
+            return self.classifier_waste_direct
 
         return None
 
