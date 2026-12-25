@@ -892,9 +892,103 @@ class SettingsDialog(QDialog):
         status: str,
         details: str,
     ):
+        """Affiche une fiche technique lisible, sans exposer le JSON brut."""
         self.model_name_label.setText(name)
         self.model_status_label.setText(status)
-        self.model_details_text.setPlainText(details)
+
+        try:
+            lines = details.splitlines()
+            start = lines.index("Informations du catalogue :") + 1
+            end = lines.index("État des fichiers :")
+            payload = json.loads("\n".join(lines[start:end]).strip())
+            model = payload.get("model", payload)
+            installation = payload.get("installation", {})
+            dependencies = payload.get("dependencies", [])
+
+            def safe(value):
+                if value is None or value == "":
+                    return "Non renseigné"
+                return html.escape(str(value))
+
+            task = safe(model.get("task"))
+            framework = safe(model.get("framework"))
+            category = safe(model.get("category"))
+            license_info = model.get("license", {})
+            hardware = model.get("hardware", {})
+            files = model.get("files", [])
+            installed_files = installation.get("files", [])
+
+            file_states = {
+                item.get("filename"): item
+                for item in installed_files
+                if isinstance(item, dict)
+            }
+            file_rows = []
+            for item in files:
+                filename = item.get("filename", "Fichier inconnu")
+                state = file_states.get(filename, {})
+                exists = state.get("exists", False)
+                badge = (
+                    "<span style='color:#159b76;font-weight:600'>Présent</span>"
+                    if exists
+                    else "<span style='color:#d58b32;font-weight:600'>Absent</span>"
+                )
+                size = state.get("size_bytes")
+                size_text = f"{size / (1024 * 1024):.2f} Mo" if size else "—"
+                file_rows.append(
+                    "<tr>"
+                    f"<td>{safe(filename)}</td>"
+                    f"<td>{safe(item.get('role'))}</td>"
+                    f"<td>{'Obligatoire' if item.get('required', True) else 'Facultatif'}</td>"
+                    f"<td>{badge}</td><td>{size_text}</td>"
+                    "</tr>"
+                )
+
+            cpu_support = "Oui" if hardware.get("cpu") else "Non renseigné"
+            gpu_support = "Oui" if hardware.get("gpu") else "Non renseigné"
+            accelerator = safe(hardware.get("accelerator"))
+            license_name = safe(license_info.get("name"))
+            license_type = safe(license_info.get("type"))
+            description = safe(model.get("description"))
+            tags = ", ".join(model.get("tags", [])) or "Aucun"
+            dependency_text = ", ".join(dependencies) if dependencies else "Aucune"
+            source = model.get("source", {})
+            source_text = safe(source.get("type", "Non renseignée"))
+
+            document = f"""
+            <html><body style="font-family:Segoe UI,Arial,sans-serif;font-size:10pt;">
+              <div style="padding:12px;border-radius:8px;background:#263746;">
+                <div style="font-size:15pt;font-weight:700;color:#ffffff;">{safe(model.get('name', name))}</div>
+                <div style="color:#c8d5df;margin-top:5px;">{task} · {category} · {framework}</div>
+                <div style="color:#c8d5df;margin-top:4px;">{description}</div>
+              </div>
+              <h3 style="margin-bottom:6px;">Caractéristiques techniques</h3>
+              <table width="100%" cellspacing="0" cellpadding="6">
+                <tr><td><b>Identifiant</b></td><td>{safe(model.get('id'))}</td><td><b>Source</b></td><td>{source_text}</td></tr>
+                <tr><td><b>Format / framework</b></td><td>{framework}</td><td><b>Licence</b></td><td>{license_name} ({license_type})</td></tr>
+                <tr><td><b>CPU</b></td><td>{cpu_support}</td><td><b>GPU</b></td><td>{gpu_support}</td></tr>
+                <tr><td><b>Accélération</b></td><td>{accelerator}</td><td><b>Dépendances</b></td><td>{safe(dependency_text)}</td></tr>
+              </table>
+              <h3 style="margin-bottom:6px;">Fichiers du modèle</h3>
+              <table width="100%" cellspacing="0" cellpadding="6" style="border-collapse:collapse;">
+                <tr style="background:#33495b;color:#ffffff;">
+                  <th align="left">Fichier</th><th align="left">Rôle</th><th align="left">Type</th>
+                  <th align="left">État local</th><th align="left">Taille</th>
+                </tr>
+                {''.join(file_rows) if file_rows else '<tr><td colspan="5">Aucun fichier déclaré.</td></tr>'}
+              </table>
+              <h3 style="margin-bottom:6px;">Métadonnées</h3>
+              <p><b>Tags :</b> {safe(tags)}</p>
+              <p style="color:#a0aab4;">Les paramètres, FLOPs, résolution et scores ne sont affichés que lorsqu'ils sont documentés dans les métadonnées du modèle. Aucune valeur n'est déduite.</p>
+            </body></html>
+            """
+            self.model_details_text.setHtml(document)
+        except Exception:
+            self.model_details_text.setHtml(
+                "<html><body><pre style='white-space:pre-wrap;'>"
+                + html.escape(details)
+                + "</pre></body></html>"
+            )
 
     # ------------------------------------------------------------------
     # Accesseurs des paramètres
