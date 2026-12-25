@@ -232,7 +232,7 @@ class PredictionReviewDialog(QDialog):
         if self.table.rowCount():
             self.table.selectRow(0)
         else:
-            self.summary.setText("Aucune prédiction n'est disponible pour cette session.")
+            self.summary.setText("Aucune prédiction : utilisez le sélecteur de frames pour ajouter des objets manqués par le modèle.")
 
     def _load_reviews(self):
         try:
@@ -262,7 +262,7 @@ class PredictionReviewDialog(QDialog):
                 str(getattr(detection, "class_name", "")),
                 f"{float(getattr(detection, 'confidence', 0.0)):.1%}",
                 self.STATUS_LABELS.get((review.get("human_annotation") or {}).get("status", ""), "Non vérifiée"),
-                "Disponible" if getattr(detection, "source_image_path", "") else "Absente",
+                "Disponible" if os.path.isfile(str(getattr(detection, "source_image_path", "") or "")) else "Absente",
             ]
             for col, value in enumerate(values):
                 item = QTableWidgetItem(value)
