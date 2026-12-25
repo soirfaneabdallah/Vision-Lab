@@ -83,6 +83,9 @@ class SettingsDialog(QDialog):
         if parent is not None and hasattr(parent, "app_settings"):
             self.selected_external_model = parent.app_settings.get("model_center_candidate")
         self._ultralytics_last_refresh = None
+        self._ultralytics_catalog_state = "À actualiser"
+        self._hardware_diagnostic_status = "À la demande"
+        self._release_catalog_status = "À actualiser"
 
         layout = QVBoxLayout(self)
         layout.setSpacing(16)
@@ -318,12 +321,42 @@ class SettingsDialog(QDialog):
         models_layout = QVBoxLayout(models_group)
         models_layout.setSpacing(10)
 
-        intro = QLabel(
-            "Consultez les modèles du catalogue, vérifiez leur installation "
-            "et installez ceux qui sont disponibles."
+        model_hero = QFrame()
+        model_hero.setObjectName("modelHero")
+        hero_layout = QHBoxLayout(model_hero)
+        hero_layout.setContentsMargins(20, 17, 20, 17)
+        hero_layout.setSpacing(18)
+
+        hero_copy = QVBoxLayout()
+        hero_copy.setSpacing(5)
+        hero_title = QLabel("Centre de modèles")
+        hero_title.setObjectName("modelHeroTitle")
+        hero_subtitle = QLabel(
+            "Explorez, inspectez et gérez les modèles de Vision Lab "
+            "depuis un espace unique."
         )
-        intro.setWordWrap(True)
-        models_layout.addWidget(intro)
+        hero_subtitle.setObjectName("modelHeroSubtitle")
+        hero_subtitle.setWordWrap(True)
+        hero_copy.addWidget(hero_title)
+        hero_copy.addWidget(hero_subtitle)
+        hero_layout.addLayout(hero_copy, 1)
+
+        hero_runtime = QVBoxLayout()
+        hero_runtime.setSpacing(4)
+        runtime_label = QLabel("PIPELINE D'INFÉRENCE ACTUEL")
+        runtime_label.setObjectName("modelHeroRuntimeLabel")
+        runtime_value = QLabel("YOLOv8 · ONNX")
+        runtime_value.setObjectName("modelHeroRuntimeValue")
+        runtime_note = QLabel(
+            "Un candidat du catalogue ne remplace pas ce pipeline."
+        )
+        runtime_note.setObjectName("modelHeroRuntimeNote")
+        runtime_note.setWordWrap(True)
+        hero_runtime.addWidget(runtime_label)
+        hero_runtime.addWidget(runtime_value)
+        hero_runtime.addWidget(runtime_note)
+        hero_layout.addLayout(hero_runtime)
+        models_layout.addWidget(model_hero)
 
         # Panneaux indépendants présentés dans des onglets.
         hardware_card = QGroupBox("Diagnostic de compatibilité")
@@ -548,13 +581,219 @@ class SettingsDialog(QDialog):
         external_actions.addWidget(self.ultralytics_candidate_label, 1)
         external_layout.addLayout(external_actions)
 
+        # Vue d'ensemble : indicateurs reliés aux états réellement connus.
+        overview_page = QWidget()
+        overview_layout = QVBoxLayout(overview_page)
+        overview_layout.setContentsMargins(4, 4, 4, 4)
+        overview_layout.setSpacing(14)
+
+        def create_metric_card(title, value, caption):
+            card = QFrame()
+            card.setObjectName("modelMetricCard")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(15, 13, 15, 13)
+            card_layout.setSpacing(5)
+
+            title_label = QLabel(title.upper())
+            title_label.setObjectName("modelMetricTitle")
+            value_label = QLabel(value)
+            value_label.setObjectName("modelMetricValue")
+            caption_label = QLabel(caption)
+            caption_label.setObjectName("modelMetricCaption")
+            caption_label.setWordWrap(True)
+
+            card_layout.addWidget(title_label)
+            card_layout.addWidget(value_label)
+            card_layout.addWidget(caption_label)
+            return card, value_label, caption_label
+
+        metrics_row = QHBoxLayout()
+        metrics_row.setSpacing(10)
+
+        local_metric, self.overview_local_count, self.overview_local_caption = (
+            create_metric_card(
+                "Registre local",
+                "0",
+                "Modèles déclarés dans la bibliothèque de Vision Lab.",
+            )
+        )
+        installed_metric, self.overview_installed_count, self.overview_installed_caption = (
+            create_metric_card(
+                "Installés",
+                "0",
+                "Modèles dont les fichiers sont présents et reconnus.",
+            )
+        )
+        candidate_metric, self.overview_candidate_value, self.overview_candidate_caption = (
+            create_metric_card(
+                "Candidat externe",
+                "Aucun",
+                "Aucun candidat retenu pour évaluation.",
+            )
+        )
+
+        metrics_row.addWidget(local_metric, 1)
+        metrics_row.addWidget(installed_metric, 1)
+        metrics_row.addWidget(candidate_metric, 1)
+        overview_layout.addLayout(metrics_row)
+
+        workflow_card = QFrame()
+        workflow_card.setObjectName("modelOverviewCard")
+        workflow_layout = QVBoxLayout(workflow_card)
+        workflow_layout.setContentsMargins(16, 15, 16, 15)
+        workflow_layout.setSpacing(9)
+
+        workflow_title = QLabel("Accès rapide")
+        workflow_title.setObjectName("modelOverviewTitle")
+        workflow_description = QLabel(
+            "Choisissez une action. La consultation des catalogues et le diagnostic "
+            "ne changent pas le modèle utilisé par l'inférence."
+        )
+        workflow_description.setObjectName("modelMetricCaption")
+        workflow_description.setWordWrap(True)
+        workflow_layout.addWidget(workflow_title)
+        workflow_layout.addWidget(workflow_description)
+
+        quick_actions = QHBoxLayout()
+        quick_actions.setSpacing(8)
+        self.overview_open_local_button = QPushButton("Bibliothèque locale")
+        self.overview_open_local_button.setObjectName("modelQuickAction")
+        self.overview_open_catalog_button = QPushButton("Catalogue officiel")
+        self.overview_open_catalog_button.setObjectName("modelQuickAction")
+        self.overview_open_hardware_button = QPushButton("Diagnostic matériel")
+        self.overview_open_hardware_button.setObjectName("modelQuickAction")
+        self.overview_open_releases_button = QPushButton("Releases du projet")
+        self.overview_open_releases_button.setObjectName("modelQuickAction")
+        for action_button in (
+            self.overview_open_local_button,
+            self.overview_open_catalog_button,
+            self.overview_open_hardware_button,
+            self.overview_open_releases_button,
+        ):
+            quick_actions.addWidget(action_button)
+        workflow_layout.addLayout(quick_actions)
+        overview_layout.addWidget(workflow_card)
+
+        source_card = QFrame()
+        source_card.setObjectName("modelOverviewCard")
+        source_layout = QVBoxLayout(source_card)
+        source_layout.setContentsMargins(16, 14, 16, 14)
+        source_layout.setSpacing(9)
+        source_title = QLabel("État des espaces")
+        source_title.setObjectName("modelOverviewTitle")
+        source_layout.addWidget(source_title)
+
+        source_rows = QVBoxLayout()
+        source_rows.setSpacing(7)
+
+        def add_source_row(name, initial_state):
+            row = QHBoxLayout()
+            name_label = QLabel(name)
+            name_label.setObjectName("modelSourceName")
+            state_label = QLabel(initial_state)
+            state_label.setObjectName("modelSourceState")
+            row.addWidget(name_label)
+            row.addStretch()
+            row.addWidget(state_label)
+            source_rows.addLayout(row)
+            return state_label
+
+        self.overview_external_state = add_source_row(
+            "Catalogue Ultralytics",
+            self._ultralytics_catalog_state,
+        )
+        self.overview_hardware_state = add_source_row(
+            "Compatibilité de cette machine",
+            self._hardware_diagnostic_status,
+        )
+        self.overview_releases_state = add_source_row(
+            "Publications Vision Lab",
+            self._release_catalog_status,
+        )
+        source_layout.addLayout(source_rows)
+        overview_layout.addWidget(source_card)
+        overview_layout.addStretch()
+
+        # Le QTabWidget reste le conteneur des pages : le contrôleur conserve
+        # ainsi ses points d'accès et ses signaux existants. Sa navigation
+        # visuelle est remplacée par un rail latéral plus lisible.
         self.model_center_tabs = QTabWidget()
+        self.model_center_tabs.tabBar().hide()
+        self.model_center_tabs.addTab(overview_page, "Vue d'ensemble")
         self.model_center_tabs.addTab(local_page, "Bibliothèque locale")
         self.model_center_tabs.addTab(external_page, "Catalogue Ultralytics")
         self.model_center_tabs.addTab(hardware_card, "Compatibilité matérielle")
         self.model_center_tabs.addTab(release_card, "Releases Vision Lab")
         self.model_center_tabs.currentChanged.connect(self._on_model_center_tab_changed)
-        models_layout.addWidget(self.model_center_tabs, 1)
+
+        workspace = QWidget()
+        workspace_layout = QHBoxLayout(workspace)
+        workspace_layout.setContentsMargins(0, 0, 0, 0)
+        workspace_layout.setSpacing(12)
+
+        navigation_panel = QFrame()
+        navigation_panel.setObjectName("modelWorkspaceNav")
+        navigation_panel.setFixedWidth(188)
+        navigation_layout = QVBoxLayout(navigation_panel)
+        navigation_layout.setContentsMargins(9, 12, 9, 12)
+        navigation_layout.setSpacing(6)
+
+        navigation_title = QLabel("ESPACE MODÈLES")
+        navigation_title.setObjectName("modelWorkspaceNavTitle")
+        navigation_layout.addWidget(navigation_title)
+
+        self.model_center_nav_buttons = []
+        navigation_items = (
+            ("Vue d'ensemble", "Synthèse et accès rapides"),
+            ("Bibliothèque locale", "État des fichiers installés"),
+            ("Catalogue officiel", "Architectures Ultralytics"),
+            ("Diagnostic matériel", "Ressources de cette machine"),
+            ("Releases du projet", "Publications vérifiées"),
+        )
+        for index, (label, tooltip) in enumerate(navigation_items):
+            nav_button = QPushButton(label)
+            nav_button.setObjectName("modelNavButton")
+            nav_button.setCheckable(True)
+            nav_button.setToolTip(tooltip)
+            nav_button.setMinimumHeight(39)
+            nav_button.clicked.connect(
+                lambda _checked=False, page_index=index:
+                    self.model_center_tabs.setCurrentIndex(page_index)
+            )
+            self.model_center_nav_buttons.append(nav_button)
+            navigation_layout.addWidget(nav_button)
+
+        navigation_layout.addStretch()
+        navigation_note = QLabel(
+            "Les catalogues sont informatifs. "
+            "L'activation d'un autre moteur exige une intégration validée."
+        )
+        navigation_note.setObjectName("modelWorkspaceNavNote")
+        navigation_note.setWordWrap(True)
+        navigation_layout.addWidget(navigation_note)
+
+        workspace_layout.addWidget(navigation_panel)
+        workspace_layout.addWidget(self.model_center_tabs, 1)
+        models_layout.addWidget(workspace, 1)
+
+        self.overview_open_local_button.clicked.connect(
+            lambda: self.model_center_tabs.setCurrentIndex(1)
+        )
+        self.overview_open_catalog_button.clicked.connect(
+            lambda: self.model_center_tabs.setCurrentIndex(2)
+        )
+        self.overview_open_hardware_button.clicked.connect(
+            lambda: self.model_center_tabs.setCurrentIndex(3)
+        )
+        self.overview_open_releases_button.clicked.connect(
+            lambda: self.model_center_tabs.setCurrentIndex(4)
+        )
+
+        self.model_center_tabs.currentChanged.connect(
+            self._sync_model_center_navigation
+        )
+        self._sync_model_center_navigation(0)
+        self._update_model_center_overview()
 
         self._ultralytics_refresh_timer = QTimer(self)
         self._ultralytics_refresh_timer.setInterval(6 * 60 * 60 * 1000)
@@ -617,10 +856,48 @@ class SettingsDialog(QDialog):
         layout.addWidget(buttons)
 
         self._init_values(parent)
+        self._update_model_center_overview()
 
     # ------------------------------------------------------------------
     # Model Center : catalogue officiel, filtres et veille continue
     # ------------------------------------------------------------------
+    def _sync_model_center_navigation(self, index):
+        for button_index, button in enumerate(self.model_center_nav_buttons):
+            button.setChecked(button_index == index)
+
+    def _update_model_center_overview(self):
+        entries = list(self._all_model_entries)
+        installed = sum(
+            1 for entry in entries
+            if entry.get("display_status") == "Installé"
+        )
+        self.overview_local_count.setText(str(len(entries)))
+        self.overview_local_caption.setText(
+            f"{installed} installé(s) · {max(0, len(entries) - installed)} autre(s)"
+        )
+        self.overview_installed_count.setText(str(installed))
+        self.overview_installed_caption.setText(
+            "Fichiers locaux reconnus par le registre."
+            if installed
+            else "Aucun modèle installé confirmé."
+        )
+
+        candidate = self.selected_external_model
+        if isinstance(candidate, dict):
+            candidate_name = candidate.get("name") or candidate.get("id") or "Retenu"
+        else:
+            candidate_name = str(candidate) if candidate else "Aucun"
+        self.overview_candidate_value.setText(candidate_name)
+        self.overview_candidate_caption.setText(
+            "Candidat d'évaluation · non activé"
+            if candidate
+            else "Aucun candidat retenu pour évaluation."
+        )
+
+        self.overview_external_state.setText(self._ultralytics_catalog_state)
+        self.overview_hardware_state.setText(self._hardware_diagnostic_status)
+        self.overview_releases_state.setText(self._release_catalog_status)
+
     def _on_model_center_tab_changed(self, index):
         if self.model_center_tabs.tabText(index) == "Catalogue Ultralytics":
             if self._ultralytics_last_refresh is None:
@@ -651,6 +928,7 @@ class SettingsDialog(QDialog):
             self.model_name_label.setText("Aucun résultat")
             self.model_status_label.setText("Modifiez les filtres pour afficher des modèles.")
             self.model_details_text.clear()
+        self._update_model_center_overview()
 
     def _refresh_ultralytics_catalog(self):
         worker = self._ultralytics_worker
@@ -661,6 +939,8 @@ class SettingsDialog(QDialog):
         self.ultralytics_catalog_status.setText(
             "Consultation de la documentation officielle Ultralytics…"
         )
+        self._ultralytics_catalog_state = "Actualisation…"
+        self._update_model_center_overview()
         self._ultralytics_worker = _UltralyticsCatalogWorker(self)
         self._ultralytics_worker.completed.connect(self._on_ultralytics_catalog_loaded)
         self._ultralytics_worker.finished.connect(self._ultralytics_worker.deleteLater)
@@ -675,6 +955,8 @@ class SettingsDialog(QDialog):
                 "Actualisation impossible ; les dernières données affichées sont conservées. "
                 + payload.get("error", "")
             )
+            self._ultralytics_catalog_state = "Indisponible"
+            self._update_model_center_overview()
             return
         data = payload.get("data", {})
         self._ultralytics_models = data.get("models", [])
@@ -685,6 +967,10 @@ class SettingsDialog(QDialog):
             "la documentation officielle. Actualisation automatique toutes les 6 heures "
             "pendant que le Model Center est ouvert."
         )
+        self._ultralytics_catalog_state = (
+            f"{len(self._ultralytics_models)} architectures consultées"
+        )
+        self._update_model_center_overview()
 
     def _filter_ultralytics_catalog(self, *_args):
         query = self.ultralytics_search_edit.text().strip().lower()
@@ -791,6 +1077,7 @@ class SettingsDialog(QDialog):
         self.ultralytics_candidate_label.setText(
             f"Candidat retenu : {model.get('name')} — à exporter et évaluer avant utilisation."
         )
+        self._update_model_center_overview()
         QMessageBox.information(
             self,
             "Candidat enregistré",
@@ -875,15 +1162,20 @@ class SettingsDialog(QDialog):
                 + "".join(rows)
                 + "</body></html>"
             )
+            self._hardware_diagnostic_status = "Diagnostic terminé"
         except Exception as exc:
             self.hardware_summary_text.setPlainText(f"Diagnostic impossible : {exc}")
+            self._hardware_diagnostic_status = "Erreur de diagnostic"
         finally:
+            self._update_model_center_overview()
             self.hardware_diagnostic_button.setEnabled(True)
             self.hardware_diagnostic_button.setText("Analyser cette machine")
 
     def _refresh_release_catalog(self):
         if self._release_worker is not None and self._release_worker.isRunning():
             return
+        self._release_catalog_status = "Actualisation…"
+        self._update_model_center_overview()
         self.refresh_releases_button.setEnabled(False)
         self.refresh_releases_button.setText("Connexion à GitHub…")
         self.release_catalog_text.setPlainText("Lecture des Releases de soirfaneabdallah/Vision-Lab…")
@@ -900,12 +1192,16 @@ class SettingsDialog(QDialog):
             self.release_catalog_text.setPlainText(
                 "Impossible de consulter GitHub : " + payload.get("error", "erreur inconnue")
             )
+            self._release_catalog_status = "Indisponible"
+            self._update_model_center_overview()
             return
 
         data = payload.get("data", {})
         releases = data.get("releases", [])
         if not releases:
             self.release_catalog_text.setPlainText("Aucune Release publique trouvée.")
+            self._release_catalog_status = "Aucune publication"
+            self._update_model_center_overview()
             return
 
         lines = [
@@ -935,6 +1231,8 @@ class SettingsDialog(QDialog):
                 "Le classifieur du registre local n'est donc pas présenté comme téléchargeable."
             )
         self.release_catalog_text.setPlainText("\n".join(lines))
+        self._release_catalog_status = f"{len(releases)} publication(s)"
+        self._update_model_center_overview()
 
     # ------------------------------------------------------------------
     # Navigation entre les pages
@@ -1182,6 +1480,7 @@ class SettingsDialog(QDialog):
 
         self._all_model_entries = list(entries or [])
         self._filter_model_entries()
+        self._update_model_center_overview()
 
     def update_model_entry_status(self, model_id, status_text):
         item = self._model_items.get(model_id)
