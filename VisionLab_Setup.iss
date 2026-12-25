@@ -91,6 +91,7 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}
 [Code]
 var
   DeleteUserData: Boolean;
+  DinoDownloadPath: String;
 
 function OnDinoDownloadProgress(
   const Url, FileName: String;
@@ -101,12 +102,9 @@ begin
 
   if ProgressMax > 0 then
   begin
-    WizardForm.ProgressGauge.Style := npbstNormal;
     WizardForm.ProgressGauge.Max := ProgressMax;
     WizardForm.ProgressGauge.Position := Progress;
-  end
-  else
-    WizardForm.ProgressGauge.Style := npbstMarquee;
+  end;
 
   Result := True;
 end;
@@ -124,7 +122,6 @@ begin
 
   try
     WizardForm.StatusLabel.Caption := CustomMessage('DownloadingDino');
-    WizardForm.ProgressGauge.Style := npbstMarquee;
 
     DownloadedBytes := DownloadTemporaryFile(
       '{#DinoDataURL}',
@@ -148,6 +145,25 @@ begin
       'Impossible de télécharger ou de vérifier les poids DINOv2.' + #13#10 +
       GetExceptionMessage + #13#10#13#10 +
       'Vérifiez votre connexion Internet puis réessayez.';
+  end;
+end;
+
+
+{ Copie les poids vérifiés après la copie des fichiers PyInstaller. }
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Destination: String;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    Destination := ExpandConstant('{app}\\models\\{#DinoDataFile}');
+
+    if not FileCopy(DinoDownloadPath, Destination, True) then
+      RaiseException(
+        'Impossible d''installer le fichier externe DINOv2 dans le dossier models.'
+      );
+
+    Log('Poids externes DINOv2 installés et vérifiés : ' + Destination);
   end;
 end;
 
