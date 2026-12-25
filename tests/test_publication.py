@@ -1,8 +1,10 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 import pandas as pd
 
-from fishid.core.publication import build_publication_figure
+from fishid.core.publication import build_publication_figure, save_publication_figure
 
 
 class PublicationFigureTests(unittest.TestCase):
@@ -34,6 +36,23 @@ class PublicationFigureTests(unittest.TestCase):
     def test_publication_figure_rejects_empty_data(self):
         with self.assertRaisesRegex(ValueError, "Données temporelles insuffisantes"):
             build_publication_figure(pd.DataFrame())
+
+
+    def test_publication_export_writes_pdf_svg_and_png(self):
+        data = pd.DataFrame({
+            "time_bin": [0, 5, 10],
+            "class_name": ["Fish A", "Fish A", "Fish A"],
+            "count": [3, 5, 4],
+        })
+        with tempfile.TemporaryDirectory() as temporary:
+            for extension in ("pdf", "svg", "png"):
+                with self.subTest(extension=extension):
+                    path = Path(temporary) / f"figure.{extension}"
+                    save_publication_figure(
+                        data, str(path), title="Test figure", dpi=150
+                    )
+                    self.assertTrue(path.is_file())
+                    self.assertGreater(path.stat().st_size, 100)
 
 
 if __name__ == "__main__":
