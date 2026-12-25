@@ -707,6 +707,7 @@ class ViewerWidget(QWidget):
     mode_change_requested = Signal(str)
     toggle_tracking_requested = Signal()
     toggle_annotations_requested = Signal()
+    analytics_requested = Signal()
     fullscreen_requested = Signal(bool)
     zoom_changed = Signal(float)
     annotation_mode_changed = Signal(bool)
@@ -1020,6 +1021,9 @@ class ViewerWidget(QWidget):
     def _show_context_menu(self, pos):
         menu = QMenu(self)
         # Aucun jeu de couleurs local : le menu hérite du thème global Qt.
+        analytics_action = menu.addAction("Ouvrir le tableau de bord scientifique")
+        analytics_action.triggered.connect(self.analytics_requested.emit)
+        menu.addSeparator()
         capture_action = menu.addAction("Capturer cette frame")
         capture_action.triggered.connect(self.capture_requested.emit)
         menu.addSeparator()

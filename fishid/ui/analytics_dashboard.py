@@ -60,24 +60,16 @@ class AnalyticsDashboard(QDialog):
         self.manager = manager
         self.setWindowTitle("Vision Lab | Analyse scientifique")
         self.resize(1180, 820)
-        self.setStyleSheet("""
-            QDialog{background:#0B1525;color:#E5EDF8;}
-            QLabel{color:#DCE6F4;}
-            QPushButton{background:#1A3553;color:#EAF3FF;border:1px solid #355778;border-radius:7px;padding:8px 13px;font-weight:600;}
-            QPushButton:hover{background:#244A70;}
-            QTableWidget{background:#101E31;color:#E5EDF8;alternate-background-color:#14263D;border:1px solid #2B405B;gridline-color:#263B55;}
-            QHeaderView::section{background:#172941;color:#BBD0E8;padding:8px;border:0;font-weight:700;}
-            QTabWidget::pane{border:1px solid #2B405B;border-radius:8px;}
-            QTabBar::tab{background:#142238;color:#BBD0E8;padding:9px 16px;border-top-left-radius:6px;border-top-right-radius:6px;}
-            QTabBar::tab:selected{background:#244A70;color:white;}
-        """)
+        self._dark_theme = getattr(parent, "current_theme", "dark") == "dark"
+        self._theme = {}
+        self._apply_theme()
         root = QVBoxLayout(self)
         header = QHBoxLayout()
         title_box = QVBoxLayout()
         title = QLabel("Analyse des observations")
-        title.setStyleSheet("font-size:22px;font-weight:750;color:#F4F8FD;")
+        title.setStyleSheet("font-size:22px;font-weight:750;")
         subtitle = QLabel("Prédictions du modèle et annotations humaines conservées séparément")
-        subtitle.setStyleSheet("color:#8FA6C0;")
+        subtitle.setStyleSheet("font-size:12px;")
         title_box.addWidget(title)
         title_box.addWidget(subtitle)
         header.addLayout(title_box)
@@ -167,7 +159,7 @@ class AnalyticsDashboard(QDialog):
 
         footer = QHBoxLayout()
         self.meta = QLabel("Les indicateurs sont recalculés à partir des données disponibles.")
-        self.meta.setStyleSheet("color:#8299B3;font-size:10px;")
+        self.meta.setStyleSheet("font-size:10px;")
         footer.addWidget(self.meta)
         footer.addStretch()
         close_button = QPushButton("Fermer")
@@ -178,6 +170,74 @@ class AnalyticsDashboard(QDialog):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh)
         self.refresh()
+        self._apply_theme()
+
+    def _apply_theme(self):
+        """Synchronise le tableau et les graphiques avec le thème de Vision Lab."""
+        dark = getattr(self.parent(), "current_theme", "dark") == "dark"
+        self._dark_theme = dark
+        self._theme = {
+            "background": "#0B1220" if dark else "#F3F6FA",
+            "surface": "#142238" if dark else "#FFFFFF",
+            "surface_alt": "#172940" if dark else "#F5F8FB",
+            "text": "#E7EEF8" if dark else "#1C2B3D",
+            "muted": "#91A4BD" if dark else "#66788E",
+            "line": "#263A55" if dark else "#D9E2EC",
+            "grid": "#344B68" if dark else "#D9E2EC",
+            "accent": "#3987D5" if dark else "#2468AD",
+        }
+        t = self._theme
+        self.setStyleSheet(f"""
+            QDialog {{ background:{t['background']}; color:{t['text']}; }}
+            QLabel {{ color:{t['text']}; }}
+            QPushButton {{ background:{t['surface_alt']}; color:{t['text']};
+                border:1px solid {t['line']}; border-radius:7px; padding:8px 13px; font-weight:600; }}
+            QPushButton:hover {{ background:{t['surface']}; border-color:{t['accent']}; }}
+            QTableWidget {{ background:{t['surface']}; color:{t['text']};
+                alternate-background-color:{t['surface_alt']}; border:1px solid {t['line']};
+                gridline-color:{t['line']}; }}
+            QHeaderView::section {{ background:{t['surface_alt']}; color:{t['muted']};
+                padding:8px; border:0; font-weight:700; }}
+            QTabWidget::pane {{ border:1px solid {t['line']}; border-radius:8px; }}
+            QTabBar::tab {{ background:{t['surface_alt']}; color:{t['muted']};
+                padding:9px 16px; border-top-left-radius:6px; border-top-right-radius:6px; }}
+            QTabBar::tab:selected {{ background:{t['surface']}; color:{t['accent']}; }}
+        """)
+        for card in self.kpis:
+            card.setStyleSheet(
+                f"QFrame{{background:{t['surface']};border:1px solid {t['line']};border-radius:10px;}}"
+            )
+            labels = card.findChildren(QLabel)
+            if labels:
+                labels[0].setStyleSheet(
+                    f"color:{t['muted']};font-size:10px;font-weight:650;"
+                )
+            if len(labels) > 1:
+                labels[1].setStyleSheet(
+                    f"color:{t['accent']};font-size:24px;font-weight:750;"
+                )
+        self._style_figure(self.overview_page.figure)
+        self._style_figure(self.confusion_page.figure)
+        self._style_figure(self.morphometry_page.figure)
+        self._style_figure(self.calibration_page.figure)
+
+    def _style_figure(self, figure):
+        """Applique une palette d'écran lisible sans altérer les exports publication."""
+        if not self._theme:
+            return
+        t = self._theme
+        figure.set_facecolor(t["background"])
+        for axis in figure.axes:
+            axis.set_facecolor(t["surface"])
+            axis.title.set_color(t["text"])
+            axis.xaxis.label.set_color(t["text"])
+            axis.yaxis.label.set_color(t["text"])
+            axis.tick_params(axis="both", colors=t["muted"])
+            for spine in axis.spines.values():
+                spine.set_color(t["line"])
+            axis.grid(color=t["grid"], alpha=0.45)
+        for item in figure.texts:
+            item.set_color(t["muted"])
 
     def showEvent(self, event):
         self._timer.start(1200)
@@ -213,6 +273,7 @@ class AnalyticsDashboard(QDialog):
             self.calibration_page.figure.clear()
             self.calibration_page.canvas.draw()
             self.metrics_note.setText("La matrice de confusion nécessite des annotations humaines liées à une prédiction du modèle.")
+            self._apply_theme()
             return
 
         total = len(df)
@@ -272,6 +333,7 @@ class AnalyticsDashboard(QDialog):
             f"{total:,} observations · {len(classes)} classes · {len(evaluation)} paires évaluables · "
             f"actualisé {datetime.now():%d/%m/%Y %H:%M:%S}"
         )
+        self._apply_theme()
 
     def _refresh_evaluation(self):
         matrix = getattr(self.manager, "confusion_matrix", pd.DataFrame())
@@ -298,14 +360,16 @@ class AnalyticsDashboard(QDialog):
                 "constituent une vérité terrain utile, mais ne sont pas des prédictions évaluées."
             )
             self.metrics_table.setRowCount(0)
+            self._style_figure(self.confusion_page.figure)
             return
-        signature = (
+        signature = 
             tuple(map(str, matrix.index)), tuple(map(str, matrix.columns)),
             tuple(tuple(row) for row in matrix.to_numpy().tolist()), self.normalized,
         )
         if signature != self._confusion_signature:
             figure = build_confusion_matrix_figure(matrix, normalize=self.normalized)
             self.confusion_page.set_figure(figure)
+            self._style_figure(self.confusion_page.figure)
             self._confusion_signature = signature
         metrics = getattr(self.manager, "classification_metrics", pd.DataFrame())
         self.metrics_table.setRowCount(len(metrics))
@@ -366,6 +430,7 @@ class AnalyticsDashboard(QDialog):
         if len(classes) > 1:
             scatter_ax.legend(frameon=False, fontsize=7)
         figure.tight_layout()
+        self._style_figure(figure)
         self.morphometry_page.canvas.draw()
 
     def _refresh_quality(self, df):
@@ -437,6 +502,7 @@ class AnalyticsDashboard(QDialog):
                 ax.set_ylabel("Proportion de prédictions correctes")
                 ax.grid(True, linestyle="--", alpha=.35)
         figure.tight_layout()
+        self._style_figure(figure)
         self.calibration_page.canvas.draw()
 
     def _toggle_normalization(self, checked):

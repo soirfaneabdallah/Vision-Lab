@@ -389,12 +389,38 @@ class VideoHandler(QObject):
 
         return True
 
+    def set_playback_speed(self, speed: float) -> bool:
+        """Règle la vitesse de lecture d'un fichier sans modifier l'échantillonnage IA."""
+        try:
+            speed = float(speed)
+        except (TypeError, ValueError):
+            return False
+        if not 0.25 <= speed <= 2.0:
+            return False
+        reader = self.current_reader
+        if reader is not self.video_reader_file:
+            # Une caméra/flux temps réel ne peut pas être accéléré ou ralenti
+            # sans altérer sa temporalité réelle.
+            return False
+        player = getattr(reader, "player", None)
+        set_rate = getattr(player, "setPlaybackRate", None)
+        if not callable(set_rate):
+            return False
+        set_rate(speed)
+        self.processing_speed = speed
+        return True
+
     def _play_reader(self):
         if self.current_reader is None:
             return
 
         try:
             self.current_reader.play()
+            if self.current_reader is self.video_reader_file:
+                player = getattr(self.current_reader, "player", None)
+                set_rate = getattr(player, "setPlaybackRate", None)
+                if callable(set_rate):
+                    set_rate(float(self.processing_speed or 1.0))
             self.is_playing = True
             self.is_paused = False
 

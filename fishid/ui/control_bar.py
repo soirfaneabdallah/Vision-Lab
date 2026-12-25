@@ -1,5 +1,5 @@
 # fishid/ui/control_bar.py
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QSlider, QLabel, QMenu, QToolButton
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QSlider, QLabel, QMenu, QToolButton, QComboBox
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from fishid.utils import load_svg_icon
@@ -137,6 +137,25 @@ def create_control_bar(parent, icon_color):
     parent.lbl_time.setAlignment(Qt.AlignCenter)
     layout.addWidget(parent.lbl_time)
 
+    # Vitesse de lecture des fichiers vidéo (la cadence d'inférence reste inchangée).
+    parent.playback_speed_combo = QComboBox()
+    for speed, label in (
+        (0.25, "0,25×"), (0.5, "0,5×"), (0.75, "0,75×"),
+        (1.0, "1×"), (1.25, "1,25×"), (1.5, "1,5×"), (2.0, "2×"),
+    ):
+        parent.playback_speed_combo.addItem(label, speed)
+    parent.playback_speed_combo.setCurrentIndex(3)
+    parent.playback_speed_combo.setFixedWidth(82)
+    parent.playback_speed_combo.setEnabled(False)
+    parent.playback_speed_combo.setToolTip(
+        "Vitesse de lecture du fichier vidéo. Ralentir aide à examiner les objets ; "
+        "cela ne saute volontairement aucune frame."
+    )
+    parent.playback_speed_combo.currentIndexChanged.connect(
+        parent._on_playback_speed_changed
+    )
+    layout.addWidget(parent.playback_speed_combo)
+
     # ========== BOUTONS OUTILS ==========
     _add_separator(layout)
     parent.btn_settings = QPushButton()
@@ -158,6 +177,12 @@ def create_control_bar(parent, icon_color):
     # Créer le menu Analyse
     analysis_menu = QMenu(parent)
     
+    # Tableau de bord scientifique (annotations, métriques et exports)
+    action_scientific_dashboard = analysis_menu.addAction("  Tableau de bord scientifique")
+    action_scientific_dashboard.setToolTip("Consulter les analyses, corrections et exports de la session")
+    action_scientific_dashboard.triggered.connect(parent._show_analytics_dashboard)
+    analysis_menu.addSeparator()
+
     # Action Graphique Temporel
     action_temporal_graph = analysis_menu.addAction("  Graphique Temporel")
     action_temporal_graph.setIcon(load_svg_icon("chart_line.svg", icon_color, 18))
@@ -180,6 +205,7 @@ def create_control_bar(parent, icon_color):
     parent.mosaic_folder_action = action_folder
     parent.mosaic_menu = mosaic_menu
     
+    parent.analysis_dashboard_action = action_scientific_dashboard
     parent.analysis_temporal_graph_action = action_temporal_graph
     parent.analysis_heatmap_action = action_heatmap
     parent.analysis_menu = analysis_menu
@@ -234,6 +260,8 @@ def update_control_bar_icons(parent, icon_color):
         parent.mosaic_folder_action.setIcon(load_svg_icon("image_folder.svg", icon_color, 18))
     
     # Mettre à jour les icônes du menu Analyse
+    if hasattr(parent, 'analysis_dashboard_action'):
+        parent.analysis_dashboard_action.setIcon(load_svg_icon("chart_line.svg", icon_color, 18))
     if hasattr(parent, 'analysis_temporal_graph_action'):
         parent.analysis_temporal_graph_action.setIcon(load_svg_icon("chart_line.svg", icon_color, 18))
     if hasattr(parent, 'analysis_heatmap_action'):

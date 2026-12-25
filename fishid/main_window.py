@@ -192,6 +192,8 @@ class FishIDApp(QMainWindow):
         self.viewer.annotation_mode_changed.connect(self._on_annotation_mode_changed)
         self.viewer.annotation_created.connect(self._save_live_annotation)
         self.viewer.annotation_updated.connect(self._save_live_annotation)
+        self.viewer.analytics_requested.connect(self._show_analytics_dashboard)
+        self._analytics_dialog = None
 
         # Gestionnaire caméra.
         def app_status_msg(message):
@@ -625,6 +627,29 @@ class FishIDApp(QMainWindow):
         self.position_slider.setEnabled(True)
         self.lbl_time.setEnabled(True)
         self.btn_play_pause.setEnabled(True)
+        is_file = self.video_handler.current_reader is self.video_handler.video_reader_file
+        self.playback_speed_combo.setEnabled(is_file)
+        if is_file:
+            self.video_handler.set_playback_speed(
+                self.playback_speed_combo.currentData() or 1.0
+            )
+        else:
+            self.playback_speed_combo.setToolTip(
+                "La vitesse variable est disponible pour les fichiers vidéo, pas pour les flux caméra."
+            )
+
+    def _on_playback_speed_changed(self, _index):
+        speed = self.playback_speed_combo.currentData()
+        if speed is None:
+            return
+        if self.video_handler.set_playback_speed(speed):
+            self.app_status.set_ready(
+                f"Vitesse de lecture réglée à {self.playback_speed_combo.currentText()}."
+            )
+        elif self.video_handler.current_reader is not None:
+            self.app_status.set_ready(
+                "La vitesse variable est disponible uniquement pour les fichiers vidéo."
+            )
 
     def _on_processing_started(self):
         self.btn_stop.setEnabled(True)
@@ -986,6 +1011,8 @@ class FishIDApp(QMainWindow):
         )
         if self.temporal_analysis_widget.isVisible():
             self.temporal_analysis_widget.refresh()
+        if self._analytics_dialog is not None and self._analytics_dialog.isVisible():
+            self._analytics_dialog.refresh()
 
     def _on_detections_updated(self, history):
         latest = list(getattr(self.video_handler, "_last_detection_objects", []) or [])
@@ -1080,7 +1107,21 @@ class FishIDApp(QMainWindow):
                 "Le gestionnaire d'analyse n'est pas initialisé.",
             )
             return
-        AnalyticsDashboard(self.analysis_manager, self).exec()
+        if self._analytics_dialog is not None:
+            self._analytics_dialog.refresh()
+            self._analytics_dialog.show()
+            self._analytics_dialog.raise_()
+            self._analytics_dialog.activateWindow()
+            return
+        self._analytics_dialog = AnalyticsDashboard(self.analysis_manager, self)
+        self._analytics_dialog.setModal(False)
+        self._analytics_dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        self._analytics_dialog.destroyed.connect(
+            lambda *_: setattr(self, "_analytics_dialog", None)
+        )
+        self._analytics_dialog.show()
+        self._analytics_dialog.raise_()
+        self._analytics_dialog.activateWindow()
 
     def _show_temporal_analysis(self):
         """Ouvre l'analyse temporelle intégrée au projet."""
