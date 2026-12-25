@@ -383,6 +383,7 @@ class SettingsDialog(QDialog):
         local_left_layout.setContentsMargins(0, 0, 0, 0)
         local_left_layout.setSpacing(8)
         self.model_search_edit = QLineEdit()
+        self.model_search_edit.setObjectName("modelSearch")
         self.model_search_edit.setPlaceholderText("Rechercher un modèle local…")
         self.model_search_edit.textChanged.connect(self._filter_model_entries)
         local_left_layout.addWidget(self.model_search_edit)
@@ -472,6 +473,7 @@ class SettingsDialog(QDialog):
         external_layout.setSpacing(12)
         external_toolbar = QHBoxLayout()
         self.ultralytics_search_edit = QLineEdit()
+        self.ultralytics_search_edit.setObjectName("modelSearch")
         self.ultralytics_search_edit.setPlaceholderText(
             "Rechercher une famille, une tâche ou un modèle…"
         )
@@ -495,7 +497,7 @@ class SettingsDialog(QDialog):
         self.ultralytics_catalog_status = QLabel(
             "Le catalogue officiel sera consulté à l'ouverture de cet onglet."
         )
-        self.ultralytics_catalog_status.setObjectName("muted")
+        self.ultralytics_catalog_status.setObjectName("modelCenterStatus")
         self.ultralytics_catalog_status.setWordWrap(True)
         external_layout.addWidget(self.ultralytics_catalog_status)
 
@@ -1286,9 +1288,9 @@ class SettingsDialog(QDialog):
 
     def closeEvent(self, event):
         """Attend proprement la fin d'une requête GitHub en cours."""
-        worker = self._release_worker
-        if worker is not None and worker.isRunning():
-            worker.wait(13000)
+        for worker in (self._release_worker, self._ultralytics_worker):
+            if worker is not None and worker.isRunning():
+                worker.wait(16000)
         super().closeEvent(event)
 
     # ------------------------------------------------------------------
