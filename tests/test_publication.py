@@ -1,5 +1,3 @@
-import matplotlib
-matplotlib.use("Agg")
 import pandas as pd
 
 from fishid.core.publication import build_publication_figure
