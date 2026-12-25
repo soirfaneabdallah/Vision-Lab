@@ -228,16 +228,62 @@ class ModelManager:
         self._active_detector_relpath = ""
         return ""
 
+    def _generic_yolov9t_fallback_path(self) -> str:
+        """Retourne le YOLOv9t local comme solution de repli non spécialisée.
+
+        Ce modèle COCO n'est jamais présenté comme un détecteur métier :
+        VideoHandler applique ensuite le filtre prudent des classes candidates.
+        Aucun téléchargement n'est déclenché ici.
+        """
+        directory = Path(self.models_dir) / "ultralytics" / "yolov9t"
+        model_path = directory / "yolov9t.onnx"
+        manifest_path = directory / "visionlab_model.json"
+        names_path = directory / "yolov9t.names"
+
+        if not model_path.is_file() or not manifest_path.is_file():
+            return ""
+
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            logger.warning("Manifeste YOLOv9t local illisible : %s", manifest_path)
+            return ""
+
+        if not isinstance(manifest, dict):
+            return ""
+
+        if (
+            str(manifest.get("task", "")).strip().lower() != "detect"
+            or str(manifest.get("detector_kind", "")).strip().lower()
+            != "generic_pretrained"
+        ):
+            return ""
+
+        if not names_path.is_file():
+            logger.warning(
+                "YOLOv9t local ignoré : fichier de classes absent (%s).",
+                names_path,
+            )
+            return ""
+
+        return str(model_path)
+
     def _model_path(self, key: str) -> str:
         if key == "yolo":
             configured = self._configured_active_detector_path()
             if configured:
                 return configured
 
-            # Le détecteur spécialisé historique reste le modèle de repli.
+            # Le détecteur spécialisé historique reste prioritaire.
             fish = os.path.join(self.models_dir, "fish_detector.onnx")
             if os.path.isfile(fish):
                 return fish
+
+            # Repli local facultatif : YOLOv9t COCO, uniquement comme
+            # générateur de propositions pour le mode déchets.
+            generic_fallback = self._generic_yolov9t_fallback_path()
+            if generic_fallback:
+                return generic_fallback
 
         return os.path.join(self.models_dir, self.MODEL_FILES[key])
 
@@ -536,7 +582,7 @@ class ModelManager:
         return self._active_detector_relpath
 
     def get_active_detector_path(self) -> str:
-        """Chemin ONNX du détecteur configuré ou du détecteur historique de secours."""
+        """Chemin ONNX du détecteur actif ou du modèle local de secours."""
         if self.yolo_detector is not None:
             loaded_path = getattr(self.yolo_detector, "model_path", None)
             if loaded_path:
