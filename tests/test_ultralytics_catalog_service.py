@@ -12,7 +12,7 @@ class TestUltralyticsCatalogService(unittest.TestCase):
         html = """
         <html><body><table>
         <tr><th>Model</th><th>Tasks</th><th>Modes</th><th>Choose it for</th></tr>
-        <tr><td><a href="/models/yolo26">YOLO26</a></td><td>Detect, Segment, Classify</td><td>Train, Predict, Export</td><td>New projects</td></tr>
+        <tr><td><a href="/models/yolo26">YOLO26 🚀 NEW</a></td><td>Detect, Segment, Classify</td><td>Train, Predict, Export</td><td>New projects</td></tr>
         <tr><td><a href="/models/yolo11">YOLO11</a></td><td>Detect, Segment, Classify</td><td>Train, Predict, Export</td><td>Stable workloads</td></tr>
         <tr><td><a href="/models/rtdetr">RT-DETR</a></td><td>Detect</td><td>Train, Predict, Export</td><td>Transformer detector</td></tr>
         </table></body></html>
