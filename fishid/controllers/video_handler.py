@@ -702,11 +702,17 @@ class VideoHandler(QObject):
             if result is not None:
                 name = str(result.get("class_name", "Inconnu"))
                 score = float(result.get("confidence", 0.0))
+                try:
+                    predicted_class_id = int(result.get("class_id", -1))
+                except (TypeError, ValueError):
+                    predicted_class_id = -1
                 if name != "Inconnu" and score < self.conf_threshold:
                     name = "Incertain"
-                total = state["votes"].setdefault(name, [0.0, 0])
+                total = state["votes"].setdefault(name, [0.0, 0, -1])
                 total[0] += score
                 total[1] += 1
+                if predicted_class_id >= 0:
+                    total[2] = predicted_class_id
         named = {n: v for n, v in state["votes"].items() if n not in ("Inconnu", "Incertain")}
         # Arrêt après 3 votes identifiés concordants ou 8 essais.
         settled = max((v[1] for v in named.values()), default=0) >= 3 or state["tries"] >= 8
@@ -715,12 +721,14 @@ class VideoHandler(QObject):
             state["tries"] += 1
             state["job"] = self._executor.submit(self._classify_crop, **inputs)
         if named:
-            name, (weight, count) = max(named.items(), key=lambda item: item[1][0])
+            name, (weight, count, class_id) = max(named.items(), key=lambda item: item[1][0])
         elif state["votes"]:
-            name, (weight, count) = max(state["votes"].items(), key=lambda item: item[1][1])
+            name, (weight, count, class_id) = max(state["votes"].items(), key=lambda item: item[1][1])
+        elif settled:
+            return {"class_name": "Classification indisponible", "class_id": -1, "confidence": 0.0}
         else:
             return pending
-        return {"class_name": name, "confidence": weight / count}
+        return {"class_name": name, "class_id": class_id, "confidence": weight / count}
 
     def _busy(self) -> bool:
         """Limite la file d'attente à quatre classifications."""
