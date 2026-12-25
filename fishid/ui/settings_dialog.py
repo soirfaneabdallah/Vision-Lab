@@ -24,8 +24,13 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QTextEdit,
     QScrollArea,
+    QTabWidget,
+    QTableWidget,
+    QTableWidgetItem,
+    QHeaderView,
+    QAbstractItemView,
 )
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, Signal, QTimer
 from PySide6.QtGui import QPalette
 from fishid.utils import add_logo_to_dialog
 
@@ -38,6 +43,17 @@ class _ReleaseCatalogWorker(QThread):
             from fishid.services.release_catalog_service import fetch_vision_lab_releases
             data = fetch_vision_lab_releases()
             self.completed.emit({"success": True, "data": data})
+        except Exception as exc:
+            self.completed.emit({"success": False, "error": str(exc)})
+
+
+class _UltralyticsCatalogWorker(QThread):
+    completed = Signal(object)
+
+    def run(self):
+        try:
+            from fishid.services.ultralytics_catalog_service import fetch_ultralytics_model_catalog
+            self.completed.emit({"success": True, "data": fetch_ultralytics_model_catalog()})
         except Exception as exc:
             self.completed.emit({"success": False, "error": str(exc)})
 
@@ -55,7 +71,12 @@ class SettingsDialog(QDialog):
         add_logo_to_dialog(self)
 
         self._model_items = {}
+        self._all_model_entries = []
         self._release_worker = None
+        self._ultralytics_worker = None
+        self._ultralytics_models = []
+        self.selected_external_model = None
+        self._ultralytics_last_refresh = None
 
         layout = QVBoxLayout(self)
         layout.setSpacing(16)
@@ -298,17 +319,17 @@ class SettingsDialog(QDialog):
         intro.setWordWrap(True)
         models_layout.addWidget(intro)
 
-        # Tableau de bord matériel et inventaire des Releases.
-        center_row = QHBoxLayout()
-        center_row.setSpacing(12)
-
-        hardware_card = QGroupBox("Compatibilité matérielle")
+        # Panneaux indépendants présentés dans des onglets.
+        hardware_card = QGroupBox("Diagnostic de compatibilité")
         hardware_card.setObjectName("modelCenterCard")
         hardware_layout = QVBoxLayout(hardware_card)
-        hardware_layout.addWidget(QLabel(
-            "Diagnostic local du CPU, de la RAM, du GPU, de CUDA, "
-            "des fournisseurs ONNX Runtime et de l'espace disque."
-        ))
+        hardware_layout.setSpacing(12)
+        hardware_intro = QLabel(
+            "Analyse locale et volontaire des ressources de cette machine. "
+            "Les résultats estiment les profils adaptés, sans garantir un FPS."
+        )
+        hardware_intro.setWordWrap(True)
+        hardware_layout.addWidget(hardware_intro)
         self.hardware_diagnostic_button = QPushButton("Analyser cette machine")
         self.hardware_diagnostic_button.setObjectName("primary")
         self.hardware_diagnostic_button.clicked.connect(self._run_hardware_diagnostic)
@@ -316,35 +337,34 @@ class SettingsDialog(QDialog):
         self.hardware_summary_text = QTextEdit()
         self.hardware_summary_text.setObjectName("hardwareSummary")
         self.hardware_summary_text.setReadOnly(True)
-        self.hardware_summary_text.setMinimumHeight(150)
-        self.hardware_summary_text.setMaximumHeight(220)
+        self.hardware_summary_text.setMinimumHeight(300)
         self.hardware_summary_text.setPlaceholderText(
             "Aucun diagnostic effectué. L'analyse démarre uniquement à votre demande."
         )
-        hardware_layout.addWidget(self.hardware_summary_text)
-        center_row.addWidget(hardware_card, 1)
+        hardware_layout.addWidget(self.hardware_summary_text, 1)
 
-        release_card = QGroupBox("Publications officielles — GitHub Releases")
+        release_card = QGroupBox("Publications du projet Vision Lab")
         release_card.setObjectName("modelCenterCard")
         release_layout = QVBoxLayout(release_card)
-        release_layout.addWidget(QLabel(
-            "Inventaire des fichiers réellement attachés aux Releases du dépôt Vision Lab."
-        ))
-        self.refresh_releases_button = QPushButton("Actualiser les Releases")
+        release_layout.setSpacing(12)
+        release_intro = QLabel(
+            "Fichiers réellement publiés dans les Releases GitHub du projet. "
+            "Les poids absents des publications ne sont pas proposés au téléchargement."
+        )
+        release_intro.setWordWrap(True)
+        release_layout.addWidget(release_intro)
+        self.refresh_releases_button = QPushButton("Actualiser les publications")
         self.refresh_releases_button.setProperty("class", "controlButton")
         self.refresh_releases_button.clicked.connect(self._refresh_release_catalog)
         release_layout.addWidget(self.refresh_releases_button)
         self.release_catalog_text = QTextEdit()
         self.release_catalog_text.setObjectName("releaseCatalog")
         self.release_catalog_text.setReadOnly(True)
-        self.release_catalog_text.setMinimumHeight(150)
-        self.release_catalog_text.setMaximumHeight(220)
+        self.release_catalog_text.setMinimumHeight(300)
         self.release_catalog_text.setPlaceholderText(
             "Cliquez sur Actualiser pour consulter les Releases publiques."
         )
-        release_layout.addWidget(self.release_catalog_text)
-        center_row.addWidget(release_card, 1)
-        models_layout.addLayout(center_row)
+        release_layout.addWidget(self.release_catalog_text, 1)
 
         models_body = QHBoxLayout()
         models_body.setSpacing(12)
