@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QHeaderView,
     QAbstractItemView,
+    QSplitter,
 )
 from PySide6.QtCore import Qt, QThread, Signal, QTimer
 from PySide6.QtGui import QPalette
@@ -70,7 +71,7 @@ class SettingsDialog(QDialog):
 
         self.setWindowTitle("Paramètres")
         self.setMinimumSize(1024, 680)
-        self.resize(1240, 760)
+        self.resize(1280, 780)
 
         add_logo_to_dialog(self)
 
@@ -376,7 +377,7 @@ class SettingsDialog(QDialog):
         self.hardware_summary_text = QTextEdit()
         self.hardware_summary_text.setObjectName("hardwareSummary")
         self.hardware_summary_text.setReadOnly(True)
-        self.hardware_summary_text.setMinimumHeight(300)
+        self.hardware_summary_text.setMinimumHeight(210)
         self.hardware_summary_text.setPlaceholderText(
             "Aucun diagnostic effectué. L'analyse démarre uniquement à votre demande."
         )
@@ -399,7 +400,7 @@ class SettingsDialog(QDialog):
         self.release_catalog_text = QTextEdit()
         self.release_catalog_text.setObjectName("releaseCatalog")
         self.release_catalog_text.setReadOnly(True)
-        self.release_catalog_text.setMinimumHeight(300)
+        self.release_catalog_text.setMinimumHeight(210)
         self.release_catalog_text.setPlaceholderText(
             "Cliquez sur Actualiser pour consulter les Releases publiques."
         )
@@ -410,8 +411,9 @@ class SettingsDialog(QDialog):
         local_layout.setContentsMargins(0, 0, 0, 0)
         local_layout.setSpacing(12)
 
-        models_body = QHBoxLayout()
-        models_body.setSpacing(12)
+        models_body = QSplitter(Qt.Horizontal)
+        models_body.setChildrenCollapsible(False)
+        models_body.setHandleWidth(6)
 
         local_left_panel = QWidget()
         local_left_layout = QVBoxLayout(local_left_panel)
@@ -430,8 +432,8 @@ class SettingsDialog(QDialog):
         local_left_layout.addWidget(self.model_status_filter)
 
         self.model_list = QListWidget()
-        self.model_list.setMinimumWidth(240)
-        self.model_list.setMaximumWidth(320)
+        self.model_list.setMinimumWidth(180)
+        self.model_list.setMaximumWidth(280)
         self.model_list.setObjectName("modelList")
         self.model_list.setToolTip(
             "Sélectionnez un modèle pour consulter ses informations."
@@ -458,14 +460,17 @@ class SettingsDialog(QDialog):
         self.model_details_text = QTextEdit()
         self.model_details_text.setReadOnly(True)
         self.model_details_text.setObjectName('modelDetails')
-        self.model_details_text.setMinimumHeight(260)
+        self.model_details_text.setMinimumHeight(190)
         self.model_details_text.setPlaceholderText(
             "Les informations du modèle apparaîtront ici."
         )
         details_layout.addWidget(self.model_details_text, 1)
 
-        models_body.addWidget(details_panel, 1)
-        local_layout.addLayout(models_body, 1)
+        models_body.addWidget(details_panel)
+        models_body.setStretchFactor(0, 0)
+        models_body.setStretchFactor(1, 1)
+        models_body.setSizes([245, 650])
+        local_layout.addWidget(models_body, 1)
 
         model_actions = QHBoxLayout()
 
@@ -538,8 +543,7 @@ class SettingsDialog(QDialog):
 
         self.ultralytics_table = QTableWidget(0, 4)
         self.ultralytics_table.setHorizontalHeaderLabels([
-            "Famille / modèle", "Tâches prises en charge",
-            "Disponibilité officielle", "Statut Vision Lab",
+            "Architecture", "Tâches", "Disponibilité", "Vision Lab",
         ])
         self.ultralytics_table.setAlternatingRowColors(True)
         self.ultralytics_table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -547,24 +551,32 @@ class SettingsDialog(QDialog):
         self.ultralytics_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.ultralytics_table.verticalHeader().setVisible(False)
         header = self.ultralytics_table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(0, QHeaderView.Stretch)
         header.setSectionResizeMode(1, QHeaderView.Stretch)
         header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
-        self.ultralytics_table.setMinimumHeight(300)
+        self.ultralytics_table.setMinimumHeight(185)
         self.ultralytics_table.itemSelectionChanged.connect(
             self._show_external_model_details
         )
-        external_layout.addWidget(self.ultralytics_table, 3)
-
         self.ultralytics_details = QTextBrowser()
         self.ultralytics_details.setOpenExternalLinks(True)
         self.ultralytics_details.setReadOnly(True)
-        self.ultralytics_details.setMaximumHeight(190)
+        self.ultralytics_details.setMinimumHeight(115)
         self.ultralytics_details.setPlaceholderText(
-            "Sélectionnez une famille pour consulter ses tâches, son statut et sa documentation."
+            "Sélectionnez une architecture pour consulter ses tâches, sa disponibilité "
+            "et les conditions d'intégration."
         )
-        external_layout.addWidget(self.ultralytics_details)
+
+        catalog_splitter = QSplitter(Qt.Vertical)
+        catalog_splitter.setChildrenCollapsible(False)
+        catalog_splitter.setHandleWidth(6)
+        catalog_splitter.addWidget(self.ultralytics_table)
+        catalog_splitter.addWidget(self.ultralytics_details)
+        catalog_splitter.setStretchFactor(0, 3)
+        catalog_splitter.setStretchFactor(1, 1)
+        catalog_splitter.setSizes([410, 150])
+        external_layout.addWidget(catalog_splitter, 1)
 
         external_actions = QHBoxLayout()
         self.ultralytics_candidate_button = QPushButton("Retenir comme candidat à évaluer")
@@ -637,42 +649,38 @@ class SettingsDialog(QDialog):
         metrics_row.addWidget(candidate_metric, 1)
         overview_layout.addLayout(metrics_row)
 
-        workflow_card = QFrame()
-        workflow_card.setObjectName("modelOverviewCard")
-        workflow_layout = QVBoxLayout(workflow_card)
-        workflow_layout.setContentsMargins(16, 15, 16, 15)
-        workflow_layout.setSpacing(9)
+        validation_card = QFrame()
+        validation_card.setObjectName("modelOverviewCard")
+        validation_layout = QVBoxLayout(validation_card)
+        validation_layout.setContentsMargins(16, 14, 16, 14)
+        validation_layout.setSpacing(10)
 
-        workflow_title = QLabel("Accès rapide")
-        workflow_title.setObjectName("modelOverviewTitle")
-        workflow_description = QLabel(
-            "Choisissez une action. La consultation des catalogues et le diagnostic "
-            "ne changent pas le modèle utilisé par l'inférence."
+        validation_title = QLabel("Cycle de validation avant activation")
+        validation_title.setObjectName("modelOverviewTitle")
+        validation_description = QLabel(
+            "Un modèle repéré dans un catalogue n'est pas automatiquement compatible. "
+            "Vision Lab doit vérifier ses poids, son format, son pré/post-traitement "
+            "et son comportement sur des séquences réelles."
         )
-        workflow_description.setObjectName("modelMetricCaption")
-        workflow_description.setWordWrap(True)
-        workflow_layout.addWidget(workflow_title)
-        workflow_layout.addWidget(workflow_description)
+        validation_description.setObjectName("modelMetricCaption")
+        validation_description.setWordWrap(True)
+        validation_layout.addWidget(validation_title)
+        validation_layout.addWidget(validation_description)
 
-        quick_actions = QHBoxLayout()
-        quick_actions.setSpacing(8)
-        self.overview_open_local_button = QPushButton("Bibliothèque locale")
-        self.overview_open_local_button.setObjectName("modelQuickAction")
-        self.overview_open_catalog_button = QPushButton("Catalogue officiel")
-        self.overview_open_catalog_button.setObjectName("modelQuickAction")
-        self.overview_open_hardware_button = QPushButton("Diagnostic matériel")
-        self.overview_open_hardware_button.setObjectName("modelQuickAction")
-        self.overview_open_releases_button = QPushButton("Releases du projet")
-        self.overview_open_releases_button.setObjectName("modelQuickAction")
-        for action_button in (
-            self.overview_open_local_button,
-            self.overview_open_catalog_button,
-            self.overview_open_hardware_button,
-            self.overview_open_releases_button,
+        validation_steps = QHBoxLayout()
+        validation_steps.setSpacing(8)
+        for step_text in (
+            "01 · Poids vérifiés",
+            "02 · Format validé",
+            "03 · Pipeline adapté",
+            "04 · Tests comparatifs",
         ):
-            quick_actions.addWidget(action_button)
-        workflow_layout.addLayout(quick_actions)
-        overview_layout.addWidget(workflow_card)
+            step_label = QLabel(step_text)
+            step_label.setObjectName("modelValidationStep")
+            step_label.setWordWrap(True)
+            validation_steps.addWidget(step_label, 1)
+        validation_layout.addLayout(validation_steps)
+        overview_layout.addWidget(validation_card)
 
         source_card = QFrame()
         source_card.setObjectName("modelOverviewCard")
@@ -727,67 +735,40 @@ class SettingsDialog(QDialog):
         self.model_center_tabs.currentChanged.connect(self._on_model_center_tab_changed)
 
         workspace = QWidget()
-        workspace_layout = QHBoxLayout(workspace)
+        workspace_layout = QVBoxLayout(workspace)
         workspace_layout.setContentsMargins(0, 0, 0, 0)
-        workspace_layout.setSpacing(12)
+        workspace_layout.setSpacing(8)
 
         navigation_panel = QFrame()
         navigation_panel.setObjectName("modelWorkspaceNav")
-        navigation_panel.setFixedWidth(188)
-        navigation_layout = QVBoxLayout(navigation_panel)
-        navigation_layout.setContentsMargins(9, 12, 9, 12)
-        navigation_layout.setSpacing(6)
-
-        navigation_title = QLabel("ESPACE MODÈLES")
-        navigation_title.setObjectName("modelWorkspaceNavTitle")
-        navigation_layout.addWidget(navigation_title)
+        navigation_layout = QHBoxLayout(navigation_panel)
+        navigation_layout.setContentsMargins(7, 7, 7, 7)
+        navigation_layout.setSpacing(5)
 
         self.model_center_nav_buttons = []
         navigation_items = (
-            ("Vue d'ensemble", "Synthèse et accès rapides"),
-            ("Bibliothèque locale", "État des fichiers installés"),
-            ("Catalogue officiel", "Architectures Ultralytics"),
-            ("Diagnostic matériel", "Ressources de cette machine"),
-            ("Releases du projet", "Publications vérifiées"),
+            ("Aperçu", "Vue d'ensemble et état général"),
+            ("Bibliothèque", "Modèles déclarés et fichiers locaux"),
+            ("Catalogue", "Architectures du catalogue officiel"),
+            ("Matériel", "Compatibilité de cette machine"),
+            ("Releases", "Publications vérifiées de Vision Lab"),
         )
         for index, (label, tooltip) in enumerate(navigation_items):
             nav_button = QPushButton(label)
             nav_button.setObjectName("modelNavButton")
             nav_button.setCheckable(True)
             nav_button.setToolTip(tooltip)
-            nav_button.setMinimumHeight(39)
+            nav_button.setMinimumHeight(37)
             nav_button.clicked.connect(
                 lambda _checked=False, page_index=index:
                     self.model_center_tabs.setCurrentIndex(page_index)
             )
             self.model_center_nav_buttons.append(nav_button)
-            navigation_layout.addWidget(nav_button)
-
-        navigation_layout.addStretch()
-        navigation_note = QLabel(
-            "Les catalogues sont informatifs. "
-            "L'activation d'un autre moteur exige une intégration validée."
-        )
-        navigation_note.setObjectName("modelWorkspaceNavNote")
-        navigation_note.setWordWrap(True)
-        navigation_layout.addWidget(navigation_note)
+            navigation_layout.addWidget(nav_button, 1)
 
         workspace_layout.addWidget(navigation_panel)
         workspace_layout.addWidget(self.model_center_tabs, 1)
         models_layout.addWidget(workspace, 1)
-
-        self.overview_open_local_button.clicked.connect(
-            lambda: self.model_center_tabs.setCurrentIndex(1)
-        )
-        self.overview_open_catalog_button.clicked.connect(
-            lambda: self.model_center_tabs.setCurrentIndex(2)
-        )
-        self.overview_open_hardware_button.clicked.connect(
-            lambda: self.model_center_tabs.setCurrentIndex(3)
-        )
-        self.overview_open_releases_button.clicked.connect(
-            lambda: self.model_center_tabs.setCurrentIndex(4)
-        )
 
         self.model_center_tabs.currentChanged.connect(
             self._sync_model_center_navigation
