@@ -18,8 +18,17 @@ class PlayerControls:
 
     def update_play_pause_icon(self):
         color = QColor(icon_color(self.theme_getter()))
-        icon_name = "pause.svg" if self.video_handler.is_playing else "play.svg"
+        if self.video_handler.is_playing:
+            icon_name = "pause.svg"
+            tooltip = "Mettre en pause le traitement (Espace)"
+        elif getattr(self.video_handler, "is_paused", False):
+            icon_name = "play.svg"
+            tooltip = "Reprendre le traitement (Espace)"
+        else:
+            icon_name = "play.svg"
+            tooltip = "Démarrer l'analyse (Espace)"
         self.btn_play_pause.setIcon(load_svg_icon(icon_name, color, 24))
+        self.btn_play_pause.setToolTip(tooltip)
 
     def on_play_pause_clicked(self):
         self.video_handler.toggle_play_pause()
