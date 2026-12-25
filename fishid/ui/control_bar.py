@@ -156,7 +156,7 @@ def create_control_bar(parent, icon_color):
     # Action Graphique Temporel
     action_temporal_graph = analysis_menu.addAction("  Graphique Temporel")
     action_temporal_graph.setIcon(load_svg_icon("chart_line.svg", icon_color, 18))
-    action_temporal_graph.setToolTip("Afficher l'évolution des espèces au fil du temps")
+    action_temporal_graph.setToolTip("Afficher l'évolution des classes et des espèces au fil du temps")
     action_temporal_graph.triggered.connect(parent._show_temporal_graph)
     
     # Action Carte de Densité (Heatmap)
@@ -172,7 +172,7 @@ def create_control_bar(parent, icon_color):
     # Bouton Correction manuelle
     parent.btn_manual_review = QPushButton()
     parent.btn_manual_review.setIcon(load_svg_icon("edit.svg", icon_color, 24))
-    parent.btn_manual_review.setToolTip("Correction manuelle des prédictions")
+    parent.btn_manual_review.setToolTip("Vérifier et annoter toutes les prédictions")
     parent.btn_manual_review.setFixedSize(40, 40)
     parent.btn_manual_review.setObjectName("controlButton")
     parent.btn_manual_review.clicked.connect(parent._open_manual_review)
