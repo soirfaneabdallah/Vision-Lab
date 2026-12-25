@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 from typing import Any
 
@@ -136,11 +137,34 @@ def parse_ultralytics_model_index(html: str) -> dict[str, Any]:
             "runtime_compatible": False,
         })
 
+    # Les annonces à venir peuvent être présentées hors du tableau des
+    # modèles publiés. On les expose comme aperçus, jamais comme poids disponibles.
+    if "yolo27" in all_text and "coming soon" in all_text and not any(
+        item["name"].upper() == "YOLO27" for item in models
+    ):
+        models.insert(0, {
+            "id": "yolo27",
+            "name": "YOLO27",
+            "tasks": ["Detect", "Segment", "Semantic", "Depth", "Classify", "Pose", "OBB"],
+            "modes": [],
+            "use_case": "Aperçu de la prochaine famille annoncée par Ultralytics.",
+            "availability": "preview",
+            "availability_note": (
+                "Aperçu annoncé sur la documentation officielle ; les poids et "
+                "la prise en charge du package ne sont pas encore disponibles."
+            ),
+            "official_url": f"{CATALOG_URL}/yolo27",
+            "source_url": CATALOG_URL,
+            "selection_only": True,
+            "runtime_compatible": False,
+        })
+
     if not models:
         raise ValueError("L'index Ultralytics n'a renvoyé aucun modèle exploitable.")
 
     return {
         "source": "Ultralytics official documentation",
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
         "source_url": CATALOG_URL,
         "models": models,
         "model_count": len(models),
