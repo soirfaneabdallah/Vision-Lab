@@ -9,7 +9,7 @@ import sys
 
 import cv2
 import requests
-from PySide6.QtCore import QThread, Qt
+from PySide6.QtCore import QThread, QTimer, Qt
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QDialog,
@@ -27,15 +27,30 @@ logging.getLogger("pyngrok").setLevel(logging.CRITICAL)
 
 
 class CameraHandler:
-    def __init__(self, video_reader, app_status, processing_callback, stop_callback):
+    def __init__(
+        self,
+        video_reader,
+        app_status,
+        processing_callback,
+        stop_callback,
+        session_finished_callback=None,
+    ):
         self.video_reader = video_reader
         self.app_status = app_status
         self.processing_callback = processing_callback
         self.stop_callback = stop_callback
+        self.session_finished_callback = session_finished_callback
         self.remote_server = RemoteCameraServer()
         self.remote_server_active = False
         self._ngrok_started = False
         self._ngrok_public_url = ""
+
+        # Surveille uniquement les fins explicites de sessions smartphone.
+        self._remote_stop_timer = QTimer()
+        self._remote_stop_timer.setInterval(250)
+        self._remote_stop_timer.timeout.connect(
+            self._check_remote_session_stop
+        )
 
     def _get_available_cameras(self, max_index=5):
         available = []
@@ -148,6 +163,7 @@ class CameraHandler:
         if result == QDialog.Accepted and dialog.connected:
             self.app_status("Caméra smartphone connectée — démarrage du traitement…")
             self.processing_callback()
+            self._remote_stop_timer.start()
         else:
             self.stop_remote_camera()
             self.app_status("Connexion smartphone annulée")
@@ -180,7 +196,24 @@ class CameraHandler:
         except Exception:
             return None
 
+    def _check_remote_session_stop(self):
+        """Arrête l'analyse lorsque le téléphone demande la fin de session."""
+        if not self.remote_server_active:
+            self._remote_stop_timer.stop()
+            return
+
+        if not self.remote_server.consume_stop_request():
+            return
+
+        self._remote_stop_timer.stop()
+        self.stop_callback()
+        self.stop_remote_camera()
+
+        if callable(self.session_finished_callback):
+            self.session_finished_callback()
+
     def stop_remote_camera(self):
+        self._remote_stop_timer.stop()
         if not self.remote_server_active:
             return
         try:
