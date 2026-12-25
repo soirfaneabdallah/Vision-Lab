@@ -7,6 +7,7 @@ Les pipelines poissons et déchets sont évalués indépendamment.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sys
@@ -209,6 +210,37 @@ class ModelManager:
                 return fish
 
         return os.path.join(self.models_dir, self.MODEL_FILES[key])
+
+    def _detector_is_generic(self, detector_path: str | Path) -> bool:
+        """Détermine si le détecteur actif est un poids préentraîné générique."""
+
+        path = Path(detector_path).expanduser().resolve()
+
+        if path.name.lower() == "fish_detector.onnx":
+            return False
+
+        manifest_path = path.parent / "visionlab_model.json"
+        if manifest_path.is_file():
+            try:
+                manifest = json.loads(
+                    manifest_path.read_text(encoding="utf-8")
+                )
+                detector_kind = str(
+                    manifest.get("detector_kind", "")
+                ).strip().lower()
+                if detector_kind:
+                    return detector_kind == "generic_pretrained"
+                if manifest.get("provider") == "ultralytics/assets":
+                    return True
+            except (OSError, json.JSONDecodeError, AttributeError):
+                logger.warning(
+                    "Manifest du détecteur illisible : %s",
+                    manifest_path,
+                )
+
+        # Les ONNX intégrés au projet sont conservés comme avant :
+        # seul le nom historique fish_detector est considéré spécialisé.
+        return True
 
     def _file_exists(self, key: str) -> bool:
         return os.path.isfile(self._model_path(key))
@@ -431,8 +463,10 @@ class ModelManager:
                 classifier.set_class_names([line.strip() for line in handle if line.strip()])
         else:
             print("classifier_fish.names absent : les espèces apparaissent en « classe_N ».")
-        # Le modèle COCO générique ne connaît aucune classe « poisson ».
-        self.generic_detector = not os.path.isfile(os.path.join(self.models_dir, "fish_detector.onnx"))
+        # Les poids génériques sont filtrés avant le classifieur métier.
+        self.generic_detector = self._detector_is_generic(
+            self.get_active_detector_path()
+        )
         fish_pipeline_ok = (
             self.states["dinov2"] and self.states["fish"]
         )
@@ -563,6 +597,7 @@ class ModelManager:
         self.errors.pop("yolo", None)
         self._active_detector_relpath = relative.as_posix()
         self._use_gpu = gpu
+        self.generic_detector = self._detector_is_generic(candidate)
 
         if previous_detector is not None and previous_detector is not new_detector:
             unload = getattr(previous_detector, "unload_model", None)

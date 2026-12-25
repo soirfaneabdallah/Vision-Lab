@@ -30,6 +30,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from fishid.core.qt_video_reader import QtVideoReader
 from fishid.core.video_reader import VideoReader
 from fishid.core.detection import Detection
+from fishid.core.model_compatibility import filter_generic_detections
 from fishid.core.track_registry import TrackRegistry, TrackStitcher, attach_tracks
 
 
@@ -805,6 +806,18 @@ class VideoHandler(QObject):
 
         if not raw_detections:
             return annotated, observations
+
+        # Les modèles Ultralytics publics sont préentraînés sur des classes
+        # génériques. Filtrer avant le tracking et la classification afin de
+        # ne pas envoyer un humain, un chien ou un autre objet au classifieur
+        # de poissons/déchets.
+        if getattr(self.model_manager, "generic_detector", False):
+            raw_detections = filter_generic_detections(
+                raw_detections,
+                self.current_mode,
+            )
+            if not raw_detections:
+                return annotated, observations
 
         # 3. Récupération des modèles de classification.
         extractor = self._get_extractor()

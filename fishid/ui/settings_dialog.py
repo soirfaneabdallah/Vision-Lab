@@ -1308,8 +1308,10 @@ class SettingsDialog(QDialog):
     def _sync_ultralytics_detector_controls(self, *_args):
         checkpoint = self.selected_external_checkpoint()
         busy = self._ultralytics_prepare_busy
-        self.ultralytics_download_button.setEnabled(bool(checkpoint) and not busy)
         prepared = self._find_prepared_detector_path(checkpoint)
+        self.ultralytics_download_button.setEnabled(
+            bool(checkpoint) and not busy and not bool(prepared)
+        )
         self.ultralytics_activate_button.setEnabled(
             bool(prepared) and not busy
         )
@@ -1317,13 +1319,8 @@ class SettingsDialog(QDialog):
     def set_ultralytics_prepare_busy(self, busy):
         self._ultralytics_prepare_busy = bool(busy)
         self.ultralytics_checkpoint_combo.setEnabled(not busy)
-        self.ultralytics_download_button.setEnabled(
-            not busy and bool(self.selected_external_checkpoint())
-        )
         self.ultralytics_cancel_button.setEnabled(busy)
-        self.ultralytics_activate_button.setEnabled(
-            not busy and bool(self.prepared_detector_path())
-        )
+        self._sync_ultralytics_detector_controls()
 
     def set_ultralytics_prepare_progress(self, message, percent=None):
         self.ultralytics_prepare_status.setText(str(message))

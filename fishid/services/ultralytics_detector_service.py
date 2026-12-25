@@ -525,6 +525,7 @@ class UltralyticsDetectorService:
                 "schema_version": 1,
                 "provider": ASSETS_REPOSITORY,
                 "task": "detect",
+                "detector_kind": "generic_pretrained",
                 "checkpoint": checkpoint,
                 "release": {
                     "tag": asset["release_tag"],

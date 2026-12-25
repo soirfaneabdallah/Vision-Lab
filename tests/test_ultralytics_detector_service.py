@@ -197,6 +197,7 @@ class TestUltralyticsDetectorService(unittest.TestCase):
             Path(result["manifest_path"]).read_text(encoding="utf-8")
         )
         self.assertEqual(manifest["task"], "detect")
+        self.assertEqual(manifest["detector_kind"], "generic_pretrained")
         self.assertTrue(manifest["runtime_validation"]["success"])
         self.assertEqual(manifest["export"]["nms"], True)
         self.assertEqual(manifest["names"], names)

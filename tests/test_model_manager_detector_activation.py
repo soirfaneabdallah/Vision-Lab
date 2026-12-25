@@ -78,7 +78,13 @@ class TestModelManagerDetectorActivation(unittest.TestCase):
         manager.yolo_detector = previous
         manager.states["yolo"] = True
 
+        manifest = self.onnx_path.parent / "visionlab_model.json"
+        manifest.write_text(
+            '{"detector_kind":"generic_pretrained"}',
+            encoding="utf-8",
+        )
         self.assertTrue(manager.activate_detector(self.onnx_path, use_gpu=False))
+        self.assertTrue(manager.generic_detector)
         self.assertIsNot(manager.yolo_detector, previous)
         self.assertTrue(previous.unloaded)
         self.assertEqual(
