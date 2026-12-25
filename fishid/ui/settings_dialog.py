@@ -760,12 +760,17 @@ class SettingsDialog(QDialog):
             return
         tasks = ", ".join(model.get("tasks", [])) or "Non renseigné"
         modes = ", ".join(model.get("modes", [])) or "Non renseigné"
+        checkpoints = ", ".join(model.get("detection_checkpoints", []))
+        if not checkpoints:
+            checkpoints = "Non répertoriés dans l'index général"
         safe = html.escape
         text = (
             f"<h3>{safe(model.get('name', 'Modèle'))}</h3>"
             f"<p>{safe(model.get('use_case', ''))}</p>"
             f"<p><b>Tâches :</b> {safe(tasks)}"
             f" &nbsp; <b>Modes :</b> {safe(modes)}</p>"
+            f"<p><b>Exemples de poids de détection :</b> {safe(checkpoints)}</p>"
+            f"<p><b>Licence :</b> {safe(model.get('license_note', 'À vérifier'))}</p>"
             f"<p><b>Disponibilité :</b> {safe(model.get('availability_note', 'Non renseignée'))}</p>"
             "<p><b>Vision Lab :</b> compatibilité non validée. Le format des poids, "
             "le prétraitement, le post-traitement et les performances doivent être "
