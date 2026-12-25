@@ -43,7 +43,6 @@ from fishid.ui.theme import DARK_THEME, LIGHT_THEME, icon_color
 from fishid.ui.shell import Shell
 from fishid.ui.temporal_analysis_widget import TemporalAnalysisWidget
 from fishid.ui.analytics_dashboard import AnalyticsDashboard
-from fishid.ui.session_ended_dialog import SessionEndedDialog
 
 from fishid.controllers.model_manager import ModelManager
 from fishid.controllers.video_handler import VideoHandler
@@ -345,6 +344,7 @@ class FishIDApp(QMainWindow):
 
     def _connect_ui_signals(self):
         self.viewer.capture_requested.connect(self._on_capture)
+        self.viewer.reset_screen_requested.connect(self._reset_viewer_screen)
         self.viewer.mode_change_requested.connect(self._set_mode)
         self.viewer.toggle_tracking_requested.connect(self._toggle_tracking)
         self.viewer.toggle_annotations_requested.connect(self._toggle_annotations)
@@ -563,14 +563,28 @@ class FishIDApp(QMainWindow):
     def _on_browser_camera_requested(self):
         self.camera_handler.start_browser_camera(self)
 
+    def _clear_viewer_frame(self):
+        """Efface la dernière image sans réinitialiser les résultats de session."""
+        self.video_handler.last_frame = None
+        self.video_handler.last_annotated_frame = None
+        self.viewer.clear_end_screen("")
+
+    def _reset_viewer_screen(self):
+        """Met en pause la source courante et vide l'écran, quel que soit le mode."""
+        self.video_handler.stop_processing()
+        self._clear_viewer_frame()
+        self.app_status.set_ready(
+            "Écran réinitialisé — la source reste ouverte et peut être relancée."
+        )
+
     def _on_remote_session_finished(self):
-        """Clôture l'analyse distante puis affiche son écran de fin."""
+        """Clôture la caméra distante et laisse le visualiseur réellement vierge."""
         self._save_session()
+        self._clear_viewer_frame()
         self._refresh_views()
         self.app_status.set_ready(
             "Session distante terminée — diffusion arrêtée."
         )
-        SessionEndedDialog(self).exec()
 
     def _toggle_play_pause(self):
         self.player_controls.on_play_pause_clicked()
