@@ -49,8 +49,8 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
 
         self.setWindowTitle("Paramètres")
-        self.setMinimumSize(1180, 790)
-        self.resize(1320, 900)
+        self.setMinimumSize(1024, 680)
+        self.resize(1240, 760)
 
         add_logo_to_dialog(self)
 
