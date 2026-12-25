@@ -4,7 +4,10 @@
 import html
 import json
 from pathlib import Path
+import shutil
 
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import (
     QDialog,
     QVBoxLayout,
@@ -184,6 +187,32 @@ class SettingsDialog(QDialog):
 
         folder_layout.addWidget(self.browse_folder_button)
         save_layout.addLayout(folder_layout)
+
+        storage_actions = QHBoxLayout()
+        self.open_output_folder_button = QPushButton("Ouvrir le dossier")
+        self.open_output_folder_button.setProperty("class", "controlButton")
+        self.open_output_folder_button.setToolTip(
+            "Ouvre le dossier de sortie dans l'explorateur de fichiers."
+        )
+        self.open_output_folder_button.clicked.connect(self._open_output_folder)
+        storage_actions.addWidget(self.open_output_folder_button)
+
+        self.check_storage_button = QPushButton("Vérifier l'espace disque")
+        self.check_storage_button.setProperty("class", "controlButton")
+        self.check_storage_button.setToolTip(
+            "Affiche l'espace libre sur le volume qui contient le dossier de sortie."
+        )
+        self.check_storage_button.clicked.connect(self._check_output_storage)
+        storage_actions.addWidget(self.check_storage_button)
+        storage_actions.addStretch()
+        save_layout.addLayout(storage_actions)
+
+        self.storage_info_label = QLabel(
+            "L'espace disque sera vérifié uniquement à votre demande."
+        )
+        self.storage_info_label.setObjectName("muted")
+        self.storage_info_label.setWordWrap(True)
+        save_layout.addWidget(self.storage_info_label)
 
         # ================================================================
         # SECTION 3 : Analyse
@@ -818,17 +847,17 @@ class SettingsDialog(QDialog):
                 (
                     save_group,
                     "Sauvegarde",
-                    "Images de prédiction et dossier de sortie",
+                    "Images de prédiction, dossier de sortie et espace disque",
                 ),
                 (
                     analysis_group,
                     "Analyse",
-                    "Intervalle de traitement et seuils de décision",
+                    "Fréquence d'analyse et seuils de confiance / anomalie",
                 ),
                 (
                     buffer_group,
                     "Pré-traitement",
-                    "Mise en mémoire des images avant lecture",
+                    "Préchargement des images pour fluidifier la lecture",
                 ),
                 (
                     advanced_group,
@@ -1516,6 +1545,53 @@ class SettingsDialog(QDialog):
 
         if path:
             self.folder_edit.setText(path)
+            self.storage_info_label.setText(
+                "Dossier modifié. Vérifiez l'espace disque ou ouvrez le dossier."
+            )
+
+    def _resolved_output_directory(self) -> Path:
+        """Retourne le chemin de sortie saisi, sans créer de dossier."""
+        raw_path = self.folder_edit.text().strip()
+        return Path(raw_path).expanduser() if raw_path else Path("output")
+
+    def _open_output_folder(self) -> None:
+        """Ouvre le dossier de sortie existant dans l'explorateur système."""
+        path = self._resolved_output_directory()
+        if not path.is_dir():
+            QMessageBox.information(
+                self,
+                "Dossier indisponible",
+                f"Le dossier n'existe pas encore :\\n{path}\\n\\n"
+                "Choisissez un dossier existant ou lancez une analyse pour créer la sortie.",
+            )
+            return
+
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.resolve()))):
+            QMessageBox.warning(
+                self,
+                "Ouverture impossible",
+                f"Impossible d'ouvrir le dossier :\\n{path}",
+            )
+
+    def _check_output_storage(self) -> None:
+        """Affiche l'espace libre du volume de sortie sans modifier les fichiers."""
+        path = self._resolved_output_directory()
+        probe = path if path.exists() else path.parent
+        while not probe.exists() and probe != probe.parent:
+            probe = probe.parent
+
+        try:
+            usage = shutil.disk_usage(str(probe.resolve()))
+            free_gb = usage.free / (1024 ** 3)
+            total_gb = usage.total / (1024 ** 3)
+            self.storage_info_label.setText(
+                f"Volume : {probe.resolve()} · "
+                f"{free_gb:.1f} Go libres sur {total_gb:.1f} Go."
+            )
+        except OSError as exc:
+            self.storage_info_label.setText(
+                f"Impossible de vérifier l'espace disque : {exc}"
+            )
 
     # ------------------------------------------------------------------
     # Gestion de l'affichage des modèles
