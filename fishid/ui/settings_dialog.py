@@ -3,6 +3,7 @@
 
 import html
 import json
+from pathlib import Path
 
 from PySide6.QtWidgets import (
     QDialog,
@@ -110,6 +111,8 @@ class SettingsDialog(QDialog):
         self._ultralytics_worker = None
         self._hardware_worker = None
         self._ultralytics_models = []
+        self._prepared_detector_paths = {}
+        self._ultralytics_prepare_busy = False
         self.selected_external_model = None
         if parent is not None and hasattr(parent, "app_settings"):
             self.selected_external_model = parent.app_settings.get("model_center_candidate")
@@ -377,16 +380,16 @@ class SettingsDialog(QDialog):
         hero_runtime.setSpacing(4)
         runtime_label = QLabel("PIPELINE D'INFÉRENCE ACTUEL")
         runtime_label.setObjectName("modelHeroRuntimeLabel")
-        runtime_value = QLabel("YOLOv8 · ONNX")
-        runtime_value.setObjectName("modelHeroRuntimeValue")
-        runtime_note = QLabel(
-            "Un candidat du catalogue ne remplace pas ce pipeline."
+        self.model_center_runtime_value = QLabel("YOLOv8 · ONNX")
+        self.model_center_runtime_value.setObjectName("modelHeroRuntimeValue")
+        self.model_center_runtime_note = QLabel(
+            "Le détecteur de boîtes et le classifieur métier sont deux composants distincts."
         )
-        runtime_note.setObjectName("modelHeroRuntimeNote")
-        runtime_note.setWordWrap(True)
+        self.model_center_runtime_note.setObjectName("modelHeroRuntimeNote")
+        self.model_center_runtime_note.setWordWrap(True)
         hero_runtime.addWidget(runtime_label)
-        hero_runtime.addWidget(runtime_value)
-        hero_runtime.addWidget(runtime_note)
+        hero_runtime.addWidget(self.model_center_runtime_value)
+        hero_runtime.addWidget(self.model_center_runtime_note)
         hero_layout.addLayout(hero_runtime)
         models_layout.addWidget(model_hero)
 
@@ -634,11 +637,53 @@ class SettingsDialog(QDialog):
         catalog_splitter.setSizes([360, 130])
         external_layout.addWidget(catalog_splitter, 1)
 
-        external_actions = QHBoxLayout()
+        external_actions = QVBoxLayout()
+        external_actions.setSpacing(7)
+
+        detector_action_row = QHBoxLayout()
+        self.ultralytics_checkpoint_combo = QComboBox()
+        self.ultralytics_checkpoint_combo.setMinimumWidth(155)
+        self.ultralytics_checkpoint_combo.setToolTip(
+            "Variante officielle des poids de détection à télécharger."
+        )
+        self.ultralytics_checkpoint_combo.currentTextChanged.connect(
+            self._sync_ultralytics_detector_controls
+        )
+        detector_action_row.addWidget(self.ultralytics_checkpoint_combo, 1)
+
+        self.ultralytics_download_button = QPushButton("Télécharger et préparer")
+        self.ultralytics_download_button.setObjectName("primary")
+        self.ultralytics_download_button.setEnabled(False)
+        detector_action_row.addWidget(self.ultralytics_download_button)
+
+        self.ultralytics_cancel_button = QPushButton("Annuler")
+        self.ultralytics_cancel_button.setEnabled(False)
+        detector_action_row.addWidget(self.ultralytics_cancel_button)
+
+        self.ultralytics_activate_button = QPushButton("Activer dans Vision Lab")
+        self.ultralytics_activate_button.setEnabled(False)
+        detector_action_row.addWidget(self.ultralytics_activate_button)
+        external_actions.addLayout(detector_action_row)
+
+        self.ultralytics_prepare_progress = QProgressBar()
+        self.ultralytics_prepare_progress.setRange(0, 100)
+        self.ultralytics_prepare_progress.setValue(0)
+        self.ultralytics_prepare_progress.setTextVisible(False)
+        self.ultralytics_prepare_progress.hide()
+        external_actions.addWidget(self.ultralytics_prepare_progress)
+
+        self.ultralytics_prepare_status = QLabel(
+            "Sélectionnez un checkpoint de détection pour le télécharger et le préparer."
+        )
+        self.ultralytics_prepare_status.setObjectName("muted")
+        self.ultralytics_prepare_status.setWordWrap(True)
+        external_actions.addWidget(self.ultralytics_prepare_status)
+
+        candidate_row = QHBoxLayout()
         self.ultralytics_candidate_button = QPushButton("Retenir comme candidat à évaluer")
         self.ultralytics_candidate_button.setEnabled(False)
         self.ultralytics_candidate_button.clicked.connect(self._select_external_candidate)
-        external_actions.addWidget(self.ultralytics_candidate_button)
+        candidate_row.addWidget(self.ultralytics_candidate_button)
         saved_candidate = self.selected_external_model
         saved_label = (
             f"Candidat enregistré : {saved_candidate}"
@@ -646,7 +691,8 @@ class SettingsDialog(QDialog):
         )
         self.ultralytics_candidate_label = QLabel(saved_label)
         self.ultralytics_candidate_label.setObjectName("muted")
-        external_actions.addWidget(self.ultralytics_candidate_label, 1)
+        candidate_row.addWidget(self.ultralytics_candidate_label, 1)
+        external_actions.addLayout(candidate_row)
         external_layout.addLayout(external_actions)
 
         # Vue d'ensemble : indicateurs reliés aux états réellement connus.
@@ -923,6 +969,8 @@ class SettingsDialog(QDialog):
 
         self._init_values(parent)
         self._update_model_center_overview()
+        if parent is not None and hasattr(parent, "model_manager"):
+            self.update_active_detector_display(parent.model_manager)
 
     # ------------------------------------------------------------------
     # Model Center : catalogue officiel, filtres et veille continue
@@ -1184,6 +1232,8 @@ class SettingsDialog(QDialog):
         model = self._selected_external_model()
         if not model:
             self.ultralytics_candidate_button.setEnabled(False)
+            self.ultralytics_checkpoint_combo.clear()
+            self._sync_ultralytics_detector_controls()
             return
         tasks = ", ".join(model.get("tasks", [])) or "Non renseigné"
         modes = ", ".join(model.get("modes", [])) or "Non renseigné"
@@ -1206,9 +1256,121 @@ class SettingsDialog(QDialog):
             "Consulter la documentation officielle</a></p>"
         )
         self.ultralytics_details.setHtml(text)
+
+        available_checkpoints = model.get("detection_checkpoints", [])
+        self.ultralytics_checkpoint_combo.blockSignals(True)
+        self.ultralytics_checkpoint_combo.clear()
+        for checkpoint in available_checkpoints:
+            self.ultralytics_checkpoint_combo.addItem(checkpoint, checkpoint)
+        self.ultralytics_checkpoint_combo.blockSignals(False)
+
         self.ultralytics_candidate_button.setEnabled(
             model.get("availability") in {"released", "limited", "export_only"}
         )
+        self._sync_ultralytics_detector_controls()
+
+    def selected_external_checkpoint(self):
+        """Retourne le checkpoint de détection sélectionné dans le catalogue."""
+        value = self.ultralytics_checkpoint_combo.currentData()
+        return str(value or self.ultralytics_checkpoint_combo.currentText() or "").strip()
+
+    def _find_prepared_detector_path(self, checkpoint):
+        if not checkpoint:
+            return None
+
+        cached = self._prepared_detector_paths.get(checkpoint)
+        if cached and Path(cached).is_file():
+            return str(Path(cached).resolve())
+
+        owner = self.parent()
+        manager = getattr(owner, "model_manager", None)
+        user_models_dir = getattr(manager, "user_models_dir", None)
+        if user_models_dir is None:
+            return None
+
+        stem = Path(checkpoint).stem
+        candidate = (
+            Path(user_models_dir)
+            / "ultralytics"
+            / stem
+            / f"{stem}.onnx"
+        ).resolve()
+        if candidate.is_file():
+            self._prepared_detector_paths[checkpoint] = str(candidate)
+            return str(candidate)
+        return None
+
+    def prepared_detector_path(self, checkpoint=None):
+        """Chemin ONNX préparé pour le checkpoint sélectionné, s'il existe."""
+        checkpoint = checkpoint or self.selected_external_checkpoint()
+        return self._find_prepared_detector_path(checkpoint)
+
+    def _sync_ultralytics_detector_controls(self, *_args):
+        checkpoint = self.selected_external_checkpoint()
+        busy = self._ultralytics_prepare_busy
+        self.ultralytics_download_button.setEnabled(bool(checkpoint) and not busy)
+        prepared = self._find_prepared_detector_path(checkpoint)
+        self.ultralytics_activate_button.setEnabled(
+            bool(prepared) and not busy
+        )
+
+    def set_ultralytics_prepare_busy(self, busy):
+        self._ultralytics_prepare_busy = bool(busy)
+        self.ultralytics_checkpoint_combo.setEnabled(not busy)
+        self.ultralytics_download_button.setEnabled(
+            not busy and bool(self.selected_external_checkpoint())
+        )
+        self.ultralytics_cancel_button.setEnabled(busy)
+        self.ultralytics_activate_button.setEnabled(
+            not busy and bool(self.prepared_detector_path())
+        )
+
+    def set_ultralytics_prepare_progress(self, message, percent=None):
+        self.ultralytics_prepare_status.setText(str(message))
+        self.ultralytics_prepare_progress.show()
+        if percent is None:
+            self.ultralytics_prepare_progress.setRange(0, 0)
+        else:
+            self.ultralytics_prepare_progress.setRange(0, 100)
+            self.ultralytics_prepare_progress.setValue(
+                max(0, min(100, int(percent)))
+            )
+
+    def set_prepared_detector(self, checkpoint, onnx_path):
+        path = Path(onnx_path).expanduser().resolve()
+        if not path.is_file() or path.suffix.lower() != ".onnx":
+            raise ValueError("Le détecteur préparé doit être un fichier ONNX existant.")
+        self._prepared_detector_paths[str(checkpoint)] = str(path)
+        if self.selected_external_checkpoint() == str(checkpoint):
+            self.set_ultralytics_prepare_progress(
+                f"{checkpoint} est prêt. Il n'est pas encore activé.",
+                100,
+            )
+        self._sync_ultralytics_detector_controls()
+
+    def update_active_detector_display(self, model_manager):
+        name_getter = getattr(model_manager, "get_active_detector_name", None)
+        if callable(name_getter):
+            name = name_getter()
+        else:
+            name = "Détecteur non déterminé"
+        self.model_center_runtime_value.setText(f"{name} · ONNX")
+
+        relative_getter = getattr(
+            model_manager,
+            "get_active_detector_relative_path",
+            None,
+        )
+        relative = relative_getter() if callable(relative_getter) else ""
+        if relative:
+            self.model_center_runtime_note.setText(
+                "Détecteur utilisateur actif. Les poids téléchargés restent génériques "
+                "tant qu'ils ne sont pas réentraînés sur vos données."
+            )
+        else:
+            self.model_center_runtime_note.setText(
+                "Détecteur fourni par l'installation. La classification métier reste distincte."
+            )
 
     def _select_external_candidate(self):
         model = self._selected_external_model()

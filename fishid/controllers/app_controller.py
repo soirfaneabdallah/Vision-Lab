@@ -14,6 +14,7 @@ DEFAULT_SETTINGS = {
     "theme": "dark",
     "buffer_enabled": True,
     "buffer_frames": 60,
+    "active_detector_model": "",
 }
 
 def load_settings():

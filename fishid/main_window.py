@@ -977,6 +977,17 @@ class FishIDApp(QMainWindow):
             event.ignore()
             return
 
+        if hasattr(self, "settings_handler") and not self.settings_handler.shutdown():
+            QMessageBox.warning(
+                self,
+                "Préparation d'un détecteur en cours",
+                "Le téléchargement ou l'export ONNX est toujours en cours. "
+                "L'annulation a été demandée, mais l'opération n'est pas encore terminée. "
+                "La fermeture est reportée pour éviter d'interrompre l'installation.",
+            )
+            event.ignore()
+            return
+
         save_settings(self.app_settings)
 
         try:

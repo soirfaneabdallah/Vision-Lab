@@ -39,8 +39,21 @@ class ModelManager:
         "fish_yolo": "fish_detector.onnx",
     }
 
-    def __init__(self, models_dir: Optional[str] = None):
+    def __init__(
+        self,
+        models_dir: Optional[str] = None,
+        active_detector_path: Optional[str] = None,
+        user_models_dir: Optional[str] = None,
+    ):
         self.models_dir = self._resolve_models_dir(models_dir)
+        self.user_models_dir = self._resolve_user_models_dir(
+            self.models_dir,
+            user_models_dir,
+        )
+        self.user_models_dir.mkdir(parents=True, exist_ok=True)
+        self._active_detector_relpath = self._normalise_active_detector_path(
+            active_detector_path
+        )
 
         self.dino_extractor = None
         self.classifier_fish = None
@@ -116,12 +129,85 @@ class ModelManager:
 
         return max(existing, key=score)
 
+    @staticmethod
+    def _resolve_user_models_dir(
+        models_dir: str,
+        explicit_dir: Optional[str] = None,
+    ) -> Path:
+        """Retourne un dossier inscriptible, distinct des ressources PyInstaller."""
+
+        if explicit_dir:
+            return Path(explicit_dir).expanduser().resolve()
+
+        if getattr(sys, "frozen", False):
+            local_appdata = os.environ.get("LOCALAPPDATA")
+            if local_appdata:
+                base = Path(local_appdata)
+            else:
+                base = Path.home() / "AppData" / "Local"
+            return (base / "Vision Lab" / "models").resolve()
+
+        return Path(models_dir).expanduser().resolve()
+
+    def _normalise_active_detector_path(
+        self,
+        value: Optional[str],
+    ) -> str:
+        """N'accepte qu'un chemin ONNX relatif au dossier utilisateur."""
+
+        if not value:
+            return ""
+
+        raw = str(value).strip().replace("\\", "/")
+        candidate_path = Path(raw)
+        if candidate_path.is_absolute():
+            logger.warning("Chemin du détecteur actif absolu refusé : %s", raw)
+            return ""
+
+        candidate = (self.user_models_dir / candidate_path).resolve()
+        try:
+            relative = candidate.relative_to(self.user_models_dir)
+        except ValueError:
+            logger.warning("Chemin du détecteur actif hors du registre utilisateur : %s", raw)
+            return ""
+
+        if candidate.suffix.lower() != ".onnx" or not candidate.is_file():
+            logger.warning("Détecteur actif configuré introuvable ou non ONNX : %s", candidate)
+            return ""
+
+        return relative.as_posix()
+
+    def _configured_active_detector_path(self) -> str:
+        if not self._active_detector_relpath:
+            return ""
+
+        candidate = (
+            self.user_models_dir / Path(self._active_detector_relpath)
+        ).resolve()
+        try:
+            candidate.relative_to(self.user_models_dir)
+        except ValueError:
+            self._active_detector_relpath = ""
+            return ""
+
+        if candidate.is_file() and candidate.suffix.lower() == ".onnx":
+            return str(candidate)
+
+        logger.warning("Le détecteur actif enregistré n'existe plus : %s", candidate)
+        self._active_detector_relpath = ""
+        return ""
+
     def _model_path(self, key: str) -> str:
         if key == "yolo":
-            # Un détecteur de poissons, s'il est présent, remplace le modèle générique.
+            configured = self._configured_active_detector_path()
+            if configured:
+                return configured
+
+            # Un détecteur poissons historique garde la priorité sur le YOLO COCO.
             fish = os.path.join(self.models_dir, "fish_detector.onnx")
             if os.path.isfile(fish):
                 return fish
+
         return os.path.join(self.models_dir, self.MODEL_FILES[key])
 
     def _file_exists(self, key: str) -> bool:
@@ -169,11 +255,11 @@ class ModelManager:
         component = None
 
         try:
-            self._report(callback, f"Chargement du modèle : {self.MODEL_FILES[name]}")
+            self._report(callback, f"Chargement du modèle : {Path(path).name}")
 
             component = factory(model_path=path)
-            if key_is_detector(path):
-                component.conf_threshold, component.nms_threshold = 0.1, 0.2  # réglages d'origine
+            if name == "yolo" or key_is_detector(path):
+                component.conf_threshold, component.nms_threshold = 0.1, 0.2
 
             try:
                 loaded = component.load_model(use_gpu=use_gpu)
@@ -189,7 +275,7 @@ class ModelManager:
             self.states[name] = True
             self.errors.pop(name, None)
 
-            self._report(callback, f"Modèle chargé : {self.MODEL_FILES[name]}")
+            self._report(callback, f"Modèle chargé : {Path(path).name}")
             return True
 
         except Exception as exc:
@@ -403,6 +489,90 @@ class ModelManager:
 
     def get_yolo_detector(self):
         return self.yolo_detector
+
+    def get_active_detector_relative_path(self) -> str:
+        """Chemin relatif persistant du détecteur utilisateur actuellement sélectionné."""
+        return self._active_detector_relpath
+
+    def get_active_detector_path(self) -> str:
+        """Chemin ONNX du détecteur configuré ou du détecteur historique de secours."""
+        if self.yolo_detector is not None:
+            loaded_path = getattr(self.yolo_detector, "model_path", None)
+            if loaded_path:
+                return str(loaded_path)
+        configured = self._configured_active_detector_path()
+        return configured or self._model_path("yolo")
+
+    def get_active_detector_name(self) -> str:
+        path = self.get_active_detector_path()
+        return Path(path).stem if path else "Aucun détecteur"
+
+    def activate_detector(
+        self,
+        model_path: str | Path,
+        use_gpu: Optional[bool] = None,
+    ) -> bool:
+        """Charge et vérifie un ONNX avant de remplacer le détecteur actif.
+
+        Le détecteur courant reste en service si le nouveau modèle échoue.
+        Seuls les ONNX installés dans le dossier de modèles utilisateur sont
+        activables par cette méthode.
+        """
+
+        candidate = Path(model_path).expanduser().resolve()
+        try:
+            relative = candidate.relative_to(self.user_models_dir)
+        except ValueError:
+            self.errors["yolo"] = (
+                "Le détecteur doit se trouver dans la bibliothèque locale de Vision Lab."
+            )
+            return False
+
+        if candidate.suffix.lower() != ".onnx" or not candidate.is_file():
+            self.errors["yolo"] = "Le détecteur doit être un fichier ONNX existant."
+            return False
+
+        from fishid.core.object_detector_yolov8 import YOLOv8Detector
+
+        gpu = self._use_gpu if use_gpu is None else bool(use_gpu)
+        new_detector = None
+        try:
+            new_detector = YOLOv8Detector(model_path=str(candidate))
+            new_detector.conf_threshold = 0.1
+            new_detector.nms_threshold = 0.2
+            if new_detector.load_model(use_gpu=gpu) is not True:
+                raise RuntimeError("ONNX Runtime n'a pas confirmé le chargement.")
+            if getattr(new_detector, "session", None) is None:
+                raise RuntimeError("Le détecteur n'a pas créé de session ONNX Runtime.")
+
+        except Exception as exc:
+            if new_detector is not None:
+                unload = getattr(new_detector, "unload_model", None)
+                if callable(unload):
+                    try:
+                        unload()
+                    except Exception:
+                        logger.exception("Erreur pendant le nettoyage du nouveau détecteur.")
+            self.errors["yolo"] = str(exc)
+            logger.exception("Activation du détecteur refusée : %s", candidate)
+            return False
+
+        previous_detector = self.yolo_detector
+        self.yolo_detector = new_detector
+        self.states["yolo"] = True
+        self.errors.pop("yolo", None)
+        self._active_detector_relpath = relative.as_posix()
+        self._use_gpu = gpu
+
+        if previous_detector is not None and previous_detector is not new_detector:
+            unload = getattr(previous_detector, "unload_model", None)
+            if callable(unload):
+                try:
+                    unload()
+                except Exception:
+                    logger.exception("Impossible de libérer l'ancien détecteur YOLO.")
+
+        return True
 
     def get_model_states(self) -> dict[str, bool]:
         return dict(self.states)
