@@ -153,6 +153,47 @@ class SettingsDialog(QDialog):
         author_layout.addWidget(self.author_edit)
         general_layout.addLayout(author_layout)
 
+        research_group = QGroupBox("Métadonnées de recherche")
+        research_layout = QVBoxLayout(research_group)
+        research_layout.setSpacing(8)
+
+        self.research_institution_edit = QLineEdit()
+        self.research_institution_edit.setPlaceholderText("Laboratoire, université ou institution")
+        institution_row = QHBoxLayout()
+        institution_row.addWidget(QLabel("Institution :"))
+        institution_row.addWidget(self.research_institution_edit)
+        research_layout.addLayout(institution_row)
+
+        self.research_project_edit = QLineEdit()
+        self.research_project_edit.setPlaceholderText("Nom ou identifiant du projet")
+        project_row = QHBoxLayout()
+        project_row.addWidget(QLabel("Projet :"))
+        project_row.addWidget(self.research_project_edit)
+        research_layout.addLayout(project_row)
+
+        self.research_dataset_edit = QLineEdit()
+        self.research_dataset_edit.setPlaceholderText("Nom, version ou provenance du jeu de données")
+        dataset_row = QHBoxLayout()
+        dataset_row.addWidget(QLabel("Jeu de données :"))
+        dataset_row.addWidget(self.research_dataset_edit)
+        research_layout.addLayout(dataset_row)
+
+        self.research_protocol_edit = QLineEdit()
+        self.research_protocol_edit.setPlaceholderText("Protocole, campagne ou référence expérimentale")
+        protocol_row = QHBoxLayout()
+        protocol_row.addWidget(QLabel("Protocole :"))
+        protocol_row.addWidget(self.research_protocol_edit)
+        research_layout.addLayout(protocol_row)
+
+        research_info = QLabel(
+            "Ces métadonnées sont conservées localement et ajoutées aux rapports PDF "
+            "pour faciliter la traçabilité des analyses."
+        )
+        research_info.setObjectName("muted")
+        research_info.setWordWrap(True)
+        research_layout.addWidget(research_info)
+        general_layout.addWidget(research_group)
+
         # ================================================================
         # SECTION 2 : Sauvegarde
         # ================================================================
@@ -1397,6 +1438,10 @@ class SettingsDialog(QDialog):
             "mode": self.get_mode(),
             "theme": self.get_theme(),
             "report_author": self.get_author(),
+            "research_institution": self.research_institution_edit.text().strip(),
+            "research_project": self.research_project_edit.text().strip(),
+            "research_dataset": self.research_dataset_edit.text().strip(),
+            "research_protocol": self.research_protocol_edit.text().strip(),
             "save_predictions": self.save_checkbox.isChecked(),
             "save_mode": self.get_save_mode(),
             "output_dir": self.folder_edit.text().strip(),
@@ -1465,6 +1510,14 @@ class SettingsDialog(QDialog):
                 self.set_theme(payload["theme"])
             if "report_author" in payload:
                 self.author_edit.setText(str(payload["report_author"]))
+            if "research_institution" in payload:
+                self.research_institution_edit.setText(str(payload["research_institution"]))
+            if "research_project" in payload:
+                self.research_project_edit.setText(str(payload["research_project"]))
+            if "research_dataset" in payload:
+                self.research_dataset_edit.setText(str(payload["research_dataset"]))
+            if "research_protocol" in payload:
+                self.research_protocol_edit.setText(str(payload["research_protocol"]))
             if "save_predictions" in payload:
                 self.save_checkbox.setChecked(bool(payload["save_predictions"]))
             if "save_mode" in payload:
@@ -1517,6 +1570,10 @@ class SettingsDialog(QDialog):
         self.set_mode("fish")
         self.set_theme("dark")
         self.author_edit.setText("Vision Lab")
+        self.research_institution_edit.clear()
+        self.research_project_edit.clear()
+        self.research_dataset_edit.clear()
+        self.research_protocol_edit.clear()
         self.save_checkbox.setChecked(False)
         self.save_mode_combo.setCurrentIndex(0)
         self.folder_edit.setText("output")
@@ -1935,6 +1992,14 @@ class SettingsDialog(QDialog):
 
     def get_author(self):
         return self.author_edit.text().strip() or "Vision Lab"
+
+    def get_research_metadata(self):
+        return {
+            "institution": self.research_institution_edit.text().strip(),
+            "project": self.research_project_edit.text().strip(),
+            "dataset": self.research_dataset_edit.text().strip(),
+            "protocol": self.research_protocol_edit.text().strip(),
+        }
 
     def get_buffer_enabled(self):
         return self.buffer_enabled_checkbox.isChecked()
