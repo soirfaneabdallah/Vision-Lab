@@ -38,6 +38,7 @@ from PySide6.QtGui import QAction
 
 from PySide6.QtGui import QMouseEvent, QColor
 from fishid.core.analysis_manager import AnalysisDataManager
+from fishid.core.publication import build_publication_figure
 from fishid.utils import load_svg_icon
 # Palette de couleurs (agrandie)
 COLORS = [
@@ -162,6 +163,13 @@ class TemporalAnalysisWidget(QWidget):
         """)
         self.btn_export_csv.clicked.connect(self._export_csv)
         toolbar.addWidget(self.btn_export_csv)
+
+        self.btn_export_publication = QPushButton("Publication")
+        self.btn_export_publication.setToolTip(
+            "Créer une figure scientifique sur fond blanc (PDF, SVG ou PNG haute résolution)"
+        )
+        self.btn_export_publication.clicked.connect(self._export_publication_figure)
+        toolbar.addWidget(self.btn_export_publication)
 
         # Séparateur visuel
         separator = QFrame()
@@ -409,6 +417,73 @@ class TemporalAnalysisWidget(QWidget):
             df = self._mgr.get_temporal_data(interval_sec=self._interval_sec)
             df.to_csv(path, index=False)
             QMessageBox.information(self, "Export réussi", f"Données sauvegardées : {path}")
+
+    def _export_publication_figure(self):
+        """Exporte la sélection courante dans un style clair adapté aux publications."""
+        if not self._mgr or not self._mgr.has_data:
+            QMessageBox.warning(self, "Aucune donnée", "Aucune donnée à publier.")
+            return
+
+        selected = self._selected_species()
+        if not selected:
+            QMessageBox.warning(self, "Aucune classe", "Sélectionnez au moins une espèce ou classe.")
+            return
+
+        data = self._mgr.get_temporal_data(interval_sec=self._interval_sec).copy()
+        data = data[
+            (data["time_bin"] >= self._time_min)
+            & (data["time_bin"] <= self._time_max)
+            & (data["class_name"].isin(selected))
+        ]
+        if data.empty:
+            QMessageBox.warning(self, "Aucune donnée", "La sélection ne contient aucune observation.")
+            return
+
+        default_name = f"visionlab_figure_{datetime.now():%Y%m%d_%H%M%S}.pdf"
+        path, selected_filter = QFileDialog.getSaveFileName(
+            self,
+            "Exporter une figure scientifique",
+            default_name,
+            "PDF vectoriel (*.pdf);;SVG vectoriel (*.svg);;PNG haute résolution (*.png)",
+        )
+        if not path:
+            return
+
+        suffix = os.path.splitext(path)[1].lower()
+        if not suffix:
+            suffix = ".pdf" if "PDF" in selected_filter else ".svg" if "SVG" in selected_filter else ".png"
+            path += suffix
+        if suffix not in {".pdf", ".svg", ".png"}:
+            QMessageBox.warning(self, "Format non pris en charge", "Choisissez PDF, SVG ou PNG.")
+            return
+
+        figure = None
+        try:
+            figure = build_publication_figure(
+                data,
+                plot_type=self._current_plot_type,
+                selected_classes=selected,
+                title="Temporal distribution of observations",
+                interval_label=f"Elapsed time (s; aggregation = {self._interval_sec} s)",
+            )
+            figure.savefig(
+                path,
+                dpi=600,
+                bbox_inches="tight",
+                facecolor="white",
+                metadata={"Creator": "Vision Lab", "Title": "Scientific observation analysis"},
+            )
+            QMessageBox.information(
+                self,
+                "Figure exportée",
+                f"Figure scientifique enregistrée :\\n{path}\\n\\n"
+                "PDF/SVG : format vectoriel. PNG : 600 DPI.",
+            )
+        except (OSError, ValueError, RuntimeError) as exc:
+            QMessageBox.critical(self, "Échec de l'export", str(exc))
+        finally:
+            if figure is not None:
+                figure.clear()
 
     # ----------------------------------------------------------------------
     # Rafraîchissement et dessin
