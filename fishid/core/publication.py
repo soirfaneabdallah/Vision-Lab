@@ -78,7 +78,15 @@ def build_publication_figure(
     colors = {name: PALETTE[i % len(PALETTE)] for i, name in enumerate(pivot.columns)}
     kind = str(plot_type or "line").lower()
 
-    if kind == "bar":
+    if kind == "class_bar":
+        totals = frame.groupby("class_name")["count"].sum().sort_values(ascending=False)
+        bar_colors = [colors[name] for name in totals.index]
+        bars = ax.bar([str(name) for name in totals.index], totals.values,
+                      color=bar_colors, width=0.72, edgecolor="white", linewidth=0.6)
+        ax.bar_label(bars, padding=3, fontsize=8)
+        ax.set_xlabel("Class")
+        ax.tick_params(axis="x", rotation=25)
+    elif kind == "bar":
         pivot.plot(kind="bar", ax=ax, color=[colors[c] for c in pivot.columns], width=0.82)
         ax.set_xlabel(interval_label)
     elif kind == "area":
