@@ -154,7 +154,7 @@ def build_publication_figure(
             ax.spines["top"].set_visible(False)
             ax.spines["right"].set_visible(False)
             ax.tick_params(colors="#333333")
-            if len(pivot.columns) > 1 and kind not in {"box"}:
+            if len(pivot.columns) > 1 and kind not in {"box", "class_bar"}:
                 ax.legend(frameon=False, loc="best", ncol=1)
 
         ax.set_title(str(title), loc="left", pad=12, fontweight="semibold")
