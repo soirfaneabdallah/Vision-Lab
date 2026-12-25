@@ -122,7 +122,6 @@ def parse_ultralytics_model_index(html: str) -> dict[str, Any]:
 
     header = [cell.lower() for cell in chosen[0]]
     models = []
-    all_text = " ".join(parser._all_text).lower()
     for cells in chosen[1:]:
         if len(cells) < 3:
             continue
@@ -134,9 +133,6 @@ def parse_ultralytics_model_index(html: str) -> dict[str, Any]:
         modes = _clean(row.get("modes", ""))
         use_case = _clean(row.get("choose it for", row.get("choose it for ", "")))
         status, availability_note = _availability(name, tasks, modes, "")
-        if name.upper() == "YOLO27" and "coming soon" in all_text:
-            status = "preview"
-            availability_note = "Annoncé en aperçu ; poids non publiés et prise en charge non disponible."
         slug = _slug(name)
         checkpoint_prefixes = {
             "YOLO26": "yolo26",
