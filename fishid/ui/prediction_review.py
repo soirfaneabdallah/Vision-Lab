@@ -148,7 +148,8 @@ class PredictionReviewDialog(QDialog):
             "sont conservées séparément : les résultats originaux du modèle ne sont jamais écrasés. "
             "Vous pouvez signaler un faux positif, corriger une classe ou une boîte, parcourir "
             "toutes les frames analysées et ajouter les objets manqués par le modèle. "
-            "Les frames sources sont conservées sur disque pour permettre cette vérification."
+            "Les frames sources sont conservées dans output/review_frames ; l'espace disque "
+            "utilisé augmente avec la durée et la résolution des vidéos."
         )
         description.setWordWrap(True)
         layout.addWidget(description)
