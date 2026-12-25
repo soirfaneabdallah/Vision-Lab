@@ -120,10 +120,10 @@ class SettingsDialog(QDialog):
         mode_layout.addStretch()
         self.mode_group = QButtonGroup(self)
         self.mode_group.setExclusive(True)
-        self.mode_fish_button = QPushButton("🐟  Poissons")
+        self.mode_fish_button = QPushButton("Poissons")
         self.mode_fish_button.setObjectName("modeChoice")
         self.mode_fish_button.setCheckable(True)
-        self.mode_waste_button = QPushButton("♻  Déchets")
+        self.mode_waste_button = QPushButton("Déchets")
         self.mode_waste_button.setObjectName("modeChoice")
         self.mode_waste_button.setCheckable(True)
         self.mode_group.addButton(self.mode_fish_button, 0)
@@ -1288,17 +1288,7 @@ class SettingsDialog(QDialog):
         self.settings_stack = QStackedWidget()
 
         for group, page_title, description in sections:
-            nav_symbols = {
-                "Général": "◉",
-                "Analyse et classification": "⌁",
-                "Lecture et performances": "▤",
-                "Stockage et sauvegarde": "▣",
-                "Accélération matérielle": "⚡",
-                "Centre de modèles": "◇",
-            }
-            item = QListWidgetItem(
-                f"{nav_symbols.get(page_title, '·')}   {page_title}"
-            )
+            item = QListWidgetItem(page_title)
             item.setToolTip(description)
             item.setData(Qt.UserRole, f"{page_title} {description}".casefold())
             self.settings_menu.addItem(item)
