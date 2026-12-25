@@ -33,14 +33,14 @@ class DatasetStudioDialog(QDialog):
         self.session_prefix = str(session_prefix or "session")
         self.project = str(project or "")
         self.research_metadata = dict(research_metadata or {})
-        self.review_path = Path(self.output_dir) / "reviews" / f"{self.session_prefix}_human_review.json"
+        self.review_path = Path(self.output_dir) / "annotations" / "annotations.json"
 
         layout = QVBoxLayout(self)
         title = QLabel("Construire et partager des jeux de données")
         title.setStyleSheet("font-size:20px;font-weight:700;")
         layout.addWidget(title)
         intro = QLabel(
-            "Les datasets sont construits à partir des annotations humaines vérifiées. "
+            "Les datasets sont construits à partir des annotations humaines du lecteur et des images importées. "
             "Les éléments non vérifiés ou incertains sont exclus. Les partitions sont "
             "séparées par image source pour limiter les fuites entre entraînement, validation et test."
         )
@@ -127,8 +127,8 @@ class DatasetStudioDialog(QDialog):
     def _refresh_source_status(self):
         if not self.review_path.is_file():
             self.source_label.setText(
-                f"Aucun fichier de vérification trouvé : {self.review_path}. "
-                "Vérifiez d'abord des prédictions dans l'atelier de revue."
+                f"Aucune annotation disponible : {self.review_path}. "
+                "Importez une image ou annotez une frame depuis le lecteur vidéo."
             )
             self.build_button.setEnabled(False)
             return

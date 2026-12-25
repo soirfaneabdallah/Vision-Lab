@@ -291,6 +291,11 @@ class _VideoCanvas(QWidget):
                     f"{float(getattr(detection, 'confidence', 0.0) or 0.0):.0%}"
                 ),
                 "confidence": float(getattr(detection, "confidence", 0.0) or 0.0),
+                "prediction_id": str(getattr(detection, "prediction_id", "") or ""),
+                "frame_idx": int(getattr(detection, "frame_idx", 0) or 0),
+                "timestamp_ms": int(getattr(detection, "timestamp_ms", 0) or 0),
+                "frame_width": int(getattr(detection, "frame_width", 0) or 0),
+                "frame_height": int(getattr(detection, "frame_height", 0) or 0),
                 "source": "prediction",
                 "model_prediction": {
                     "class_id": int(getattr(detection, "class_id", -1)),

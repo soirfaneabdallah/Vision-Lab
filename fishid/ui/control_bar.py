@@ -67,6 +67,11 @@ def create_control_bar(parent, icon_color):
     action_single.setToolTip("Ouvrir une image (JPEG, PNG, BMP) et l'analyser avec l'IA")
     action_single.triggered.connect(parent._on_analyze_single_image)
 
+    action_annotate_image = mosaic_menu.addAction("  Importer une image à annoter")
+    action_annotate_image.setIcon(load_svg_icon("image_single.svg", icon_color, 18))
+    action_annotate_image.setToolTip("Ouvrir une image et dessiner manuellement ses boîtes sans lancer l'IA")
+    action_annotate_image.triggered.connect(parent._on_import_image_for_annotation)
+
     mosaic_menu.addSeparator()
 
     action_folder = mosaic_menu.addAction("  Analyser un dossier d'images")
@@ -169,17 +174,9 @@ def create_control_bar(parent, icon_color):
     parent.btn_analysis.setMenu(analysis_menu)
     layout.addWidget(parent.btn_analysis)
 
-    # Bouton Correction manuelle
-    parent.btn_manual_review = QPushButton()
-    parent.btn_manual_review.setIcon(load_svg_icon("edit.svg", icon_color, 24))
-    parent.btn_manual_review.setToolTip("Vérifier et annoter toutes les prédictions")
-    parent.btn_manual_review.setFixedSize(40, 40)
-    parent.btn_manual_review.setObjectName("controlButton")
-    parent.btn_manual_review.clicked.connect(parent._open_manual_review)
-    layout.addWidget(parent.btn_manual_review)
-
     # ========== STOCKER LES RÉFÉRENCES ==========
     parent.mosaic_single_action = action_single
+    parent.mosaic_annotate_image_action = action_annotate_image
     parent.mosaic_folder_action = action_folder
     parent.mosaic_menu = mosaic_menu
     
@@ -204,7 +201,6 @@ def update_control_bar_icons(parent, icon_color):
         ('btn_stop', 'stop.svg'),
         ('btn_settings', 'settings.svg'),
         ('btn_toggle_detections', 'detections.svg'),
-        ('btn_manual_review', 'edit.svg'),
         ('btn_mosaic', 'mosaic.svg'),
         ('btn_analysis', 'chart_line.svg'),
     ]
@@ -232,6 +228,8 @@ def update_control_bar_icons(parent, icon_color):
     # Mettre à jour les icônes du menu mosaïque
     if hasattr(parent, 'mosaic_single_action'):
         parent.mosaic_single_action.setIcon(load_svg_icon("image_single.svg", icon_color, 18))
+    if hasattr(parent, 'mosaic_annotate_image_action'):
+        parent.mosaic_annotate_image_action.setIcon(load_svg_icon("image_single.svg", icon_color, 18))
     if hasattr(parent, 'mosaic_folder_action'):
         parent.mosaic_folder_action.setIcon(load_svg_icon("image_folder.svg", icon_color, 18))
     

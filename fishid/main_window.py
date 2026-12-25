@@ -3,12 +3,9 @@
 from __future__ import annotations
 
 import datetime
-import json
 import logging
 import os
 import sys
-import tempfile
-import uuid
 
 import cv2
 
@@ -62,6 +59,7 @@ from fishid.controllers.video_timeline import VideoTimeline
 from fishid.core.ecology import analyse, to_history_stats
 from fishid.core.image_stitcher import StitcherWorker
 from fishid.core.analysis_manager import AnalysisDataManager
+from fishid.core.annotation_store import AnnotationStore
 
 
 os.environ["OPENCV_LOG_LEVEL"] = "OFF"
@@ -104,6 +102,7 @@ class FishIDApp(QMainWindow):
 
         # Objets métier.
         self.duplicate_checker = DuplicateChecker(output_dir=output_dir)
+        self.annotation_store = AnnotationStore(output_dir)
         self.session_history = SessionHistory(base_path=output_dir)
         saved_detector = str(
             self.app_settings.get("active_detector_model", "") or ""
@@ -483,50 +482,6 @@ class FishIDApp(QMainWindow):
     def _show_settings_dialog(self):
         self._show_settings()
 
-    def _open_manual_review(self):
-        """Ouvre la revue de toutes les prédictions de la session courante."""
-        from fishid.ui.prediction_review import PredictionReviewDialog
-
-        # Une revue manuelle ne doit jamais concurrencer le traitement vidéo.
-        if self.video_handler.is_playing:
-            if not self.video_handler.pause_processing():
-                QMessageBox.warning(
-                    self,
-                    "Mise en pause impossible",
-                    "Le traitement n'a pas pu être suspendu. Réessayez avant d'ouvrir la revue.",
-                )
-                return
-            self.player_controls.update_play_pause_icon()
-            self.app_status.set_ready(
-                "Traitement en pause — vous pouvez vérifier et corriger les prédictions."
-            )
-
-        detections = list(self.video_handler.detections_history or [])
-        if not detections:
-            QMessageBox.information(
-                self,
-                "Aucune prédiction",
-                "Aucune prédiction n'est disponible dans cette session. "
-                "Lancez une analyse avant d'ouvrir la revue scientifique.",
-            )
-            return
-
-        # La revue est non destructive : les annotations humaines sont stockées
-        # séparément des sorties originales du modèle.
-        class_names = sorted({
-            str(getattr(item, "class_name", ""))
-            for item in detections
-            if getattr(item, "class_name", "")
-        })
-        dialog = PredictionReviewDialog(
-            self,
-            detections,
-            self.duplicate_checker.output_dir,
-            self.video_handler.session_prefix,
-            class_names=class_names,
-        )
-        dialog.exec()
-
     def _change_output_dir(self):
         path = QFileDialog.getExistingDirectory(self, "Choisir le dossier de sortie")
         if path:
@@ -903,8 +858,11 @@ class FishIDApp(QMainWindow):
             QMessageBox.StandardButton.Yes,
         )
 
+        self.video_handler.new_session()
+        self.video_handler.current_source_name = os.path.basename(path)
+        self.video_handler.last_frame = image.copy()
+        self.video_handler.current_frame_idx = 0
         if reply == QMessageBox.StandardButton.Yes:
-            self.video_handler.new_session()
             self.video_handler.process_single_image(image, path)
 
     def _show_temporal_graph(self):
@@ -1040,53 +998,59 @@ class FishIDApp(QMainWindow):
         )
 
     def _save_live_annotation(self, annotation: dict):
-        """Persiste les corrections du lecteur sans modifier les prédictions sources."""
+        """Archive la frame, les coordonnées XYXY, le crop de classe et le label YOLO."""
         if not isinstance(annotation, dict):
             return
+        frame = getattr(self.video_handler, "last_frame", None)
+        if frame is None:
+            logger.warning("Annotation ignorée : aucune frame source disponible.")
+            return
         session = str(self.video_handler.session_prefix or "session_unknown")
-        review_dir = os.path.join(self.duplicate_checker.output_dir, "reviews")
-        path = os.path.join(review_dir, f"{session}_live_annotations.json")
-        annotation_id = str(annotation.get("id") or annotation.get("prediction_id") or "")
-        if not annotation_id:
-            annotation_id = f"manual:{uuid.uuid4().hex}"
-        frame_idx = int(getattr(self.video_handler, "current_frame_idx", 0) or 0)
-        record = {
-            "annotation_id": annotation_id,
-            "session_prefix": session,
-            "frame_idx": frame_idx,
-            "timestamp_ms": int(frame_idx / max(float(self.video_handler.fps or 1.0), 1.0) * 1000),
-            "frame_width": int(annotation.get("frame_width", 0) or 0),
-            "frame_height": int(annotation.get("frame_height", 0) or 0),
-            "bbox": list(annotation.get("bbox", []) or []),
-            "model_prediction": annotation.get("model_prediction"),
-            "human_annotation": {
-                "class_name": str(annotation.get("human_label") or annotation.get("label") or "").strip(),
-                "bbox": list(annotation.get("bbox", []) or []),
-                "status": str(annotation.get("status") or ("corrected" if annotation.get("source") == "prediction" else "missed_detection")),
-            },
-            "reviewed_at": datetime.datetime.now().astimezone().isoformat(),
-        }
+        frame_idx = int(annotation.get("frame_idx", getattr(self.video_handler, "current_frame_idx", 0)) or 0)
+        timestamp_ms = int(annotation.get(
+            "timestamp_ms",
+            frame_idx / max(float(self.video_handler.fps or 1.0), 1.0) * 1000,
+        ))
         try:
-            os.makedirs(review_dir, exist_ok=True)
-            try:
-                existing = json.loads(open(path, "r", encoding="utf-8").read())
-                if not isinstance(existing, dict):
-                    existing = {}
-            except FileNotFoundError:
-                existing = {}
-            existing[annotation_id] = record
-            fd, temporary = tempfile.mkstemp(prefix="visionlab_live_review_", suffix=".tmp", dir=review_dir)
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                    json.dump(existing, stream, ensure_ascii=False, indent=2)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(temporary, path)
-            finally:
-                if os.path.exists(temporary):
-                    os.remove(temporary)
+            record = self.annotation_store.save(
+                session_prefix=session, frame_idx=frame_idx,
+                timestamp_ms=timestamp_ms, frame=frame, annotation=annotation,
+            )
+            self.app_status.set_ready(
+                f"Annotation enregistrée · {record['human_annotation']['class_name']} · frame {frame_idx}"
+            )
         except (OSError, ValueError, TypeError):
-            logger.exception("Échec de sauvegarde d'une annotation du lecteur vidéo.")
+            logger.exception("Échec d'archivage de l'annotation.")
+            QMessageBox.warning(
+                self, "Annotation non enregistrée",
+                "La boîte reste affichée, mais son image ou ses coordonnées n'ont pas pu être archivées. "
+                "Vérifiez le dossier de sortie et réessayez.",
+            )
+
+    def _on_import_image_for_annotation(self):
+        """Charge une image source sans inférence afin de dessiner ses annotations."""
+        self._stop_processing()
+        self.camera_handler.stop_remote_camera()
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Importer une image à annoter", "",
+            "Images (*.jpg *.jpeg *.png *.bmp *.tif *.tiff);;Tous les fichiers (*.*)",
+        )
+        if not path:
+            return
+        image = cv2.imread(path)
+        if image is None:
+            QMessageBox.critical(self, "Image illisible", f"Impossible de lire : {path}")
+            return
+        self.video_handler.new_session()
+        self.video_handler.current_source_name = os.path.basename(path)
+        self.video_handler.current_frame_idx = 0
+        self.video_handler.last_frame = image.copy()
+        self.video_handler.last_annotated_frame = image.copy()
+        self.viewer.set_frame(image)
+        self.viewer.set_detection_overlays([])
+        self.app_status.set_ready(
+            f"Image prête à annoter : {os.path.basename(path)}. Activez « Annoter »."
+        )
 
     def _show_analytics_dashboard(self):
         """Ouvre le tableau de bord scientifique de la session courante."""

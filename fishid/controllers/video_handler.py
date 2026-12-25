@@ -1096,6 +1096,7 @@ class VideoHandler(QObject):
         self._tracker, self._segment = None, self._segment + 1
         self._frame_counter += 1
         frame_idx = self._frame_counter
+        self.current_frame_idx = int(frame_idx)
         annotated, observations = self._analyse_frame(image.copy(), frame_idx)
         self._attach_review_provenance(image, frame_idx, observations)
         self.current_reader = previous
