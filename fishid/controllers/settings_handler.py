@@ -280,6 +280,15 @@ class SettingsHandler:
             dialog.get_performance_monitoring_enabled()
         )
 
+        # Mémorise le modèle externe choisi comme candidat de recherche.
+        # Cette préférence ne change pas le détecteur réellement chargé.
+        if dialog.selected_external_model:
+            self.app_settings["model_center_candidate"] = (
+                dialog.selected_external_model.get("id")
+                if isinstance(dialog.selected_external_model, dict)
+                else str(dialog.selected_external_model)
+            )
+
         new_folder = dialog.folder_edit.text().strip()
 
         if new_folder:
