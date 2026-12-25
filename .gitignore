@@ -23,7 +23,9 @@ fishid/ui/__pycache__/
 venv/
 env/
 .env
-.venv
+.env.*
+!.env.example
+.venv/
 
 # Fichiers de logs et temporaires
 *.log
@@ -45,6 +47,7 @@ build/
 # Fichiers de données (si vous en avez)
 *.db
 *.sqlite
+*.sqlite3
 
 # Fichiers de sauvegarde
 *.bak
