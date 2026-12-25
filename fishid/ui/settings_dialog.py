@@ -842,32 +842,32 @@ class SettingsDialog(QDialog):
                 (
                     general_group,
                     "Général",
-                    "Mode d’analyse, apparence et auteur des rapports",
-                ),
-                (
-                    save_group,
-                    "Sauvegarde",
-                    "Images de prédiction, dossier de sortie et espace disque",
+                    "Mode Poissons / Déchets, thème et identité des rapports",
                 ),
                 (
                     analysis_group,
-                    "Analyse",
+                    "Analyse et classification",
                     "Fréquence d'analyse et seuils de confiance / anomalie",
                 ),
                 (
                     buffer_group,
-                    "Pré-traitement",
+                    "Lecture et performances",
                     "Préchargement des images pour fluidifier la lecture",
                 ),
                 (
+                    save_group,
+                    "Stockage et sauvegarde",
+                    "Images de prédiction, dossier de sortie et espace disque",
+                ),
+                (
                     advanced_group,
-                    "Matériel",
-                    "Accélération de l’inférence et surveillance",
+                    "Accélération matérielle",
+                    "GPU, surveillance des performances et disponibilité du matériel",
                 ),
                 (
                     models_group,
-                    "Modèles",
-                    "Bibliothèque, état des pipelines et installation des modèles Vision Lab",
+                    "Centre de modèles",
+                    "Bibliothèque locale, pipelines métier, compatibilité et publications",
                 ),
             ),
         )
