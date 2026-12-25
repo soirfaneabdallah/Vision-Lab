@@ -69,6 +69,7 @@ class DatasetBuilderTests(unittest.TestCase):
                     test_ratio=0.2,
                     seed=7,
                     license_name="CC BY 4.0",
+                    research_metadata={"institution": "Université des Comores", "protocol": "Transect côtier"},
                 )
                 self.assertTrue(archive.is_file())
                 self.assertEqual(manifest["format"], "vision-lab-dataset")
@@ -76,6 +77,8 @@ class DatasetBuilderTests(unittest.TestCase):
                 self.assertEqual(manifest["classes"], ["can", "plastic"])
                 self.assertEqual(manifest["excluded_records"], 1)
                 self.assertTrue(manifest["model_predictions_preserved"])
+                self.assertEqual(manifest["research_metadata"]["institution"], "Université des Comores")
+                self.assertEqual(manifest["research_metadata"]["protocol"], "Transect côtier")
                 self.assertGreater(manifest["image_counts"]["train"], 0)
                 self.assertGreater(manifest["annotation_counts"]["train"], 0)
 
