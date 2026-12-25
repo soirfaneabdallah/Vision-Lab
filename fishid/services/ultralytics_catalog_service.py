@@ -32,6 +32,8 @@ class _ModelIndexParser(HTMLParser):
         self._text: list[str] = []
         self._all_text: list[str] = []
         self._links: list[tuple[str, str]] = []
+        self._heading = None
+        self.headings = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
@@ -43,13 +45,20 @@ class _ModelIndexParser(HTMLParser):
             self._row = []
         elif self._table_depth == 1 and tag in {"td", "th"}:
             self._cell = []
+        elif tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+            self._heading = []
         elif tag == "a":
             self._capture = True
             self._text = []
             self._link_href = attrs.get("href", "")
 
     def handle_endtag(self, tag):
-        if tag == "a" and self._capture:
+        if tag in {"h1", "h2", "h3", "h4", "h5", "h6"} and self._heading is not None:
+            heading_text = _clean("".join(self._heading))
+            if heading_text:
+                self.headings.append(heading_text)
+            self._heading = None
+        elif tag == "a" and self._capture:
             label = _clean("".join(self._text))
             if label:
                 self._links.append((label, getattr(self, "_link_href", "")))
@@ -71,6 +80,8 @@ class _ModelIndexParser(HTMLParser):
         self._all_text.append(text)
         if self._capture:
             self._text.append(text)
+        if self._heading is not None:
+            self._heading.append(text)
         if self._cell is not None:
             self._cell.append(text)
 
