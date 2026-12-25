@@ -1,6 +1,7 @@
 """Dashboard scientifique FishID : synthèse, abondance et export des observations."""
 from __future__ import annotations
 
+import os
 import csv
 from datetime import datetime
 from pathlib import Path
