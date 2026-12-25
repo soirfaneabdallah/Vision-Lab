@@ -146,6 +146,25 @@ class AnalyticsDashboard(QDialog):
         data_layout.addWidget(self.data_table)
         self.tabs.addTab(self.data_page, "Données descriptives")
 
+        self.morphometry_page = _FigurePage()
+        self.tabs.addTab(self.morphometry_page, "Morphométrie")
+        self.quality_page = QWidget()
+        quality_layout = QVBoxLayout(self.quality_page)
+        self.quality_note = QLabel()
+        self.quality_note.setWordWrap(True)
+        quality_layout.addWidget(self.quality_note)
+        self.quality_table = QTableWidget(0, 3)
+        self.quality_table.setHorizontalHeaderLabels(["Indicateur / classe réelle", "Classe prédite", "Effectif"])
+        self.quality_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.quality_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.quality_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.quality_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.quality_table.setAlternatingRowColors(True)
+        quality_layout.addWidget(self.quality_table)
+        self.tabs.addTab(self.quality_page, "Qualité et erreurs")
+        self.calibration_page = _FigurePage()
+        self.tabs.addTab(self.calibration_page, "Calibration")
+
         footer = QHBoxLayout()
         self.meta = QLabel("Les indicateurs sont recalculés à partir des données disponibles.")
         self.meta.setStyleSheet("color:#8299B3;font-size:10px;")
@@ -185,6 +204,12 @@ class AnalyticsDashboard(QDialog):
             self.confusion_page.canvas.draw()
             self.metrics_table.setRowCount(0)
             self.data_table.setRowCount(0)
+            self.quality_table.setRowCount(0)
+            self.morphometry_page.figure.clear()
+            self.morphometry_page.canvas.draw()
+            self.quality_note.setText("Aucune donnée disponible.")
+            self.calibration_page.figure.clear()
+            self.calibration_page.canvas.draw()
             self.metrics_note.setText("La matrice de confusion nécessite des annotations humaines liées à une prédiction du modèle.")
             return
 
@@ -224,6 +249,8 @@ class AnalyticsDashboard(QDialog):
             f"Unité : une boîte observée (non un individu unique si aucun identifiant de suivi n'existe). "
             f"Durée couverte : {duration:.2f} s. Les surfaces sont calculées à partir des rectangles XYXY."
         )
+        self._refresh_morphometry(df, classes)
+        self._refresh_quality(df)
 
         self.overview_page.figure.clear()
         ax = self.overview_page.figure.add_subplot(111)
@@ -248,6 +275,7 @@ class AnalyticsDashboard(QDialog):
         matrix = getattr(self.manager, "confusion_matrix", pd.DataFrame())
         evaluation = getattr(self.manager, "df_evaluation", pd.DataFrame())
         self.confusion_page.figure.clear()
+        self._refresh_calibration(evaluation)
         if matrix is None or matrix.empty:
             self.confusion_page.figure.text(
                 .5, .55, "Matrice indisponible : aucune paire prédiction / vérité terrain.",
@@ -291,6 +319,113 @@ class AnalyticsDashboard(QDialog):
             "mAP/IoU et courbes ROC/PR restent indisponibles tant que toutes les boîtes de référence "
             "et les scores par classe ne sont pas enregistrés."
         )
+
+    def _refresh_morphometry(self, df, classes):
+        figure = self.morphometry_page.figure
+        figure.clear()
+        scatter_ax, box_ax = figure.subplots(1, 2)
+        valid = df.dropna(subset=["object_width", "object_height", "bbox_area"])
+        palette = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9"]
+        for index, name in enumerate(classes):
+            subset = valid[valid.class_name == name]
+            if not subset.empty:
+                scatter_ax.scatter(
+                    subset.object_width, subset.object_height, s=22, alpha=.65,
+                    label=str(name), color=palette[index % len(palette)],
+                    edgecolors="white", linewidths=.25,
+                )
+        scatter_ax.set_title("Dimensions des boîtes")
+        scatter_ax.set_xlabel("Largeur (pixels)")
+        scatter_ax.set_ylabel("Hauteur (pixels)")
+        scatter_ax.grid(True, linestyle="--", alpha=.35)
+        area_groups = [
+            valid.loc[valid.class_name == name, "bbox_area"].to_numpy(dtype=float)
+            for name in classes
+        ]
+        area_groups = [values for values in area_groups if values.size]
+        area_labels = [name for name in classes if not valid.loc[valid.class_name == name, "bbox_area"].empty]
+        if area_groups:
+            box_ax.boxplot(area_groups, tick_labels=area_labels, showfliers=False)
+            box_ax.tick_params(axis="x", rotation=35)
+        box_ax.set_title("Distribution des surfaces")
+        box_ax.set_xlabel("Classe")
+        box_ax.set_ylabel("Surface (pixels²)")
+        box_ax.grid(axis="y", linestyle="--", alpha=.35)
+        if len(classes) > 1:
+            scatter_ax.legend(frameon=False, fontsize=7)
+        figure.tight_layout()
+        self.morphometry_page.canvas.draw()
+
+    def _refresh_quality(self, df):
+        self.quality_table.setRowCount(0)
+        rows = [
+            ("Observations totales", "—", len(df)),
+            ("Prédictions non corrigées", "—", int((df.source == "model").sum())),
+            ("Prédictions validées/corrigées", "—", int((df.source == "human_validated").sum())),
+            ("Annotations manuelles", "—", int((df.source == "human").sum())),
+            ("Observations sans piste", "—", int(df.track_key.isna().sum())),
+            ("Scores de confiance absents", "—", int(pd.to_numeric(df.confidence, errors="coerce").isna().sum())),
+        ]
+        for status, count in df.annotation_status.dropna().astype(str).value_counts().items():
+            rows.append((f"Statut : {status}", "—", int(count)))
+        evaluation = getattr(self.manager, "df_evaluation", pd.DataFrame())
+        if not evaluation.empty:
+            errors = evaluation[evaluation.y_true != evaluation.y_pred]
+            if not errors.empty:
+                pairs = errors.groupby(["y_true", "y_pred"]).size().sort_values(ascending=False)
+                for (true_name, predicted_name), count in pairs.items():
+                    rows.append((str(true_name), str(predicted_name), int(count)))
+        for values in rows:
+            row = self.quality_table.rowCount()
+            self.quality_table.insertRow(row)
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                if column == 2:
+                    item.setTextAlignment(Qt.AlignCenter)
+                self.quality_table.setItem(row, column, item)
+        self.quality_note.setText(
+            "Contrôle de qualité des données et principales confusions de classification. "
+            "Les lignes de confusion indiquent classe de référence, classe prédite et nombre d'erreurs."
+        )
+
+    def _refresh_calibration(self, evaluation):
+        figure = self.calibration_page.figure
+        figure.clear()
+        ax = figure.add_subplot(111)
+        if evaluation is None or evaluation.empty:
+            ax.text(.5, .5, "Calibration indisponible : aucune prédiction évaluée.",
+                    ha="center", va="center", transform=ax.transAxes)
+        else:
+            scores = pd.to_numeric(evaluation.confidence, errors="coerce")
+            valid = evaluation[scores.between(0, 1)].copy()
+            valid["confidence"] = scores[scores.between(0, 1)]
+            valid["correct"] = (valid.y_true == valid.y_pred).astype(float)
+            if len(valid) < 2:
+                ax.text(.5, .5, "Scores de confiance insuffisants pour la calibration.",
+                        ha="center", va="center", transform=ax.transAxes)
+            else:
+                valid["bin"] = pd.cut(valid.confidence, bins=np.linspace(0, 1, 11),
+                                      include_lowest=True, duplicates="drop")
+                calibration = valid.groupby("bin", observed=True).agg(
+                    confidence=("confidence", "mean"),
+                    accuracy=("correct", "mean"), n=("correct", "size"),
+                ).dropna()
+                ax.plot([0, 1], [0, 1], "--", color="#777777", label="Calibration parfaite")
+                if not calibration.empty:
+                    ax.plot(calibration.confidence, calibration.accuracy, "o-",
+                            color="#0072B2", label="Confiance observée")
+                    for _, item in calibration.iterrows():
+                        ax.annotate(str(int(item.n)), (item.confidence, item.accuracy),
+                                    xytext=(4, 4), textcoords="offset points", fontsize=7)
+                ax.set_xlim(0, 1)
+                ax.set_ylim(0, 1)
+                ax.legend(frameon=False)
+                ax.set_title("Calibration des scores top-1")
+                ax.set_xlabel("Confiance moyenne du modèle")
+                ax.set_ylabel("Proportion de prédictions correctes")
+                ax.grid(True, linestyle="--", alpha=.35)
+        figure.tight_layout()
+        self.calibration_page.canvas.draw()
 
     def _toggle_normalization(self, checked):
         self.normalized = bool(checked)
