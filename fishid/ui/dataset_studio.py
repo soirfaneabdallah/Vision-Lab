@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -59,17 +60,17 @@ class DatasetStudioDialog(QDialog):
         form.addRow("Type de dataset", self.task_combo)
 
         self.validation_ratio = QDoubleSpinBox()
-        self.validation_ratio.setRange(0.0, 0.45)
+        self.validation_ratio.setRange(0.0, 45.0)
         self.validation_ratio.setSingleStep(0.05)
-        self.validation_ratio.setValue(0.15)
+        self.validation_ratio.setValue(15.0)
         self.validation_ratio.setSuffix(" %")
         self.validation_ratio.setToolTip("Proportion de validation (0 à 0,45).")
         form.addRow("Validation", self.validation_ratio)
 
         self.test_ratio = QDoubleSpinBox()
-        self.test_ratio.setRange(0.0, 0.45)
+        self.test_ratio.setRange(0.0, 45.0)
         self.test_ratio.setSingleStep(0.05)
-        self.test_ratio.setValue(0.15)
+        self.test_ratio.setValue(15.0)
         self.test_ratio.setSuffix(" %")
         self.test_ratio.setToolTip("Proportion de test (0 à 0,45).")
         form.addRow("Test", self.test_ratio)
@@ -89,7 +90,6 @@ class DatasetStudioDialog(QDialog):
             "Je confirme disposer des droits et autorisations nécessaires pour partager "
             "les images, les annotations et les métadonnées de ce dataset."
         )
-        self.consent.setWordWrap(True)
         layout.addWidget(self.consent)
 
         warning = QLabel(
@@ -148,7 +148,7 @@ class DatasetStudioDialog(QDialog):
                 "Confirmez que vous êtes autorisé à partager les images et les annotations.",
             )
             return
-        if self.validation_ratio.value() + self.test_ratio.value() >= 1.0:
+        if self.validation_ratio.value() + self.test_ratio.value() >= 100.0:
             QMessageBox.warning(
                 self, "Partitions invalides",
                 "La somme des proportions validation et test doit rester inférieure à 100 %.",
@@ -180,8 +180,8 @@ class DatasetStudioDialog(QDialog):
                 archive_path=path,
                 dataset_name=self.dataset_name.text().strip() or "Vision Lab dataset",
                 task=task,
-                validation_ratio=self.validation_ratio.value(),
-                test_ratio=self.test_ratio.value(),
+                validation_ratio=self.validation_ratio.value() / 100.0,
+                test_ratio=self.test_ratio.value() / 100.0,
                 seed=42,
                 license_name=self.license_combo.currentText(),
                 project=self.project,
