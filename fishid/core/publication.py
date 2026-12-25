@@ -4,8 +4,6 @@ from __future__ import annotations
 from typing import Iterable
 
 import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
@@ -69,7 +67,7 @@ def build_publication_figure(
     if pivot.empty:
         raise ValueError("Aucune observation à représenter.")
 
-    with plt.rc_context(PUBLICATION_STYLE):
+    with matplotlib.rc_context(PUBLICATION_STYLE):
         fig = Figure(figsize=(8.0, 4.8), constrained_layout=True, facecolor="white")
         ax = fig.add_subplot(111)
         colors = {name: PALETTE[i % len(PALETTE)] for i, name in enumerate(pivot.columns)}
