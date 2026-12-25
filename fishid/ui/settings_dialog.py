@@ -1093,6 +1093,8 @@ class SettingsDialog(QDialog):
             f"{', '.join(ort.get('available_providers', [])) or 'aucun provider'}</p>",
             f"<p><b>Disque</b> : {disk.get('free_gb', '—')} Go libres sur "
             f"{disk.get('path', 'volume système')}</p>",
+        ])
+
         if hw.get("warnings"):
             rows.append("<hr><b>Informations indisponibles</b><ul>")
             rows.extend(
