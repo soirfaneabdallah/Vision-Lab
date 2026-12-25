@@ -74,8 +74,13 @@ def create_selected_share_archive(
             raise ValueError("Aucun fichier ne reste après application des options de confidentialité.")
 
         payloads = {name: package.read(name) for name in sorted(selected)}
+        # Les annotations humaines sont le minimum scientifique nécessaire pour
+        # interpréter un jeu partagé ; elles sont conservées même si l'utilisateur
+        # sélectionne uniquement les images. Les prédictions brutes restent optionnelles.
+        if "annotations.json" in available and "annotations.json" not in payloads:
+            payloads["annotations.json"] = package.read("annotations.json")
         if "annotations.json" not in payloads:
-            raise ValueError("Les annotations humaines doivent être conservées dans le paquet partagé.")
+            raise ValueError("Le paquet source ne contient pas d'annotations humaines.")
         if not include_model_predictions:
             if "README.md" in payloads:
                 readme = payloads["README.md"].decode("utf-8")
@@ -84,18 +89,19 @@ def create_selected_share_archive(
                     "- Raw model predictions were excluded from this shared package by the researcher.\\n",
                 )
                 payloads["README.md"] = readme.encode("utf-8")
-            try:
-                annotation_rows = json.loads(payloads["annotations.json"].decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                raise ValueError("Le fichier d'annotations est illisible.") from exc
-            if not isinstance(annotation_rows, list):
-                raise ValueError("Le format des annotations est invalide.")
-            for row in annotation_rows:
-                if isinstance(row, dict):
-                    row.pop("model_prediction", None)
-            payloads["annotations.json"] = json.dumps(
-                annotation_rows, ensure_ascii=False, indent=2
-            ).encode("utf-8")
+            if "annotations.json" in payloads:
+                try:
+                    annotation_rows = json.loads(payloads["annotations.json"].decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    raise ValueError("Le fichier d'annotations est illisible.") from exc
+                if not isinstance(annotation_rows, list):
+                    raise ValueError("Le format des annotations est invalide.")
+                for row in annotation_rows:
+                    if isinstance(row, dict):
+                        row.pop("model_prediction", None)
+                payloads["annotations.json"] = json.dumps(
+                    annotation_rows, ensure_ascii=False, indent=2
+                ).encode("utf-8")
         hashes = {
             name: hashlib.sha256(content).hexdigest()
             for name, content in payloads.items()

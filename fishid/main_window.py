@@ -967,10 +967,16 @@ class FishIDApp(QMainWindow):
             self._refresh_timer.start()
 
     def _refresh_views(self):
-        """Synchronise le panneau et les analyses avec la session en cours."""
+        """Synchronise les analyses avec les prédictions et annotations persistées."""
         self.detections_panel.set_registry(self.video_handler.registry)
+        try:
+            annotation_records = self.annotation_store.load_records()
+        except (OSError, ValueError):
+            logger.exception("Impossible de charger les annotations pour l'analyse.")
+            annotation_records = {}
         self.analysis_manager.load_detections(
-            self.video_handler.detections_history
+            self.video_handler.detections_history,
+            annotation_records=annotation_records,
         )
         if self.temporal_analysis_widget.isVisible():
             self.temporal_analysis_widget.refresh()
@@ -1023,6 +1029,9 @@ class FishIDApp(QMainWindow):
             self.app_status.set_ready(
                 f"Annotation enregistrée · {record['human_annotation']['class_name']} · frame {frame_idx}"
             )
+            # Met à jour immédiatement les KPI, tableaux et graphiques : aucune
+            # attente du prochain événement de détection vidéo.
+            self._refresh_views()
         except (OSError, ValueError, TypeError):
             logger.exception("Échec d'archivage de l'annotation.")
             QMessageBox.warning(

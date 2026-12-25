@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from fishid.core.publication import build_publication_figure, save_publication_figure
+from fishid.core.publication import build_publication_figure, build_confusion_matrix_figure, save_publication_figure
 
 
 class PublicationFigureTests(unittest.TestCase):
@@ -37,6 +37,15 @@ class PublicationFigureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Données temporelles insuffisantes"):
             build_publication_figure(pd.DataFrame())
 
+
+    def test_confusion_matrix_figure_supports_raw_and_normalized_values(self):
+        matrix = pd.DataFrame([[8, 2], [1, 9]], index=["Fish A", "Fish B"], columns=["Fish A", "Fish B"])
+        raw = build_confusion_matrix_figure(matrix)
+        normalized = build_confusion_matrix_figure(matrix, normalize=True)
+        self.assertEqual(len(raw.axes), 2)
+        self.assertEqual(len(normalized.axes), 2)
+        self.assertEqual(raw.axes[0].get_xlabel(), "Classe prédite")
+        self.assertEqual(normalized.axes[0].images[0].get_array()[0, 0], 0.8)
 
     def test_publication_export_writes_pdf_svg_and_png(self):
         data = pd.DataFrame({

@@ -1,240 +1,388 @@
-"""Dashboard scientifique FishID : synthèse, abondance et export des observations."""
+"""Tableau de bord scientifique : observations validées, évaluation et exports."""
 from __future__ import annotations
 
+import json
 import os
-import csv
 from datetime import datetime
-from pathlib import Path
 
-from PySide6.QtCore import QTimer, Qt
-from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QFont
+import numpy as np
 import pandas as pd
-from fishid.core.publication import save_publication_figure
-
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.figure import Figure
+from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QFrame,
     QTableWidget, QTableWidgetItem, QPushButton, QFileDialog, QMessageBox,
-    QHeaderView, QWidget
+    QHeaderView, QTabWidget, QWidget, QAbstractItemView,
+)
+
+from fishid.core.publication import (
+    build_publication_figure, build_confusion_matrix_figure,
 )
 
 
 class _Kpi(QFrame):
-    def __init__(self, title: str, accent: str, parent=None):
+    def __init__(self, title, accent, parent=None):
         super().__init__(parent)
-        self.setObjectName("fishidKpi")
-        self.setStyleSheet("QFrame#fishidKpi{background:#142238;border:1px solid #2B405B;border-radius:12px;}")
+        self.setStyleSheet("QFrame{background:#142238;border:1px solid #2B405B;border-radius:10px;}")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 12, 16, 12)
-        self.title = QLabel(title)
-        self.title.setStyleSheet("color:#9FB2CB;font-size:11px;font-weight:600;")
+        layout.setContentsMargins(14, 10, 14, 10)
+        label = QLabel(title)
+        label.setStyleSheet("color:#9FB2CB;font-size:10px;font-weight:650;")
         self.value = QLabel("—")
-        self.value.setStyleSheet(f"color:{accent};font-size:25px;font-weight:750;")
-        layout.addWidget(self.title)
+        self.value.setStyleSheet(f"color:{accent};font-size:24px;font-weight:750;")
+        layout.addWidget(label)
         layout.addWidget(self.value)
 
 
-class _AbundanceChart(QWidget):
+class _FigurePage(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.values = []
-        self.setMinimumHeight(190)
+        layout = QVBoxLayout(self)
+        self.figure = Figure(figsize=(8, 5), facecolor="white", constrained_layout=True)
+        self.canvas = FigureCanvas(self.figure)
+        layout.addWidget(self.canvas)
 
-    def set_values(self, values):
-        self.values = list(values)
-        self.update()
-
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.fillRect(self.rect(), QColor("#0F1B2D"))
-        if not self.values:
-            painter.setPen(QColor("#9FB2CB"))
-            painter.drawText(self.rect(), Qt.AlignCenter, "Aucune observation à visualiser")
-            return
-        left, right, top, bottom = 42, self.width()-18, 18, self.height()-34
-        max_v = max(v for _, v in self.values) or 1
-        painter.setPen(QPen(QColor("#2B405B"), 1))
-        painter.drawLine(left, top, left, bottom)
-        painter.drawLine(left, bottom, right, bottom)
-        slot = max(1, (right-left)//len(self.values))
-        bar_w = max(8, int(slot*.58))
-        for i, (name, value) in enumerate(self.values):
-            x = left + i*slot + (slot-bar_w)//2
-            h = int((bottom-top-8)*value/max_v)
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(QBrush(QColor("#4B9BE8")))
-            painter.drawRoundedRect(x, bottom-h, bar_w, h, 4, 4)
-            painter.setPen(QColor("#C8D7E9"))
-            painter.setFont(QFont("Segoe UI", 8))
-            label = name if len(name) <= 11 else name[:10] + "…"
-            painter.drawText(x-slot//2+bar_w//2, bottom+5, slot, 22, Qt.AlignHCenter|Qt.AlignTop, label)
+    def set_figure(self, figure):
+        old_canvas = self.canvas
+        self.figure = figure
+        self.canvas = FigureCanvas(figure)
+        self.layout().replaceWidget(old_canvas, self.canvas)
+        old_canvas.deleteLater()
+        self.canvas.draw()
 
 
 class AnalyticsDashboard(QDialog):
+    """Les observations corrigées alimentent les statistiques et l'évaluation."""
+
     def __init__(self, manager, parent=None):
         super().__init__(parent)
         self.manager = manager
-        self.setWindowTitle("Vision Lab | Tableau de bord scientifique")
-        self.resize(1050, 720)
+        self.setWindowTitle("Vision Lab | Analyse scientifique")
+        self.resize(1180, 820)
         self.setStyleSheet("""
             QDialog{background:#0B1525;color:#E5EDF8;}
             QLabel{color:#DCE6F4;}
-            QPushButton{background:#1A3553;color:#EAF3FF;border:1px solid #355778;border-radius:7px;padding:8px 14px;font-weight:600;}
+            QPushButton{background:#1A3553;color:#EAF3FF;border:1px solid #355778;border-radius:7px;padding:8px 13px;font-weight:600;}
             QPushButton:hover{background:#244A70;}
             QTableWidget{background:#101E31;color:#E5EDF8;alternate-background-color:#14263D;border:1px solid #2B405B;gridline-color:#263B55;}
             QHeaderView::section{background:#172941;color:#BBD0E8;padding:8px;border:0;font-weight:700;}
+            QTabWidget::pane{border:1px solid #2B405B;border-radius:8px;}
+            QTabBar::tab{background:#142238;color:#BBD0E8;padding:9px 16px;border-top-left-radius:6px;border-top-right-radius:6px;}
+            QTabBar::tab:selected{background:#244A70;color:white;}
         """)
         root = QVBoxLayout(self)
-        root.setContentsMargins(22, 20, 22, 20)
         header = QHBoxLayout()
         title_box = QVBoxLayout()
         title = QLabel("Analyse des observations")
         title.setStyleSheet("font-size:22px;font-weight:750;color:#F4F8FD;")
-        subtitle = QLabel("Synthèse quantitative de la session courante")
+        subtitle = QLabel("Prédictions du modèle et annotations humaines conservées séparément")
         subtitle.setStyleSheet("color:#8FA6C0;")
-        title_box.addWidget(title); title_box.addWidget(subtitle)
-        header.addLayout(title_box); header.addStretch()
-        self.export_btn = QPushButton("Exporter les données CSV")
-        self.export_btn.clicked.connect(self.export_csv)
-        header.addWidget(self.export_btn)
-
-        self.export_figure_btn = QPushButton("Figure publiable")
-        self.export_figure_btn.setToolTip("Exporter l'abondance par classe en PDF, SVG ou PNG 600 DPI")
-        self.export_figure_btn.clicked.connect(self.export_publication_figure)
-        header.addWidget(self.export_figure_btn)
+        title_box.addWidget(title)
+        title_box.addWidget(subtitle)
+        header.addLayout(title_box)
+        header.addStretch()
+        self.normalized = False
+        self.normalize_button = QPushButton("Normaliser la matrice")
+        self.normalize_button.setCheckable(True)
+        self.normalize_button.toggled.connect(self._toggle_normalization)
+        header.addWidget(self.normalize_button)
+        self.export_button = QPushButton("Exporter les données")
+        self.export_button.clicked.connect(self.export_data)
+        header.addWidget(self.export_button)
+        self.export_figure_button = QPushButton("Exporter la figure")
+        self.export_figure_button.clicked.connect(self.export_figure)
+        header.addWidget(self.export_figure_button)
         root.addLayout(header)
 
-        grid = QGridLayout(); grid.setSpacing(12)
+        cards = QGridLayout()
         self.kpis = [
             _Kpi("OBSERVATIONS", "#62B4F5"),
-            _Kpi("ESPÈCES / CLASSES", "#F5B95C"),
+            _Kpi("CLASSES", "#F5B95C"),
             _Kpi("CONFIANCE MOYENNE", "#5AD6A0"),
-            _Kpi("DURÉE COUVERTE", "#C0A4FF"),
+            _Kpi("ÉCHANTILLONS ÉVALUÉS", "#C0A4FF"),
+            _Kpi("ACCURACY CLASSIFICATION", "#F5B95C"),
         ]
-        for i, card in enumerate(self.kpis): grid.addWidget(card, 0, i)
-        root.addLayout(grid)
+        for i, card in enumerate(self.kpis):
+            cards.addWidget(card, 0, i)
+        root.addLayout(cards)
 
-        chart_title = QLabel("Abondance par classe / espèce")
-        chart_title.setStyleSheet("font-size:14px;font-weight:700;color:#DCEBFA;margin-top:8px;")
-        root.addWidget(chart_title)
-        self.chart = _AbundanceChart()
-        root.addWidget(self.chart)
+        self.tabs = QTabWidget()
+        root.addWidget(self.tabs, 1)
+        self.overview_page = _FigurePage()
+        self.tabs.addTab(self.overview_page, "Répartition")
+        self.confusion_page = _FigurePage()
+        self.tabs.addTab(self.confusion_page, "Matrice de confusion")
+        self.metrics_page = QWidget()
+        metrics_layout = QVBoxLayout(self.metrics_page)
+        self.metrics_note = QLabel()
+        self.metrics_note.setWordWrap(True)
+        metrics_layout.addWidget(self.metrics_note)
+        self.metrics_table = QTableWidget(0, 5)
+        self.metrics_table.setHorizontalHeaderLabels(
+            ["Classe", "Support", "Précision", "Rappel", "F1-score"]
+        )
+        self.metrics_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        for col in range(1, 5):
+            self.metrics_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        self.metrics_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.metrics_table.setAlternatingRowColors(True)
+        metrics_layout.addWidget(self.metrics_table)
+        self.tabs.addTab(self.metrics_page, "Métriques")
+        self.data_page = QWidget()
+        data_layout = QVBoxLayout(self.data_page)
+        self.data_note = QLabel()
+        self.data_note.setWordWrap(True)
+        data_layout.addWidget(self.data_note)
+        self.data_table = QTableWidget(0, 6)
+        self.data_table.setHorizontalHeaderLabels(
+            ["Classe", "Effectif", "Part (%)", "Confiance moyenne", "Surface moyenne (px²)", "Annotations humaines"]
+        )
+        self.data_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        for col in range(1, 6):
+            self.data_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        self.data_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.data_table.setAlternatingRowColors(True)
+        data_layout.addWidget(self.data_table)
+        self.tabs.addTab(self.data_page, "Données descriptives")
 
-        table_title = QLabel("Détail des classes / espèces")
-        table_title.setStyleSheet("font-size:14px;font-weight:700;color:#DCEBFA;margin-top:6px;")
-        root.addWidget(table_title)
-        self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Espèce / classe", "Effectif", "Confiance moyenne", "Part (%)"])
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        for col in (1,2,3): self.table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeToContents)
-        self.table.setAlternatingRowColors(True)
-        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-        root.addWidget(self.table, 1)
         footer = QHBoxLayout()
-        self.meta = QLabel("Calcul basé sur les détections disponibles dans la session.")
+        self.meta = QLabel("Les indicateurs sont recalculés à partir des données disponibles.")
         self.meta.setStyleSheet("color:#8299B3;font-size:10px;")
-        close_btn = QPushButton("Fermer"); close_btn.clicked.connect(self.accept)
-        footer.addWidget(self.meta); footer.addStretch(); footer.addWidget(close_btn)
+        footer.addWidget(self.meta)
+        footer.addStretch()
+        close_button = QPushButton("Fermer")
+        close_button.clicked.connect(self.accept)
+        footer.addWidget(close_button)
         root.addLayout(footer)
-        self._rows = []
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self.refresh)
         self.refresh()
 
     def showEvent(self, event):
-        """Actualise le tableau chaque seconde tant qu'il est ouvert."""
-        if not hasattr(self, "_timer"):
-            self._timer = QTimer(self)
-            self._timer.timeout.connect(self.refresh)
-        self._timer.start(1000)
+        self._timer.start(1200)
         super().showEvent(event)
 
+    def hideEvent(self, event):
+        self._timer.stop()
+        super().hideEvent(event)
+
+    @staticmethod
+    def _safe_mean(series):
+        values = pd.to_numeric(series, errors="coerce").dropna()
+        return float(values.mean()) if not values.empty else np.nan
+
     def refresh(self):
-        df = getattr(self.manager, "df_detections", None)
+        df = getattr(self.manager, "df_detections", pd.DataFrame())
         if df is None or df.empty:
-            self.kpis[0].value.setText("0"); self.kpis[1].value.setText("0")
-            self.kpis[2].value.setText("—"); self.kpis[3].value.setText("—")
-            self.chart.set_values([]); self.table.setRowCount(0); self._rows=[]
+            for card in self.kpis:
+                card.value.setText("0" if card is self.kpis[0] else "—")
+            self.overview_page.figure.clear()
+            self.overview_page.figure.text(.5, .5, "Aucune observation disponible", ha="center", va="center")
+            self.overview_page.canvas.draw()
+            self.confusion_page.figure.clear()
+            self.confusion_page.figure.text(.5, .5, "Aucune annotation prédiction/référence appariée", ha="center", va="center")
+            self.confusion_page.canvas.draw()
+            self.metrics_table.setRowCount(0)
+            self.data_table.setRowCount(0)
+            self.metrics_note.setText("La matrice de confusion nécessite des annotations humaines liées à une prédiction du modèle.")
             return
-        seen = df
-        df = (df.dropna(subset=["track_key"]).groupby("track_key")
-              .agg(class_name=("class_name", lambda s: s.mode().iat[0]),
-                   confidence=("confidence", "mean")).reset_index())
-        if df.empty:
-            return
-        grouped = df.groupby("class_name").agg(count=("class_name","size"), confidence=("confidence","mean")).reset_index()
-        grouped = grouped.sort_values("count", ascending=False)
-        total = int(len(df)); species = int(grouped.shape[0])
-        conf = float(df["confidence"].mean()) if "confidence" in df else 0.0
-        duration = float(seen["timestamp_ms"].max()-seen["timestamp_ms"].min())/1000
+
+        total = len(df)
+        classes = sorted(df.class_name.dropna().astype(str).unique())
+        confidence = self._safe_mean(df.confidence)
+        duration = max(0.0, (float(df.timestamp_ms.max()) - float(df.timestamp_ms.min())) / 1000.0)
+        evaluation = getattr(self.manager, "df_evaluation", pd.DataFrame())
+        accuracy = float((evaluation.y_true == evaluation.y_pred).mean()) if not evaluation.empty else np.nan
         self.kpis[0].value.setText(f"{total:,}".replace(",", " "))
-        self.kpis[1].value.setText(str(species))
-        self.kpis[2].value.setText(f"{conf:.1%}")
-        self.kpis[3].value.setText(f"{duration/60:.1f} min")
-        self._rows=[]
-        self.table.setRowCount(species)
-        for row, item in grouped.iterrows():
-            name=str(item["class_name"]); count=int(item["count"]); confidence=float(item["confidence"])
-            share=100*count/total if total else 0
-            values=[name,str(count),f"{confidence:.1%}",f"{share:.1f}"]
-            self._rows.append({"species":name,"count":count,"mean_confidence":confidence,"abundance_percent":share})
-            r=self.table.rowCount()-species+len(self._rows)-1
-            for c, value in enumerate(values):
-                cell=QTableWidgetItem(value)
-                if c: cell.setTextAlignment(Qt.AlignCenter)
-                self.table.setItem(r,c,cell)
-        self.chart.set_values([(x["species"],x["count"]) for x in self._rows[:10]])
-        self.meta.setText(f"{total} observations · {species} espèces/classes · actualisé le {datetime.now():%d/%m/%Y à %H:%M}")
+        self.kpis[1].value.setText(str(len(classes)))
+        self.kpis[2].value.setText(f"{confidence:.1%}" if np.isfinite(confidence) else "—")
+        self.kpis[3].value.setText(f"{len(evaluation):,}".replace(",", " "))
+        self.kpis[4].value.setText(f"{accuracy:.1%}" if np.isfinite(accuracy) else "—")
 
-    def export_csv(self):
-        if not self._rows:
-            QMessageBox.information(self, "Export CSV", "Aucune donnée à exporter.")
-            return
-        path, _ = QFileDialog.getSaveFileName(self, "Exporter les observations", f"fishid_observations_{datetime.now():%Y%m%d_%H%M}.csv", "CSV (*.csv)")
-        if not path: return
-        try:
-            with open(path, "w", newline="", encoding="utf-8-sig") as stream:
-                writer=csv.DictWriter(stream, fieldnames=list(self._rows[0].keys()), delimiter=";")
-                writer.writeheader(); writer.writerows(self._rows)
-            QMessageBox.information(self, "Export terminé", f"Les données ont été exportées :\n{path}")
-        except OSError as exc:
-            QMessageBox.critical(self, "Erreur d'export", str(exc))
+        grouped = df.groupby("class_name", dropna=False).agg(
+            count=("class_name", "size"),
+            confidence=("confidence", "mean"),
+            area=("bbox_area", "mean"),
+            human=("source", lambda values: int(values.isin(["human", "human_validated"]).sum())),
+        ).reset_index().sort_values("count", ascending=False)
+        self.data_table.setRowCount(len(grouped))
+        for row_idx, item in grouped.iterrows():
+            values = [
+                str(item.class_name), str(int(item["count"])),
+                f"{100 * int(item['count']) / total:.1f}",
+                f"{float(item.confidence):.3f}" if pd.notna(item.confidence) else "—",
+                f"{float(item.area):.1f}" if pd.notna(item.area) else "—",
+                str(int(item.human)),
+            ]
+            for col, value in enumerate(values):
+                cell = QTableWidgetItem(value)
+                if col:
+                    cell.setTextAlignment(Qt.AlignCenter)
+                self.data_table.setItem(row_idx, col, cell)
+        self.data_note.setText(
+            f"Unité : une boîte observée (non un individu unique si aucun identifiant de suivi n'existe). "
+            f"Durée couverte : {duration:.2f} s. Les surfaces sont calculées à partir des rectangles XYXY."
+        )
 
-    def export_publication_figure(self):
-        """Exporte l'abondance par classe avec une mise en page de publication."""
-        if not self._rows:
-            QMessageBox.information(self, "Figure publiable", "Aucune donnée à représenter.")
+        self.overview_page.figure.clear()
+        ax = self.overview_page.figure.add_subplot(111)
+        palette = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#333333"]
+        ax.bar(grouped.class_name.astype(str), grouped["count"], color=[palette[i % len(palette)] for i in range(len(grouped))])
+        ax.set_title("Nombre d'observations par classe", loc="left", fontweight="semibold")
+        ax.set_xlabel("Classe")
+        ax.set_ylabel("Nombre de boîtes annotées / détectées")
+        ax.tick_params(axis="x", rotation=25)
+        ax.grid(axis="y", linestyle="--", linewidth=.5, alpha=.5)
+        ax.set_axisbelow(True)
+        self.overview_page.figure.tight_layout()
+        self.overview_page.canvas.draw()
+
+        self._refresh_evaluation()
+        self.meta.setText(
+            f"{total:,} observations · {len(classes)} classes · {len(evaluation)} paires évaluables · "
+            f"actualisé {datetime.now():%d/%m/%Y %H:%M:%S}"
+        )
+
+    def _refresh_evaluation(self):
+        matrix = getattr(self.manager, "confusion_matrix", pd.DataFrame())
+        evaluation = getattr(self.manager, "df_evaluation", pd.DataFrame())
+        self.confusion_page.figure.clear()
+        if matrix is None or matrix.empty:
+            self.confusion_page.figure.text(
+                .5, .55, "Matrice indisponible : aucune paire prédiction / vérité terrain.",
+                ha="center", va="center", fontsize=11,
+            )
+            self.confusion_page.figure.text(
+                .5, .43,
+                "Importez des images annotées puis lancez l'inférence, ou corrigez une prédiction existante.",
+                ha="center", va="center", fontsize=9,
+            )
+            self.metrics_note.setText(
+                "Aucune métrique de classification n'est calculée. Les annotations manuelles sans prédiction "
+                "constituent une vérité terrain utile, mais ne sont pas des prédictions évaluées."
+            )
+            self.metrics_table.setRowCount(0)
+            self.confusion_page.canvas.draw()
             return
-        path, selected_filter = QFileDialog.getSaveFileName(
-            self,
-            "Exporter une figure scientifique",
-            f"visionlab_abundance_{datetime.now():%Y%m%d_%H%M%S}.pdf",
-            "PDF vectoriel (*.pdf);;SVG vectoriel (*.svg);;PNG haute résolution (*.png)",
+        figure = build_confusion_matrix_figure(matrix, normalize=self.normalized)
+        self.confusion_page.set_figure(figure)
+        metrics = getattr(self.manager, "classification_metrics", pd.DataFrame())
+        self.metrics_table.setRowCount(len(metrics))
+        for row_idx, item in metrics.iterrows():
+            values = [
+                str(item.class_name), str(int(item.support)),
+                f"{float(item.precision):.3f}", f"{float(item.recall):.3f}",
+                f"{float(item.f1_score):.3f}",
+            ]
+            for col, value in enumerate(values):
+                cell = QTableWidgetItem(value)
+                if col:
+                    cell.setTextAlignment(Qt.AlignCenter)
+                self.metrics_table.setItem(row_idx, col, cell)
+        accuracy = float((evaluation.y_true == evaluation.y_pred).mean())
+        summary = getattr(self.manager, "evaluation_summary", {})
+        self.metrics_note.setText(
+            f"Évaluation de classification sur {len(evaluation)} annotations appariées. "
+            f"Accuracy : {accuracy:.3f} · F1 macro : {summary.get('macro_f1_score', 0.0):.3f} · "
+            f"F1 micro : {getattr(self.manager, 'evaluation_summary', {}).get('micro_f1_score', 0.0):.3f} · "
+            f"F1 pondéré : {getattr(self.manager, 'evaluation_summary', {}).get('weighted_f1_score', 0.0):.3f}. "
+            "Les annotations « détection manquée » sont exclues de cette matrice. "
+            "mAP/IoU et courbes ROC/PR restent indisponibles tant que toutes les boîtes de référence "
+            "et les scores par classe ne sont pas enregistrés."
+        )
+
+    def _toggle_normalization(self, checked):
+        self.normalized = bool(checked)
+        self.normalize_button.setText("Afficher les effectifs" if checked else "Normaliser la matrice")
+        self._refresh_evaluation()
+
+    def export_data(self):
+        df = getattr(self.manager, "df_detections", pd.DataFrame())
+        if df is None or df.empty:
+            QMessageBox.information(self, "Export", "Aucune donnée à exporter.")
+            return
+        path, selected = QFileDialog.getSaveFileName(
+            self, "Exporter les données d'analyse",
+            f"visionlab_analysis_{datetime.now():%Y%m%d_%H%M%S}.xlsx",
+            "Classeur Excel (*.xlsx);;CSV (*.csv);;JSON (*.json)",
         )
         if not path:
             return
         suffix = os.path.splitext(path)[1].lower()
         if not suffix:
-            suffix = ".pdf" if "PDF" in selected_filter else ".svg" if "SVG" in selected_filter else ".png"
+            suffix = ".xlsx" if "Excel" in selected else ".csv" if "CSV" in selected else ".json"
             path += suffix
-        if suffix not in {".pdf", ".svg", ".png"}:
-            QMessageBox.warning(self, "Format non pris en charge", "Choisissez PDF, SVG ou PNG.")
-            return
         try:
-            frame = pd.DataFrame([
-                {"time_bin": 0, "class_name": row["species"], "count": row["count"]}
-                for row in self._rows
-            ])
-            save_publication_figure(
-                frame,
-                path,
-                plot_type="class_bar",
-                title="Abundance by class",
-                interval_label="Observation session",
-                dpi=600,
-            )
-            QMessageBox.information(
-                self, "Figure exportée",
-                f"Figure scientifique enregistrée :\\n{path}\\nPDF/SVG vectoriel · PNG 600 DPI.",
-            )
+            observations = df.copy()
+            if "bbox" in observations:
+                observations["bbox"] = observations["bbox"].apply(json.dumps)
+            if suffix == ".csv":
+                observations.to_csv(path, index=False, sep=";", encoding="utf-8-sig")
+            elif suffix == ".json":
+                payload = {
+                    "metadata": {
+                        "application": "Vision Lab",
+                        "exported_at": datetime.now().astimezone().isoformat(),
+                        "observation_unit": "bounding_box",
+                        "evaluation_pair_count": len(getattr(self.manager, "df_evaluation", [])),
+                    },
+                    "observations": observations.replace({np.nan: None}).to_dict(orient="records"),
+                    "classification_evaluation": getattr(self.manager, "df_evaluation", pd.DataFrame()).replace({np.nan: None}).to_dict(orient="records"),
+                    "confusion_matrix": getattr(self.manager, "confusion_matrix", pd.DataFrame()).to_dict(),
+                    "class_metrics": getattr(self.manager, "classification_metrics", pd.DataFrame()).to_dict(orient="records"),
+                    "evaluation_summary": getattr(self.manager, "evaluation_summary", {}),
+                }
+                with open(path, "w", encoding="utf-8") as stream:
+                    json.dump(payload, stream, ensure_ascii=False, indent=2, default=str)
+            elif suffix == ".xlsx":
+                with pd.ExcelWriter(path, engine="openpyxl") as writer:
+                    observations.to_excel(writer, sheet_name="Observations", index=False)
+                    getattr(self.manager, "df_evaluation", pd.DataFrame()).to_excel(writer, sheet_name="Evaluation", index=False)
+                    matrix = getattr(self.manager, "confusion_matrix", pd.DataFrame())
+                    matrix.to_excel(writer, sheet_name="Confusion matrix")
+                    if not matrix.empty:
+                        normalized = matrix.div(matrix.sum(axis=1).replace(0, np.nan), axis=0).fillna(0)
+                        normalized.to_excel(writer, sheet_name="Confusion normalized")
+                    getattr(self.manager, "classification_metrics", pd.DataFrame()).to_excel(writer, sheet_name="Class metrics", index=False)
+                    pd.DataFrame([getattr(self.manager, "evaluation_summary", {})]).to_excel(writer, sheet_name="Evaluation summary", index=False)
+                    getattr(self.manager, "df_temporal_agg", pd.DataFrame()).to_excel(writer, sheet_name="Temporal", index=False)
+            else:
+                raise ValueError("Format d'export non pris en charge.")
+            QMessageBox.information(self, "Export terminé", f"Données enregistrées :\n{path}")
+        except (OSError, ValueError, ImportError) as exc:
+            QMessageBox.critical(self, "Échec de l'export", str(exc))
+
+    def export_figure(self):
+        if not getattr(self.manager, "has_data", False):
+            QMessageBox.information(self, "Figure", "Aucune donnée à représenter.")
+            return
+        path, selected = QFileDialog.getSaveFileName(
+            self, "Exporter une figure scientifique",
+            f"visionlab_figure_{datetime.now():%Y%m%d_%H%M%S}.pdf",
+            "PDF vectoriel (*.pdf);;SVG vectoriel (*.svg);;PNG haute résolution (*.png)",
+        )
+        if not path:
+            return
+        if not os.path.splitext(path)[1]:
+            path += ".pdf" if "PDF" in selected else ".svg" if "SVG" in selected else ".png"
+        try:
+            if self.tabs.currentWidget() is self.confusion_page:
+                matrix = getattr(self.manager, "confusion_matrix", pd.DataFrame())
+                if matrix.empty:
+                    raise ValueError("Aucune paire prédiction / vérité terrain à représenter.")
+                fig = build_confusion_matrix_figure(matrix, normalize=self.normalized)
+            else:
+                df = self.manager.df_detections
+                data = df.groupby("class_name").size().rename("count").reset_index()
+                data["time_bin"] = 0
+                fig = build_publication_figure(
+                    data, plot_type="class_bar",
+                    title="Observation count by class",
+                    interval_label="Observation set",
+                )
+            fig.savefig(path, dpi=600, bbox_inches="tight", facecolor="white")
+            fig.clear()
+            QMessageBox.information(self, "Figure exportée", f"Figure enregistrée :\n{path}")
         except (OSError, ValueError, RuntimeError) as exc:
             QMessageBox.critical(self, "Échec de l'export", str(exc))
