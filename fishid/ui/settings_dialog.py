@@ -1561,7 +1561,7 @@ class SettingsDialog(QDialog):
             QMessageBox.information(
                 self,
                 "Dossier indisponible",
-                f"Le dossier n'existe pas encore :\\n{path}\\n\\n"
+                f"Le dossier n'existe pas encore :\n{path}\n\n"
                 "Choisissez un dossier existant ou lancez une analyse pour créer la sortie.",
             )
             return
@@ -1570,7 +1570,7 @@ class SettingsDialog(QDialog):
             QMessageBox.warning(
                 self,
                 "Ouverture impossible",
-                f"Impossible d'ouvrir le dossier :\\n{path}",
+                f"Impossible d'ouvrir le dossier :\n{path}",
             )
 
     def _check_output_storage(self) -> None:
