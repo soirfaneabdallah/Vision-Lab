@@ -30,6 +30,8 @@ class AnnotationAnalysisTests(unittest.TestCase):
         self.assertEqual(row["class_name"], "Plastique")
         self.assertEqual(row["predicted_class"], "Poisson")
         self.assertEqual(row["source"], "human_validated")
+        self.assertEqual(row["predicted_bbox"], [10.0, 10.0, 40.0, 40.0])
+        self.assertEqual(row["human_bbox"], [12.0, 12.0, 42.0, 42.0])
         self.assertEqual(manager.confusion_matrix.loc["Plastique", "Poisson"], 1)
         metric = manager.classification_metrics.set_index("class_name")
         self.assertEqual(float(metric.loc["Plastique", "recall"]), 0.0)

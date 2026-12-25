@@ -24,7 +24,7 @@ class AnalysisDataManager:
         "frame_width", "frame_height", "track_key", "prediction_id",
         "source", "predicted_class", "human_class", "annotation_status",
         "session_prefix", "object_width", "object_height", "bbox_area",
-        "bbox_area_fraction", "source_image_path",
+        "bbox_area_fraction", "source_image_path", "predicted_bbox", "human_bbox",
     ]
 
     def __init__(self):
@@ -170,7 +170,7 @@ class AnalysisDataManager:
                     "class_name": true_class, "human_class": true_class,
                     "annotation_status": status, "source": "human_validated",
                     "x_min": box[0], "y_min": box[1], "x_max": box[2], "y_max": box[3],
-                    "bbox": box,
+                    "bbox": box, "human_bbox": box,
                 })
                 self._update_morphometrics(original)
             else:
@@ -213,6 +213,8 @@ class AnalysisDataManager:
             "source": source, "predicted_class": predicted_class,
             "human_class": None, "annotation_status": None,
             "session_prefix": session_prefix, "source_image_path": source_image_path,
+            "predicted_bbox": list(bbox) if source == "model" else None,
+            "human_bbox": list(bbox) if source == "human" else None,
         }
         self._update_morphometrics(row)
         return row

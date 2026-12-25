@@ -970,7 +970,13 @@ class FishIDApp(QMainWindow):
         """Synchronise les analyses avec les prédictions et annotations persistées."""
         self.detections_panel.set_registry(self.video_handler.registry)
         try:
-            annotation_records = self.annotation_store.load_records()
+            all_annotations = self.annotation_store.load_records()
+            current_session = str(self.video_handler.session_prefix or "")
+            annotation_records = {
+                key: value for key, value in all_annotations.items()
+                if isinstance(value, dict)
+                and str(value.get("session_prefix") or "") == current_session
+            }
         except (OSError, ValueError):
             logger.exception("Impossible de charger les annotations pour l'analyse.")
             annotation_records = {}
