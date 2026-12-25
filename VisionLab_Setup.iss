@@ -1,11 +1,16 @@
-﻿; Installateur Windows de Vision Lab (Inno Setup 6). A placer a la racine du projet.
-; Aucune ligne ne doit commencer par #13#10 : le preprocesseur y verrait une directive.
+; Installateur Windows de Vision Lab (Inno Setup 6).
+; Les poids externes DINOv2 sont téléchargés depuis GitHub Releases
+; et leur SHA-256 est vérifié avant le début de la copie des fichiers.
 
 #define MyAppName "Vision Lab"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "Vision Lab"
 #define MyAppURL "https://github.com/soirfaneabdallah/Vision-Lab"
 #define MyAppExeName "VisionLab.exe"
+
+#define DinoDataURL "https://github.com/soirfaneabdallah/Vision-Lab/releases/download/v1.0.0/dinov2_backbone.onnx.data"
+#define DinoDataFile "dinov2_backbone.onnx.data"
+#define DinoDataSHA256 "be262910b67687076ec54b9d21c08d4dd3a96a62478eeecc6c68082ce07611cc"
 
 #ifnexist "dist\VisionLab\VisionLab.exe"
   #error dist\VisionLab\VisionLab.exe est introuvable : lancez d'abord "pyinstaller VisionLab.spec"
@@ -61,14 +66,19 @@ english.WelcomeLabel2=This will install [name/ver] on your computer.%n%nVision L
 
 [CustomMessages]
 french.DeleteData=Supprimer aussi les données de Vision Lab (résultats et fichiers du dossier par défaut) ?%n%nCette action est définitive. Choisissez Non pour les conserver.
-english.DeleteData=Also delete Vision Lab data (results and files in the default folder)?%n%nThis cannot be undone. Choose No to keep them.
+english.DeleteData=Also delete Vision Lab data (results and files in the default folder)?%n%nThis cannot be undone.
+french.DownloadingDino=Téléchargement des poids DINOv2 (84 Mo) et vérification de leur intégrité...
+english.DownloadingDino=Downloading DINOv2 weights (84 MB) and verifying integrity...
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-; Dossier complet produit par PyInstaller (modeles et ressources inclus).
+; Dossier complet produit par PyInstaller.
 Source: "dist\VisionLab\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+; Fichier téléchargé dans {tmp} par PrepareToInstall et vérifié par SHA-256.
+Source: "{tmp}\{#DinoDataFile}"; DestDir: "{app}\models"; Flags: external ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
@@ -81,6 +91,65 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}
 [Code]
 var
   DeleteUserData: Boolean;
+
+function OnDinoDownloadProgress(
+  const Url, FileName: String;
+  const Progress, ProgressMax: Int64
+): Boolean;
+begin
+  WizardForm.StatusLabel.Caption := CustomMessage('DownloadingDino');
+
+  if ProgressMax > 0 then
+  begin
+    WizardForm.ProgressGauge.Style := npbstNormal;
+    WizardForm.ProgressGauge.Max := ProgressMax;
+    WizardForm.ProgressGauge.Position := Progress;
+  end
+  else
+    WizardForm.ProgressGauge.Style := npbstMarquee;
+
+  Result := True;
+end;
+
+{ Télécharge avant l'installation. Une erreur renvoyée ici permet à l'utilisateur
+  de réessayer ou d'annuler sans laisser une installation partielle. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  DownloadedBytes: Int64;
+  DownloadedFile: String;
+begin
+  Result := '';
+
+  DownloadedFile := ExpandConstant('{tmp}\{#DinoDataFile}');
+
+  try
+    WizardForm.StatusLabel.Caption := CustomMessage('DownloadingDino');
+    WizardForm.ProgressGauge.Style := npbstMarquee;
+
+    DownloadedBytes := DownloadTemporaryFile(
+      '{#DinoDataURL}',
+      '{#DinoDataFile}',
+      '{#DinoDataSHA256}',
+      @OnDinoDownloadProgress
+    );
+
+    if not FileExists(DownloadedFile) then
+      RaiseException('Le fichier externe DINOv2 est absent après téléchargement.');
+
+    if CompareText(GetSHA256OfFile(DownloadedFile), '{#DinoDataSHA256}') <> 0 then
+      RaiseException('La vérification SHA-256 du fichier DINOv2 a échoué.');
+
+    Log(Format(
+      'DINOv2 external data prêt : %s (%d octets téléchargés).',
+      [DownloadedFile, DownloadedBytes]
+    ));
+  except
+    Result :=
+      'Impossible de télécharger ou de vérifier les poids DINOv2.' + #13#10 +
+      GetExceptionMessage + #13#10#13#10 +
+      'Vérifiez votre connexion Internet puis réessayez.';
+  end;
+end;
 
 { Meme dossier que celui utilise par l'application : "Vision Lab", avec espace. }
 function DataDirectory(): String;
