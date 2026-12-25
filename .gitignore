@@ -1,62 +1,51 @@
-# Fichiers spécifiques au projet
+# Fichiers de construction obsolètes ou spécifiques
 FishID.spec
-VisionLab.spec
 fishid_setup.iss
 main.spec
 
-# Dossiers de données
+# Données d'entraînement volumineuses
 datasets/
 
-# Fichiers de modèles
+# Le fichier externe DINOv2 est distribué séparément (voir la documentation).
+# Ne pas le suivre dans Git sans vérifier sa taille et son mode de distribution.
 models/dinov2_backbone.onnx.data
 
-# Fichiers Python compilés et caches
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
 
-# Dossiers __pycache__ spécifiques
-fishid/__pycache__/
-fishid/controllers/__pycache__/
-fishid/core/__pycache__/
-fishid/ui/__pycache__/
-
-# Fichiers spécifiques à fishid (si vous voulez les ignorer globalement)
-fishid/__init__.py
-fishid/helpers.py
-fishid/main_window.py
-fishid/utils.py
-
-# Fichiers d'environnement virtuel
+# Environnements virtuels et secrets
 venv/
 env/
 .env
 .venv
+.venv-build/
 
-# Fichiers de logs et temporaires
+# Journaux et fichiers temporaires
 *.log
 *.tmp
 *.temp
 
-# Fichiers de configuration d'IDE
+# IDE
 .vscode/
 .idea/
 *.swp
 *.swo
 
-# Fichiers de distribution
+# Artefacts de construction
 dist/
 build/
 *.egg-info/
 *.egg
 
-# Fichiers de données (si vous en avez)
+# Bases de données locales
 *.db
 *.sqlite
 
-# Fichiers de sauvegarde
+# Jupyter
+.ipynb_checkpoints/
+
+# Sauvegardes
 *.bak
 *.backup
-
-# Fichiers de notebook Jupyter (si utilisés)
-.ipynb_checkpoints/
