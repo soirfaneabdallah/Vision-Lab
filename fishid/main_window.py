@@ -102,7 +102,21 @@ class FishIDApp(QMainWindow):
         # Objets métier.
         self.duplicate_checker = DuplicateChecker(output_dir=output_dir)
         self.session_history = SessionHistory(base_path=output_dir)
-        self.model_manager = ModelManager()
+        saved_detector = str(
+            self.app_settings.get("active_detector_model", "") or ""
+        ).strip()
+        self.model_manager = ModelManager(
+            active_detector_path=saved_detector or None
+        )
+
+        # Écarte les anciens chemins enregistrés vers des détecteurs génériques.
+        if (
+            saved_detector
+            and not self.model_manager.get_active_detector_relative_path()
+        ):
+            self.app_settings["active_detector_model"] = ""
+            save_settings(self.app_settings)
+
         self.model_manager.load_models(use_gpu=self.app_settings["use_gpu"])
 
         # Création de l'interface.
