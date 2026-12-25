@@ -80,6 +80,8 @@ class SettingsDialog(QDialog):
         self._ultralytics_worker = None
         self._ultralytics_models = []
         self.selected_external_model = None
+        if parent is not None and hasattr(parent, "app_settings"):
+            self.selected_external_model = parent.app_settings.get("model_center_candidate")
         self._ultralytics_last_refresh = None
 
         layout = QVBoxLayout(self)
@@ -536,7 +538,12 @@ class SettingsDialog(QDialog):
         self.ultralytics_candidate_button.setEnabled(False)
         self.ultralytics_candidate_button.clicked.connect(self._select_external_candidate)
         external_actions.addWidget(self.ultralytics_candidate_button)
-        self.ultralytics_candidate_label = QLabel("Aucun candidat sélectionné.")
+        saved_candidate = self.selected_external_model
+        saved_label = (
+            f"Candidat enregistré : {saved_candidate}"
+            if saved_candidate else "Aucun candidat sélectionné."
+        )
+        self.ultralytics_candidate_label = QLabel(saved_label)
         self.ultralytics_candidate_label.setObjectName("muted")
         external_actions.addWidget(self.ultralytics_candidate_label, 1)
         external_layout.addLayout(external_actions)
