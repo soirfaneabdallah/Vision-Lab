@@ -261,7 +261,7 @@ class PredictionReviewDialog(QDialog):
                 str(getattr(detection, "track_id", "") or "—"),
                 str(getattr(detection, "class_name", "")),
                 f"{float(getattr(detection, 'confidence', 0.0)):.1%}",
-                self.STATUS_LABELS.get(review.get("status", ""), "Non vérifiée"),
+                self.STATUS_LABELS.get((review.get("human_annotation") or {}).get("status", ""), "Non vérifiée"),
                 "Disponible" if getattr(detection, "source_image_path", "") else "Absente",
             ]
             for col, value in enumerate(values):
@@ -338,7 +338,10 @@ class PredictionReviewDialog(QDialog):
         self.class_combo.setCurrentText(str(getattr(detection, "class_name", "")))
         key = str(getattr(detection, "prediction_id", "") or f"row-{row}")
         review = self._reviews.get(key, {})
-        status_index = self.status_combo.findData(review.get("status", "uncertain"))
+        human = review.get("human_annotation") or {}
+        if human.get("class_name"):
+            self.class_combo.setCurrentText(str(human["class_name"]))
+        status_index = self.status_combo.findData(human.get("status", "uncertain"))
         self.status_combo.setCurrentIndex(max(0, status_index))
         if review.get("corrected_bbox"):
             self.editor.set_bbox(review["corrected_bbox"])
