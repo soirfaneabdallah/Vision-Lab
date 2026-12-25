@@ -90,7 +90,7 @@ class Shell(QWidget):
 
         for text, style in (
             ("Vision Lab", "brand"),
-            ("Biodiversité aquatique", "muted"),
+            ("Biodiversité marine & déchets", "muted"),
         ):
             line = _label(text, style)
             line.setAlignment(Qt.AlignCenter)
