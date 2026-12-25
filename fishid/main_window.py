@@ -459,27 +459,32 @@ class FishIDApp(QMainWindow):
         self._show_settings()
 
     def _open_manual_review(self):
-        from fishid.ui.manual_review import ManualReviewDialog
+        """Ouvre la revue de toutes les prédictions de la session courante."""
+        from fishid.ui.prediction_review import PredictionReviewDialog
 
-        if not self.video_handler.session_prefix:
-            QMessageBox.warning(self, "Aucune session", "Aucune analyse en cours.")
-            return
-
-        classifier = self.model_manager.classifier_fish
-        if classifier is None:
-            QMessageBox.warning(
+        detections = list(self.video_handler.detections_history or [])
+        if not detections:
+            QMessageBox.information(
                 self,
-                "Modèle indisponible",
-                "Le classificateur des poissons n'est pas chargé.",
+                "Aucune prédiction",
+                "Aucune prédiction n'est disponible dans cette session. "
+                "Lancez une analyse avant d'ouvrir la revue scientifique.",
             )
             return
 
-        class_names = list(classifier.class_names) + ["Inconnu", "Incertain"]
-        dialog = ManualReviewDialog(
+        # La revue est non destructive : les annotations humaines sont stockées
+        # séparément des sorties originales du modèle.
+        class_names = sorted({
+            str(getattr(item, "class_name", ""))
+            for item in detections
+            if getattr(item, "class_name", "")
+        })
+        dialog = PredictionReviewDialog(
             self,
+            detections,
             self.duplicate_checker.output_dir,
-            class_names,
-            session_prefix=self.video_handler.session_prefix,
+            self.video_handler.session_prefix,
+            class_names=class_names,
         )
         dialog.exec()
 
