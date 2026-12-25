@@ -1452,6 +1452,8 @@ class SettingsDialog(QDialog):
         """Initialise les widgets depuis parent.app_settings."""
 
         if not parent or not hasattr(parent, "app_settings"):
+            self.set_mode("fish")
+            self.set_theme("dark")
             self.frame_spin.setValue(10)
             self.conf_slider.setValue(40)
             self.anom_slider.setValue(90)
