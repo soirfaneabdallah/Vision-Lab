@@ -226,7 +226,9 @@ class Shell(QWidget):
         self.mode_filter.addItem("Poissons", "fish")
         self.mode_filter.addItem("Déchets", "waste")
         self.mode_filter.setToolTip("Filtrer les sessions par pipeline Vision Lab.")
-        self.mode_filter.currentIndexChanged.connect(self._filter_sessions)
+        self.mode_filter.currentIndexChanged.connect(
+            lambda _index: self._filter_sessions(self.session_search.text())
+        )
         filters.addWidget(self.mode_filter)
 
         self.session_count = _label("0 session", "muted")
@@ -271,9 +273,13 @@ class Shell(QWidget):
         layout.addWidget(self.sessions_hint)
         return page
 
-    def _filter_sessions(self, query: str = "") -> None:
-        """Filtre les lignes sans modifier les données enregistrées."""
-        needle = (query or "").strip().casefold()
+    def _filter_sessions(self, query: object = "") -> None:
+        """Filtre les lignes sans modifier les données enregistrées.
+
+        QComboBox.currentIndexChanged émet un entier ; seule la valeur du
+        champ de recherche doit être utilisée comme texte de recherche.
+        """
+        needle = str(query or "").strip().casefold()
         selected_mode = self.mode_filter.currentData()
         visible = 0
         for row in range(self.table.rowCount()):
