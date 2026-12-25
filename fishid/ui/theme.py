@@ -267,6 +267,117 @@ QTabBar::tab:hover:!selected {
     padding: 4px 2px;
 }
 
+/* Model Center : espace de travail et vue d'ensemble */
+#modelHero {
+    background: $banner;
+    border: 1px solid $line;
+    border-radius: 12px;
+}
+#modelHeroTitle {
+    color: $banner_text;
+    font-size: 22px;
+    font-weight: 750;
+}
+#modelHeroSubtitle {
+    color: $banner_muted;
+    font-size: 12px;
+}
+#modelHeroRuntimeLabel {
+    color: $banner_muted;
+    font-size: 10px;
+    font-weight: 750;
+    letter-spacing: 1px;
+}
+#modelHeroRuntimeValue {
+    color: $banner_text;
+    font-size: 16px;
+    font-weight: 750;
+}
+#modelHeroRuntimeNote {
+    color: $banner_muted;
+    font-size: 10px;
+}
+#modelWorkspaceNav {
+    background: $side;
+    border: 1px solid $line;
+    border-radius: 11px;
+}
+#modelWorkspaceNavTitle {
+    color: $muted;
+    font-size: 10px;
+    font-weight: 750;
+    padding: 3px 7px 8px;
+}
+#modelWorkspaceNavNote {
+    color: $muted;
+    font-size: 10px;
+    padding: 8px 7px 3px;
+}
+QPushButton#modelNavButton {
+    background: transparent;
+    color: $muted;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 9px 10px;
+    text-align: left;
+    font-weight: 650;
+}
+QPushButton#modelNavButton:hover {
+    background: $hover;
+    border-color: $line;
+    color: $text;
+}
+QPushButton#modelNavButton:checked {
+    background: $selection;
+    border-color: $accent;
+    color: $accent;
+    font-weight: 750;
+}
+#modelMetricCard, #modelOverviewCard {
+    background: $card;
+    border: 1px solid $line;
+    border-radius: 10px;
+}
+#modelMetricTitle {
+    color: $muted;
+    font-size: 10px;
+    font-weight: 750;
+}
+#modelMetricValue {
+    color: $accent;
+    font-size: 23px;
+    font-weight: 750;
+}
+#modelMetricCaption {
+    color: $muted;
+    font-size: 10px;
+}
+#modelOverviewTitle {
+    color: $text;
+    font-size: 13px;
+    font-weight: 750;
+}
+#modelSourceName {
+    color: $text;
+    font-size: 11px;
+    font-weight: 650;
+}
+#modelSourceState {
+    color: $accent;
+    font-size: 11px;
+    font-weight: 700;
+}
+QPushButton#modelQuickAction {
+    background: $button;
+    border: 1px solid $line;
+    border-radius: 8px;
+    padding: 9px 10px;
+}
+QPushButton#modelQuickAction:hover {
+    background: $hover;
+    border-color: $accent;
+}
+
 /* Tables et arbres */
 QTableWidget, QTreeWidget, QListWidget {
     background: $card;
