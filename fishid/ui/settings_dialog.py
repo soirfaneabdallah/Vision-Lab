@@ -24,9 +24,9 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QTextEdit,
     QScrollArea,
-    QPalette,
 )
 from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtGui import QPalette
 from fishid.utils import add_logo_to_dialog
 
 
