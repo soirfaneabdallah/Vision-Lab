@@ -700,11 +700,10 @@ class FishIDApp(QMainWindow):
                     skipped += 1
                     continue
 
-                self.video_handler.process_single_image(
-                    image,
-                    image_path,
-                    reset_history=not batch_started,
-                )
+                # new_session() a déjà réinitialisé l'historique une seule fois
+                # avant la boucle ; process_single_image() ajoute ensuite chaque
+                # résultat à la même session cumulative.
+                self.video_handler.process_single_image(image, image_path)
                 batch_started = True
                 processed += 1
                 QApplication.processEvents()
