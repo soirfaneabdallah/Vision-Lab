@@ -23,7 +23,7 @@ def list_shareable_files(archive_path: str) -> list[dict]:
             elif name.startswith("labels/") or name == "data.yaml":
                 category = "annotations"
             elif name == "annotations.json":
-                category = "predictions"
+                category = "annotations"
             elif name == "README.md":
                 category = "documentation"
             else:
@@ -67,8 +67,6 @@ def create_selected_share_archive(
         unknown = selected - available
         if unknown:
             raise ValueError("La sélection contient des fichiers absents du paquet source.")
-        if not include_model_predictions:
-            selected.discard("annotations.json")
         if not include_research_metadata:
             original["research_metadata"] = {}
             original["project"] = ""
@@ -76,6 +74,21 @@ def create_selected_share_archive(
             raise ValueError("Aucun fichier ne reste après application des options de confidentialité.")
 
         payloads = {name: package.read(name) for name in sorted(selected)}
+        if "annotations.json" not in payloads:
+            raise ValueError("Les annotations humaines doivent être conservées dans le paquet partagé.")
+        if not include_model_predictions:
+            try:
+                annotation_rows = json.loads(payloads["annotations.json"].decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError("Le fichier d'annotations est illisible.") from exc
+            if not isinstance(annotation_rows, list):
+                raise ValueError("Le format des annotations est invalide.")
+            for row in annotation_rows:
+                if isinstance(row, dict):
+                    row.pop("model_prediction", None)
+            payloads["annotations.json"] = json.dumps(
+                annotation_rows, ensure_ascii=False, indent=2
+            ).encode("utf-8")
         hashes = {
             name: hashlib.sha256(content).hexdigest()
             for name, content in payloads.items()

@@ -52,13 +52,17 @@ class DatasetSharingTests(unittest.TestCase):
             str(self.source), str(target), selected,
             include_model_predictions=False, include_research_metadata=False,
         )
-        self.assertNotIn("annotations.json", manifest["shared_files"])
+        self.assertIn("annotations.json", manifest["shared_files"])
         self.assertEqual(manifest["project"], "")
         self.assertEqual(manifest["research_metadata"], {})
         self.assertFalse(manifest["model_predictions_preserved"])
         self.assertTrue(inspect_dataset_archive(str(target)))
         with zipfile.ZipFile(target) as package:
-            self.assertNotIn("annotations.json", package.namelist())
+            self.assertIn("annotations.json", package.namelist())
+            import json
+            rows = json.loads(package.read("annotations.json").decode("utf-8"))
+            self.assertTrue(rows)
+            self.assertNotIn("model_prediction", rows[0])
             self.assertIn("manifest.json", package.namelist())
 
     def test_empty_or_unknown_selection_is_rejected(self):
