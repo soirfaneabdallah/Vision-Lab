@@ -6,6 +6,7 @@ import os
 import tempfile
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 from PySide6.QtCore import Qt, Signal, QRectF, QPointF
 from PySide6.QtGui import QPainter, QPen, QPixmap, QColor
@@ -116,6 +117,7 @@ class PredictionReviewDialog(QDialog):
         "box_error": "Erreur de boîte",
         "both_error": "Classe et boîte incorrectes",
         "uncertain": "À confirmer / incertain",
+        "missed_detection": "Objet absent du modèle — ajouté manuellement",
     }
 
     def __init__(self, parent, detections, output_dir, session_prefix, class_names=None):
@@ -127,6 +129,7 @@ class PredictionReviewDialog(QDialog):
         self.session_prefix = str(session_prefix or "session")
         self.detections = list(detections or [])
         self._current_detection = None
+        self._adding_missed = False
         self._reviews = {}
         self.review_path = os.path.join(
             self.output_dir, "reviews", f"{self.session_prefix}_human_review.json"
@@ -194,6 +197,10 @@ class PredictionReviewDialog(QDialog):
         self.reset_box_button.clicked.connect(self._reset_bbox)
         box_actions.addWidget(self.reset_box_button)
         right_layout.addLayout(box_actions)
+
+        self.add_missed_button = QPushButton("Ajouter un objet absent du modèle")
+        self.add_missed_button.clicked.connect(self._add_missed_detection)
+        right_layout.addWidget(self.add_missed_button)
 
         self.save_button = QPushButton("Enregistrer la vérification humaine")
         self.save_button.setObjectName("primary")
@@ -263,6 +270,7 @@ class PredictionReviewDialog(QDialog):
         self.table.itemSelectionChanged.connect(self._selection_changed)
 
     def _selection_changed(self):
+        self._adding_missed = False
         selected = self.table.selectionModel().selectedRows()
         if not selected:
             self._current_detection = None
@@ -296,21 +304,70 @@ class PredictionReviewDialog(QDialog):
         if self._current_detection is not None:
             self.editor.set_bbox(getattr(self._current_detection, "bbox", None))
 
+    def _add_missed_detection(self):
+        """Start a new manual annotation on the currently displayed source frame."""
+        detection = self._current_detection
+        image_path = str(getattr(detection, "source_image_path", "") or "")
+        if not image_path or not os.path.isfile(image_path):
+            QMessageBox.warning(
+                self, "Image source indisponible",
+                "Impossible d'ajouter un objet absent : aucune image source n'est disponible.",
+            )
+            return
+        self._adding_missed = True
+        self.editor.set_image(image_path, None)
+        self.class_combo.setCurrentText("")
+        status_index = self.status_combo.findData("missed_detection")
+        if status_index >= 0:
+            self.status_combo.setCurrentIndex(status_index)
+        self.image_info.setText(
+            "Nouvel objet absent de la prédiction du modèle. Dessinez sa boîte "
+            "englobante sur l'image puis saisissez sa classe de référence."
+        )
+
     def _save_current_review(self):
         detection = self._current_detection
         if detection is None:
             return
-        prediction_id = str(getattr(detection, "prediction_id", "") or "")
-        if not prediction_id:
-            QMessageBox.warning(self, "Identifiant manquant", "Cette prédiction ne possède pas d'identifiant stable.")
-            return
+
+        is_new_missed = self._adding_missed
+        if is_new_missed:
+            new_bbox = self.editor.bbox()
+            if not new_bbox:
+                QMessageBox.warning(
+                    self, "Boîte manquante",
+                    "Dessinez d'abord la boîte de l'objet absent sur l'image.",
+                )
+                return
+            prediction_id = (
+                f"manual:{self.session_prefix}:{getattr(detection, 'frame_idx', 0)}:"
+                f"{datetime.now().strftime('%H%M%S%f')}"
+            )
+            detection = SimpleNamespace(
+                prediction_id=prediction_id,
+                frame_idx=int(getattr(self._current_detection, "frame_idx", 0)),
+                timestamp_ms=int(getattr(self._current_detection, "timestamp_ms", 0)),
+                track_id=None,
+                class_id=-1,
+                class_name="Non détecté par le modèle",
+                confidence=0.0,
+                bbox=[],
+                source_image_path=str(getattr(self._current_detection, "source_image_path", "")),
+            )
+            self.detections.append(detection)
+            self._current_detection = detection
+        else:
+            prediction_id = str(getattr(detection, "prediction_id", "") or "")
+            if not prediction_id:
+                QMessageBox.warning(self, "Identifiant manquant", "Cette prédiction ne possède pas d'identifiant stable.")
+                return
         corrected_class = self.class_combo.currentText().strip()
         if not corrected_class:
             QMessageBox.warning(self, "Classe manquante", "Saisissez une classe de référence.")
             return
         original_bbox = list(getattr(detection, "bbox", []) or [])
         corrected_bbox = self.editor.bbox() or original_bbox
-        status = self.status_combo.currentData()
+        status = "missed_detection" if is_new_missed else self.status_combo.currentData()
         self._reviews[prediction_id] = {
             "prediction_id": prediction_id,
             "session_prefix": self.session_prefix,
@@ -350,7 +407,26 @@ class PredictionReviewDialog(QDialog):
             QMessageBox.critical(self, "Échec de sauvegarde", str(exc))
             return
         row = self.detections.index(detection)
-        self.table.item(row, 5).setText(self.STATUS_LABELS.get(status, "Vérifiée"))
+        if is_new_missed:
+            self.table.insertRow(row)
+            values = [
+                str(getattr(detection, "frame_idx", "")),
+                str(getattr(detection, "timestamp_ms", "")),
+                "—",
+                "Non détecté par le modèle",
+                "0.0%",
+                self.STATUS_LABELS.get(status, "Vérifiée"),
+                "Disponible",
+            ]
+            for column, value in enumerate(values):
+                cell = QTableWidgetItem(value)
+                if column in (0, 1, 2, 4):
+                    cell.setTextAlignment(Qt.AlignCenter)
+                self.table.setItem(row, column, cell)
+            self.table.selectRow(row)
+            self._adding_missed = False
+        else:
+            self.table.item(row, 5).setText(self.STATUS_LABELS.get(status, "Vérifiée"))
         reviewed = sum(1 for d in self.detections if str(getattr(d, "prediction_id", "")) in self._reviews)
         self.summary.setText(
             f"{len(self.detections)} prédiction(s) · {reviewed} vérifiée(s) · "
