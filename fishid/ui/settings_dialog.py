@@ -605,6 +605,176 @@ class SettingsDialog(QDialog):
         self._init_values(parent)
 
     # ------------------------------------------------------------------
+    # Model Center : catalogue officiel, filtres et veille continue
+    # ------------------------------------------------------------------
+    def _on_model_center_tab_changed(self, index):
+        if self.model_center_tabs.tabText(index) == "Catalogue Ultralytics":
+            if self._ultralytics_last_refresh is None:
+                self._refresh_ultralytics_catalog()
+
+    def _filter_model_entries(self, *_args):
+        query = self.model_search_edit.text().strip().lower()
+        status_filter = self.model_status_filter.currentText()
+        self.model_list.clear()
+        self._model_items.clear()
+        for entry in self._all_model_entries:
+            model_id = entry.get("id") or entry.get("model_id")
+            name = entry.get("name") or model_id or ""
+            status = entry.get("display_status", "")
+            haystack = f"{name} {model_id} {entry.get('description', '')}".lower()
+            if query and query not in haystack:
+                continue
+            if status_filter != "Tous les états" and status != status_filter:
+                continue
+            item = QListWidgetItem(f"{name}  ·  {status}" if status else str(name))
+            item.setData(Qt.UserRole, model_id)
+            item.setToolTip(entry.get("description", ""))
+            self.model_list.addItem(item)
+            self._model_items[model_id] = item
+        if self.model_list.count():
+            self.model_list.setCurrentRow(0)
+        else:
+            self.model_name_label.setText("Aucun résultat")
+            self.model_status_label.setText("Modifiez les filtres pour afficher des modèles.")
+            self.model_details_text.clear()
+
+    def _refresh_ultralytics_catalog(self):
+        worker = self._ultralytics_worker
+        if worker is not None and worker.isRunning():
+            return
+        self.ultralytics_refresh_button.setEnabled(False)
+        self.ultralytics_refresh_button.setText("Mise à jour…")
+        self.ultralytics_catalog_status.setText(
+            "Consultation de la documentation officielle Ultralytics…"
+        )
+        self._ultralytics_worker = _UltralyticsCatalogWorker(self)
+        self._ultralytics_worker.completed.connect(self._on_ultralytics_catalog_loaded)
+        self._ultralytics_worker.finished.connect(self._ultralytics_worker.deleteLater)
+        self._ultralytics_worker.start()
+
+    def _on_ultralytics_catalog_loaded(self, payload):
+        self.ultralytics_refresh_button.setEnabled(True)
+        self.ultralytics_refresh_button.setText("Actualiser le catalogue")
+        self._ultralytics_worker = None
+        if not payload.get("success"):
+            self.ultralytics_catalog_status.setText(
+                "Actualisation impossible ; les dernières données affichées sont conservées. "
+                + payload.get("error", "")
+            )
+            return
+        data = payload.get("data", {})
+        self._ultralytics_models = data.get("models", [])
+        self._ultralytics_last_refresh = data.get("fetched_at")
+        self._filter_ultralytics_catalog()
+        self.ultralytics_catalog_status.setText(
+            f"{len(self._ultralytics_models)} familles et architectures lues depuis "
+            "la documentation officielle. Actualisation automatique toutes les 6 heures "
+            "pendant que le Model Center est ouvert."
+        )
+
+    def _filter_ultralytics_catalog(self, *_args):
+        query = self.ultralytics_search_edit.text().strip().lower()
+        task_filter = self.ultralytics_task_filter.currentText()
+        task_map = {
+            "Détection": ("detect", "detection"),
+            "Classification": ("classify", "classification"),
+            "Segmentation": ("segment", "segmentation"),
+            "Pose": ("pose", "keypoint"),
+            "Profondeur": ("depth",),
+            "OBB": ("obb", "oriented"),
+        }
+        selected = []
+        for model in self._ultralytics_models:
+            tasks = model.get("tasks", [])
+            haystack = " ".join([
+                model.get("name", ""),
+                model.get("use_case", ""),
+                " ".join(tasks),
+                " ".join(model.get("modes", [])),
+            ]).lower()
+            if query and query not in haystack:
+                continue
+            if task_filter != "Toutes les tâches":
+                accepted = task_map.get(task_filter, ())
+                if not any(token in " ".join(tasks).lower() for token in accepted):
+                    continue
+            selected.append(model)
+
+        self.ultralytics_table.setRowCount(len(selected))
+        for row, model in enumerate(selected):
+            tasks_text = ", ".join(model.get("tasks", [])) or "Non renseigné"
+            availability = {
+                "released": "Publié",
+                "preview": "À venir / aperçu",
+                "limited": "Prise en charge limitée",
+                "export_only": "Export uniquement",
+                "reference": "Référence",
+            }.get(model.get("availability"), "À vérifier")
+            vision_status = (
+                "Candidat — non intégré"
+                if model.get("availability") in {"released", "limited", "export_only"}
+                else "Veille — poids indisponibles"
+            )
+            for column, value in enumerate((
+                model.get("name", ""), tasks_text, availability, vision_status
+            )):
+                item = QTableWidgetItem(value)
+                item.setData(Qt.UserRole, model.get("id"))
+                self.ultralytics_table.setItem(row, column, item)
+            self.ultralytics_table.setRowHeight(row, 34)
+
+        if selected:
+            self.ultralytics_table.selectRow(0)
+        else:
+            self.ultralytics_details.clear()
+            self.ultralytics_candidate_button.setEnabled(False)
+
+    def _selected_external_model(self):
+        row = self.ultralytics_table.currentRow()
+        if row < 0 or self.ultralytics_table.item(row, 0) is None:
+            return None
+        model_id = self.ultralytics_table.item(row, 0).data(Qt.UserRole)
+        return next(
+            (item for item in self._ultralytics_models if item.get("id") == model_id),
+            None,
+        )
+
+    def _show_external_model_details(self):
+        model = self._selected_external_model()
+        if not model:
+            self.ultralytics_candidate_button.setEnabled(False)
+            return
+        tasks = ", ".join(model.get("tasks", [])) or "Non renseigné"
+        modes = ", ".join(model.get("modes", [])) or "Non renseigné"
+        safe = html.escape
+        text = (
+            f"<h3>{safe(model.get('name', 'Modèle'))}</h3>"
+            f"<p>{safe(model.get('use_case', ''))}</p>"
+            f"<p><b>Tâches :</b> {safe(tasks)}"
+            f" &nbsp; <b>Modes :</b> {safe(modes)}</p>"
+            f"<p><b>Disponibilité :</b> {safe(model.get('availability_note', 'Non renseignée'))}</p>"
+            "<p><b>Vision Lab :</b> compatibilité non validée. Le format des poids, "
+            "le prétraitement, le post-traitement et les performances doivent être "
+            "testés avant toute activation.</p>"
+            f"<p><a href='{safe(model.get('official_url', 'https://docs.ultralytics.com/models'))}'>"
+            "Consulter la documentation officielle</a></p>"
+        )
+        self.ultralytics_details.setHtml(text)
+        self.ultralytics_details.setOpenExternalLinks(True)
+        self.ultralytics_candidate_button.setEnabled(
+            model.get("availability") in {"released", "limited", "export_only"}
+        )
+
+    def _select_external_candidate(self):
+        model = self._selected_external_model()
+        if not model:
+            return
+        self.selected_external_model = model
+        self.ultralytics_candidate_label.setText(
+            f"Candidat retenu : {model.get('name')} — à exporter et évaluer avant utilisation."
+        )
+
+    # ------------------------------------------------------------------
     # Model Center : diagnostic matériel et Releases
     # ------------------------------------------------------------------
     def _run_hardware_diagnostic(self):
@@ -985,34 +1155,8 @@ class SettingsDialog(QDialog):
     def set_model_entries(self, entries):
         """Remplace la liste affichée par les modèles du catalogue."""
 
-        self.model_list.clear()
-        self._model_items.clear()
-
-        for entry in entries:
-            model_id = entry.get("id") or entry.get("model_id")
-
-            if not model_id:
-                continue
-
-            name = entry.get("name") or model_id
-            status = entry.get("display_status", "")
-
-            text = f"{name} — {status}" if status else str(name)
-
-            item = QListWidgetItem(text)
-            item.setData(Qt.UserRole, model_id)
-
-            self.model_list.addItem(item)
-            self._model_items[model_id] = item
-
-        if self.model_list.count():
-            self.model_list.setCurrentRow(0)
-        else:
-            self.model_name_label.setText("Aucun modèle disponible")
-            self.model_status_label.setText(
-                "Le catalogue ne contient aucun modèle."
-            )
-            self.model_details_text.clear()
+        self._all_model_entries = list(entries or [])
+        self._filter_model_entries()
 
     def update_model_entry_status(self, model_id, status_text):
         item = self._model_items.get(model_id)
