@@ -209,7 +209,7 @@ class DatasetStudioDialog(QDialog):
             return
         try:
             manifest = inspect_dataset_archive(path)
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError, json.JSONDecodeError, zipfile.BadZipFile) as exc:
             QMessageBox.critical(self, "Paquet invalide", str(exc))
             return
 
