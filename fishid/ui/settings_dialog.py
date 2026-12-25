@@ -303,6 +303,7 @@ class SettingsDialog(QDialog):
         center_row.setSpacing(12)
 
         hardware_card = QGroupBox("Compatibilité matérielle")
+        hardware_card.setObjectName("modelCenterCard")
         hardware_layout = QVBoxLayout(hardware_card)
         hardware_layout.addWidget(QLabel(
             "Diagnostic local du CPU, de la RAM, du GPU, de CUDA, "
@@ -324,6 +325,7 @@ class SettingsDialog(QDialog):
         center_row.addWidget(hardware_card, 1)
 
         release_card = QGroupBox("Publications officielles — GitHub Releases")
+        release_card.setObjectName("modelCenterCard")
         release_layout = QVBoxLayout(release_card)
         release_layout.addWidget(QLabel(
             "Inventaire des fichiers réellement attachés aux Releases du dépôt Vision Lab."
