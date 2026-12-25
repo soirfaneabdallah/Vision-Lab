@@ -1,12 +1,15 @@
 """Spatial distribution of detected objects using original frame dimensions."""
 from __future__ import annotations
 
+from datetime import datetime
+import os
+
 import numpy as np
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
+    QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout,
 )
 
 from fishid.core.analysis_manager import AnalysisDataManager
@@ -16,6 +19,7 @@ class HeatmapDialog(QDialog):
     def __init__(self, parent=None, analysis_manager: AnalysisDataManager = None):
         super().__init__(parent)
         self.analysis_manager = analysis_manager
+        self._has_heatmap = False
         self.setWindowTitle("Carte de densité spatiale — Vision Lab")
         self.setMinimumSize(900, 700)
         self.setModal(True)
@@ -28,6 +32,10 @@ class HeatmapDialog(QDialog):
         self.populate_class_combo()
         self.class_combo.currentTextChanged.connect(self.update_plot)
         controls.addWidget(self.class_combo)
+
+        self.export_button = QPushButton("Exporter la figure")
+        self.export_button.clicked.connect(self._export_figure)
+        controls.addWidget(self.export_button)
         controls.addStretch()
 
         close_button = QPushButton("Fermer")
@@ -46,6 +54,7 @@ class HeatmapDialog(QDialog):
 
     def update_plot(self):
         self.figure.clear()
+        self._has_heatmap = False
         manager = self.analysis_manager
         if manager is None or manager.df_detections is None or manager.df_detections.empty:
             self._show_no_data("Aucune observation disponible.")
@@ -112,6 +121,7 @@ class HeatmapDialog(QDialog):
         ax.grid(color="white", linewidth=0.45, alpha=0.25)
         colorbar = self.figure.colorbar(image, ax=ax, shrink=0.88)
         colorbar.set_label("Occurrences de détection par cellule")
+        self._has_heatmap = True
         self.figure.text(
             0.99, 0.01,
             "Positions normalisées par rapport aux dimensions de chaque frame.",
@@ -119,6 +129,40 @@ class HeatmapDialog(QDialog):
         )
         self.figure.tight_layout()
         self.canvas.draw()
+
+    def _export_figure(self):
+        if not self._has_heatmap:
+            QMessageBox.information(
+                self, "Export impossible", "Aucune carte de densité exploitable à exporter."
+            )
+            return
+        default_name = f"visionlab_spatial_heatmap_{datetime.now():%Y%m%d_%H%M%S}.pdf"
+        path, selected_filter = QFileDialog.getSaveFileName(
+            self,
+            "Exporter la carte de densité",
+            default_name,
+            "PDF vectoriel (*.pdf);;SVG vectoriel (*.svg);;PNG haute résolution (*.png)",
+        )
+        if not path:
+            return
+        suffix = os.path.splitext(path)[1].lower()
+        if not suffix:
+            suffix = ".pdf" if "PDF" in selected_filter else ".svg" if "SVG" in selected_filter else ".png"
+            path += suffix
+        if suffix not in {".pdf", ".svg", ".png"}:
+            QMessageBox.warning(self, "Format non pris en charge", "Choisissez PDF, SVG ou PNG.")
+            return
+        try:
+            self.figure.savefig(
+                path, dpi=600, bbox_inches="tight", facecolor="white",
+                metadata={"Creator": "Vision Lab", "Title": "Spatial detection density"},
+            )
+            QMessageBox.information(
+                self, "Figure exportée",
+                f"Carte enregistrée :\\n{path}\\nPDF/SVG vectoriel · PNG 600 DPI.",
+            )
+        except OSError as exc:
+            QMessageBox.critical(self, "Échec de l'export", str(exc))
 
     def _show_no_data(self, message):
         ax = self.figure.add_subplot(111)
