@@ -38,10 +38,18 @@ class FishIDPDF(FPDF):
 
 
 class ReportGenerator:
-    def __init__(self, output_dir="output", video_name="", author="Vision Lab", logo_path=None):
+    def __init__(
+        self,
+        output_dir="output",
+        video_name="",
+        author="Vision Lab",
+        logo_path=None,
+        research_metadata=None,
+    ):
         self.output_dir = output_dir
         self.video_name = video_name
         self.author = author
+        self.research_metadata = research_metadata or {}
         if logo_path and os.path.exists(logo_path):
             self.logo_path = logo_path
         else:
@@ -60,6 +68,25 @@ class ReportGenerator:
         pdf.cell(0, 8, f"Date : {datetime.datetime.now().strftime('%d/%m/%Y %H:%M')}", ln=True)
         pdf.cell(0, 8, f"Vidéo : {self.video_name}", ln=True)
         pdf.cell(0, 8, f"Durée d'analyse : {stats.get('duration', 'N/A')}", ln=True)
+
+        metadata_rows = (
+            ("Institution", self.research_metadata.get("institution")),
+            ("Projet", self.research_metadata.get("project")),
+            ("Jeu de données", self.research_metadata.get("dataset")),
+            ("Protocole", self.research_metadata.get("protocol")),
+        )
+        present_metadata = [
+            (label, str(value).strip())
+            for label, value in metadata_rows
+            if value and str(value).strip()
+        ]
+        if present_metadata:
+            pdf.ln(2)
+            pdf.set_font("Helvetica", "B", 11)
+            pdf.cell(0, 7, "Traçabilité scientifique", ln=True)
+            pdf.set_font("Helvetica", "", 10)
+            for label, value in present_metadata:
+                pdf.multi_cell(0, 6, f"{label} : {value}")
         pdf.ln(5)
 
         # --- Résumé des indices ---
