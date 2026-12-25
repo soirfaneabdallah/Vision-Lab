@@ -332,6 +332,7 @@ class FishIDApp(QMainWindow):
             {
                 "Analyse temporelle": lambda: self._show_temporal_analysis(),
                 "Historique détaillé": lambda: self._show_history(),
+                "Atelier de datasets": lambda: self._show_dataset_studio(),
                 "Paramètres": lambda: self._show_settings(),
             },
         )
@@ -414,6 +415,18 @@ class FishIDApp(QMainWindow):
 
     def _show_history(self):
         self.history_handler.show_history(self)
+
+    def _show_dataset_studio(self):
+        """Ouvre l'espace de construction et d'échange des datasets validés."""
+        from fishid.ui.dataset_studio import DatasetStudioDialog
+
+        dialog = DatasetStudioDialog(
+            self,
+            self.duplicate_checker.output_dir,
+            self.video_handler.session_prefix,
+            project=self.app_settings.get("research_project", ""),
+        )
+        dialog.exec()
 
     def _show_about(self):
         QMessageBox.about(
