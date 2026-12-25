@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 from PIL import Image
 
 
-ACCEPTED_STATUSES = frozenset({"correct", "class_error", "box_error", "both_error"})
+ACCEPTED_STATUSES = frozenset({"correct", "class_error", "box_error", "both_error", "missed_detection"})
 PACKAGE_FORMAT = "vision-lab-dataset"
 PACKAGE_VERSION = 1
 
