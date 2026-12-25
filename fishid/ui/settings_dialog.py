@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QAbstractItemView,
     QSplitter,
+    QButtonGroup,
 )
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QPalette
@@ -115,26 +116,32 @@ class SettingsDialog(QDialog):
         general_layout.setSpacing(12)
 
         mode_layout = QHBoxLayout()
-        mode_layout.addWidget(QLabel("Mode :"))
-
-        self.mode_combo = QComboBox()
-        self.mode_combo.addItems(["Poissons", "Déchets"])
-        self.mode_combo.setMinimumWidth(160)
-
-        mode_layout.addWidget(self.mode_combo)
+        mode_layout.addWidget(QLabel("Mode de travail"))
         mode_layout.addStretch()
+        self.mode_group = QButtonGroup(self)
+        self.mode_group.setExclusive(True)
+        self.mode_fish_button = QPushButton("♧  Poissons")
+        self.mode_fish_button.setObjectName("modeChoice")
+        self.mode_fish_button.setCheckable(True)
+        self.mode_waste_button = QPushButton("♻  Déchets")
+        self.mode_waste_button.setObjectName("modeChoice")
+        self.mode_waste_button.setCheckable(True)
+        self.mode_group.addButton(self.mode_fish_button, 0)
+        self.mode_group.addButton(self.mode_waste_button, 1)
+        mode_layout.addWidget(self.mode_fish_button)
+        mode_layout.addWidget(self.mode_waste_button)
         general_layout.addLayout(mode_layout)
 
         theme_layout = QHBoxLayout()
-        theme_layout.addWidget(QLabel("Thème :"))
-
-        self.theme_combo = QComboBox()
-        self.theme_combo.addItems(["Sombre", "Clair"])
-        self.theme_combo.setMinimumWidth(160)
-        self.theme_combo.currentIndexChanged.connect(self._preview_theme)
-
-        theme_layout.addWidget(self.theme_combo)
+        theme_layout.addWidget(QLabel("Apparence"))
         theme_layout.addStretch()
+        self.theme_toggle = QPushButton()
+        self.theme_toggle.setObjectName("themeToggle")
+        self.theme_toggle.setCheckable(True)
+        self.theme_toggle.setMinimumWidth(142)
+        self.theme_toggle.setToolTip("Basculer entre le thème sombre et le thème clair")
+        self.theme_toggle.toggled.connect(self._on_theme_toggled)
+        theme_layout.addWidget(self.theme_toggle)
         general_layout.addLayout(theme_layout)
 
         author_layout = QHBoxLayout()
@@ -1276,12 +1283,22 @@ class SettingsDialog(QDialog):
 
         self.settings_menu = QListWidget()
         self.settings_menu.setObjectName("settingsMenu")
-        self.settings_menu.setFixedWidth(208)
-        self.settings_menu.setSpacing(3)
+        self.settings_menu.setFixedWidth(238)
+        self.settings_menu.setSpacing(4)
         self.settings_stack = QStackedWidget()
 
         for group, page_title, description in sections:
-            item = QListWidgetItem(page_title)
+            nav_symbols = {
+                "Général": "◉",
+                "Analyse et classification": "⌁",
+                "Lecture et performances": "▤",
+                "Stockage et sauvegarde": "▣",
+                "Accélération matérielle": "⚡",
+                "Centre de modèles": "◇",
+            }
+            item = QListWidgetItem(
+                f"{nav_symbols.get(page_title, '·')}   {page_title}"
+            )
             item.setToolTip(description)
             item.setData(Qt.UserRole, f"{page_title} {description}".casefold())
             self.settings_menu.addItem(item)
@@ -1381,8 +1398,8 @@ class SettingsDialog(QDialog):
         if answer != QMessageBox.Yes:
             return
 
-        self.mode_combo.setCurrentIndex(0)
-        self.theme_combo.setCurrentIndex(0)
+        self.set_mode("fish")
+        self.set_theme("dark")
         self.author_edit.setText("Vision Lab")
         self.save_checkbox.setChecked(False)
         self.save_mode_combo.setCurrentIndex(0)
@@ -1406,10 +1423,27 @@ class SettingsDialog(QDialog):
         self.folder_edit.setEnabled(enabled)
         self.browse_folder_button.setEnabled(enabled)
 
-    def _preview_theme(self, index: int) -> None:
-        """Prévisualise le thème dans la boîte de dialogue sans modifier l’application."""
-        self.setStyleSheet(DARK_THEME if int(index) == 0 else LIGHT_THEME)
+    def _on_theme_toggled(self, checked: bool) -> None:
+        """Prévisualise immédiatement le thème choisi dans cette fenêtre."""
+        theme = "light" if checked else "dark"
+        self.theme_toggle.setText("☀  Clair" if checked else "☾  Sombre")
+        self.setStyleSheet(LIGHT_THEME if checked else DARK_THEME)
         self.ensurePolished()
+        self.settings_feedback_label.setText(
+            f"Aperçu du thème {theme}. Cliquez sur Enregistrer pour l'appliquer."
+        )
+
+    def set_theme(self, theme: str) -> None:
+        self.theme_toggle.blockSignals(True)
+        self.theme_toggle.setChecked(str(theme).lower() == "light")
+        self.theme_toggle.blockSignals(False)
+        self._on_theme_toggled(self.theme_toggle.isChecked())
+
+    def set_mode(self, mode: str) -> None:
+        is_waste = str(mode).lower() == "waste"
+        self.mode_waste_button.setChecked(is_waste)
+        self.mode_fish_button.setChecked(not is_waste)
+
 
     # ------------------------------------------------------------------
     # Initialisation des paramètres
@@ -1438,12 +1472,8 @@ class SettingsDialog(QDialog):
             int(settings.get("anomaly_threshold", 0.9) * 100)
         )
 
-        self.mode_combo.setCurrentIndex(
-            0 if settings.get("mode", "fish") == "fish" else 1
-        )
-        self.theme_combo.setCurrentIndex(
-            0 if settings.get("theme", "dark") == "dark" else 1
-        )
+        self.set_mode(settings.get("mode", "fish"))
+        self.set_theme(settings.get("theme", "dark"))
 
         self.save_checkbox.setChecked(
             settings.get("save_predictions", False)
@@ -1770,18 +1800,10 @@ class SettingsDialog(QDialog):
     # Accesseurs des paramètres
     # ------------------------------------------------------------------
     def get_theme(self):
-        return (
-            "dark"
-            if self.theme_combo.currentIndex() == 0
-            else "light"
-        )
+        return "light" if self.theme_toggle.isChecked() else "dark"
 
     def get_mode(self):
-        return (
-            "fish"
-            if self.mode_combo.currentIndex() == 0
-            else "waste"
-        )
+        return "waste" if self.mode_waste_button.isChecked() else "fish"
 
     def get_save_mode(self):
         return (
