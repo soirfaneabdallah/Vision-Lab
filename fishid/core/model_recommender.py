@@ -137,7 +137,9 @@ def recommend_yolo_models(
         ),
         default=0.0,
     )
-    gpu_available = bool(gpu.get("cuda_available")) and best_vram > 0
+    gpu_available = bool(
+        gpu.get("cuda_available") or gpu.get("device_detected") or devices
+    ) and best_vram > 0
     providers = ort.get("available_providers", []) if isinstance(ort, dict) else []
     gpu_ort = any(
         provider in providers
