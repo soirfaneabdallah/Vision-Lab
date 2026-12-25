@@ -52,6 +52,30 @@ class TestModelRecommender(unittest.TestCase):
             all(model["status"] == "possible" for model in result["models"])
         )
 
+    def test_detected_nvidia_gpu_can_be_recommended_without_torch_cuda(self):
+        hardware = {
+            "authorized": True,
+            "cpu": {"physical_cores": 8},
+            "memory": {"total_gb": 32, "available_gb": 20},
+            "gpu": {
+                "cuda_available": False,
+                "device_detected": True,
+                "devices": [{
+                    "total_vram_gb": 16,
+                    "detection_source": "nvidia-smi",
+                }],
+            },
+            "onnx_runtime": {
+                "available_providers": ["CPUExecutionProvider", "CUDAExecutionProvider"]
+            },
+        }
+
+        result = recommend_yolo_models(hardware)
+        statuses = {model["id"]: model["status"] for model in result["models"]}
+        self.assertEqual(statuses["yolo26n"], "recommended")
+        self.assertEqual(statuses["yolo26l"], "recommended")
+        self.assertEqual(statuses["yolo26x"], "not_recommended")
+
     def test_cpu_fallback_uses_ram_and_core_count(self):
         hardware = {
             "authorized": True,
