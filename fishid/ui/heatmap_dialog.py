@@ -1,11 +1,14 @@
-# fishid/ui/heatmap_dialog.py
-from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QComboBox
-from PySide6.QtCore import Qt
-import matplotlib.pyplot as plt
+"""Spatial distribution of detected objects using original frame dimensions."""
+from __future__ import annotations
+
+import numpy as np
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
-import numpy as np
-import pandas as pd
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QComboBox, QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
+)
+
 from fishid.core.analysis_manager import AnalysisDataManager
 
 
@@ -13,129 +16,118 @@ class HeatmapDialog(QDialog):
     def __init__(self, parent=None, analysis_manager: AnalysisDataManager = None):
         super().__init__(parent)
         self.analysis_manager = analysis_manager
-        self.setWindowTitle("🔥 Carte de Densité")
+        self.setWindowTitle("Carte de densité spatiale — Vision Lab")
         self.setMinimumSize(900, 700)
         self.setModal(True)
-        
+
         layout = QVBoxLayout(self)
-        
-        # Contrôles
-        controls_layout = QHBoxLayout()
-        controls_layout.addWidget(QLabel("Classe:"))
+        controls = QHBoxLayout()
+        controls.addWidget(QLabel("Classe :"))
         self.class_combo = QComboBox()
         self.class_combo.addItem("Toutes les classes")
         self.populate_class_combo()
         self.class_combo.currentTextChanged.connect(self.update_plot)
-        controls_layout.addWidget(self.class_combo)
-        controls_layout.addStretch()
-        
-        btn_close = QPushButton("Fermer")
-        btn_close.clicked.connect(self.close)
-        controls_layout.addWidget(btn_close)
-        
-        layout.addLayout(controls_layout)
-        
-        # Graphique
-        self.figure = Figure(figsize=(10, 8), dpi=100)
+        controls.addWidget(self.class_combo)
+        controls.addStretch()
+
+        close_button = QPushButton("Fermer")
+        close_button.clicked.connect(self.close)
+        controls.addWidget(close_button)
+        layout.addLayout(controls)
+
+        self.figure = Figure(figsize=(9, 7), dpi=110, facecolor="white")
         self.canvas = FigureCanvas(self.figure)
         layout.addWidget(self.canvas)
-        
-        # Charger les données
         self.update_plot()
-    
+
     def populate_class_combo(self):
-        """Remplit la combo avec les classes disponibles."""
-        if self.analysis_manager and hasattr(self.analysis_manager, 'all_class_names'):
-            for name in sorted(self.analysis_manager.all_class_names):
-                self.class_combo.addItem(name)
-    
+        if self.analysis_manager and hasattr(self.analysis_manager, "all_class_names"):
+            self.class_combo.addItems(sorted(self.analysis_manager.all_class_names))
+
     def update_plot(self):
-        """Met à jour le graphique heatmap."""
         self.figure.clear()
-        
-        if self.analysis_manager is None or self.analysis_manager.df_detections is None:
-            self._show_no_data("Aucune donnée disponible")
+        manager = self.analysis_manager
+        if manager is None or manager.df_detections is None or manager.df_detections.empty:
+            self._show_no_data("Aucune observation disponible.")
             return
-        
-        if self.analysis_manager.df_detections.empty:
-            self._show_no_data("Aucune détection trouvée")
-            return
-        
-        # Filtrer par classe
+
         selected_class = self.class_combo.currentText()
-        df = self.analysis_manager.df_detections
-        
+        data = manager.df_detections
         if selected_class != "Toutes les classes":
-            df = df[df['class_name'] == selected_class]
-        
-        if df.empty:
-            self._show_no_data(f"Aucune donnée pour '{selected_class}'")
+            data = data[data["class_name"] == selected_class]
+        if data.empty:
+            self._show_no_data(f"Aucune observation pour « {selected_class} ».")
             return
-        
-        # ⭐ Vérifier que les coordonnées sont valides
-        # Si toutes les coordonnées sont à 0, utiliser des positions aléatoires
-        # ou afficher un message d'information
-        if 'x_min' not in df.columns or df['x_min'].sum() == 0:
-            # On utilise des positions aléatoires pour simuler une heatmap
-            # ou on affiche un message
-            self._show_no_data("Coordonnées des détections non disponibles.\nUtilisez une vidéo avec des bounding boxes.")
+
+        required = {"x_min", "x_max", "y_min", "y_max", "frame_width", "frame_height"}
+        if not required.issubset(data.columns):
+            self._show_no_data("Dimensions originales des images absentes. Relancez une analyse avec cette version.")
             return
-        
-        # Créer la heatmap (2D histogram)
+
+        numeric = data[list(required)].apply(lambda column: np.asarray(column, dtype=float))
+        width = numeric["frame_width"]
+        height = numeric["frame_height"]
+        valid_dimensions = (width > 0) & (height > 0)
+        if not valid_dimensions.any():
+            self._show_no_data("Dimensions des images invalides.")
+            return
+
+        x = ((numeric["x_min"] + numeric["x_max"]) / 2) / width
+        y = ((numeric["y_min"] + numeric["y_max"]) / 2) / height
+        valid = (
+            valid_dimensions
+            & np.isfinite(x) & np.isfinite(y)
+            & (x >= 0) & (x <= 1)
+            & (y >= 0) & (y <= 1)
+        )
+        x = x[valid]
+        y = y[valid]
+        if len(x) == 0:
+            self._show_no_data("Aucune coordonnée spatiale valide.")
+            return
+
+        heatmap, _, _ = np.histogram2d(
+            x, y, bins=24, range=[[0, 1], [0, 1]]
+        )
         ax = self.figure.add_subplot(111)
-        
-        # Normaliser les coordonnées (0-1)
-        # On suppose que les coordonnées sont dans l'intervalle [0, 224]
-        if df['x_min'].max() > 1 or df['y_min'].max() > 1:
-            # Coordonnées en pixels
-            x = df['x_min'] / 224.0
-            y = df['y_min'] / 224.0
-        else:
-            # Coordonnées déjà normalisées
-            x = df['x_min']
-            y = df['y_min']
-        
-        # Filtrer les valeurs valides (0 <= x <= 1, 0 <= y <= 1)
-        mask = (x >= 0) & (x <= 1) & (y >= 0) & (y <= 1)
-        x = x[mask]
-        y = y[mask]
-        
-        if len(x) < 2:
-            self._show_no_data("Pas assez de détections valides pour la heatmap")
-            return
-        
-        # Créer l'histogramme 2D
-        heatmap, xedges, yedges = np.histogram2d(x, y, bins=20, range=[[0, 1], [0, 1]])
-        
-        # Afficher la heatmap
-        im = ax.imshow(heatmap.T, origin='lower', cmap='hot', aspect='auto', 
-                       extent=[0, 1, 0, 1])
-        
-        ax.set_xlabel("Position X normalisée")
-        ax.set_ylabel("Position Y normalisée")
-        ax.set_title(f"Carte de densité - {selected_class} ({(len(x))} détections)")
-        
-        # Ajouter les ticks
-        ax.set_xticks([0, 0.25, 0.5, 0.75, 1])
-        ax.set_yticks([0, 0.25, 0.5, 0.75, 1])
-        
-        # Colorbar
-        cbar = self.figure.colorbar(im, ax=ax, label="Nombre de détections")
-        
-        # Afficher le nombre de détections
-        ax.text(0.5, -0.12, f"Total: {len(x)} détections", 
-                transform=ax.transAxes, ha='center', va='center', fontsize=10)
-        
-        self.figure.tight_layout()
-        self.canvas.draw()
-    
-    def _show_no_data(self, message):
-        """Affiche un message quand il n'y a pas de données."""
-        ax = self.figure.add_subplot(111)
-        ax.text(0.5, 0.5, f"⚠️ {message}", 
-                horizontalalignment='center', verticalalignment='center',
-                transform=ax.transAxes, fontsize=14, color='gray')
-        ax.set_title("Carte de Densité")
+        image = ax.imshow(
+            heatmap.T,
+            origin="lower",
+            extent=(0, 1, 0, 1),
+            cmap="magma",
+            interpolation="nearest",
+            aspect="equal",
+        )
         ax.set_xlim(0, 1)
         ax.set_ylim(0, 1)
+        ax.set_xticks(np.linspace(0, 1, 5))
+        ax.set_yticks(np.linspace(0, 1, 5))
+        ax.set_xlabel("Position horizontale normalisée (centre de la boîte)")
+        ax.set_ylabel("Position verticale normalisée (centre de la boîte)")
+        ax.set_title(
+            f"Densité spatiale — {selected_class} · {len(x)} observations",
+            loc="left",
+            fontweight="semibold",
+        )
+        ax.grid(color="white", linewidth=0.45, alpha=0.25)
+        colorbar = self.figure.colorbar(image, ax=ax, shrink=0.88)
+        colorbar.set_label("Occurrences de détection par cellule")
+        self.figure.text(
+            0.99, 0.01,
+            "Positions normalisées par rapport aux dimensions de chaque frame.",
+            ha="right", va="bottom", fontsize=8, color="#555555",
+        )
+        self.figure.tight_layout()
+        self.canvas.draw()
+
+    def _show_no_data(self, message):
+        ax = self.figure.add_subplot(111)
+        ax.text(
+            0.5, 0.5, message,
+            ha="center", va="center",
+            transform=ax.transAxes, fontsize=12, color="#64748B",
+            wrap=True,
+        )
+        ax.set_title("Carte de densité spatiale")
+        ax.set_axis_off()
         self.canvas.draw()
