@@ -89,6 +89,10 @@ def _availability(name: str, tasks: str, modes: str, context: str) -> tuple[str,
         return "limited", "Architecture prise en charge ; poids préentraînés Ultralytics non hébergés."
     if name.upper() == "YOLOV7":
         return "export_only", "Utilisation via export ONNX ou TensorRT compatible."
+    if name.upper() == "SAM 3":
+        return "limited", "Poids officiels soumis à des conditions d'accès sur Hugging Face."
+    if name.upper() == "YOLO-NAS":
+        return "limited", "Modèle maintenu pour l'inférence/export ; projet amont non activement maintenu."
     return "released", "Famille répertoriée dans l'index officiel Ultralytics."
 
 
@@ -123,12 +127,32 @@ def parse_ultralytics_model_index(html: str) -> dict[str, Any]:
             status = "preview"
             availability_note = "Annoncé en aperçu ; poids non publiés et prise en charge non disponible."
         slug = _slug(name)
+        checkpoint_prefixes = {
+            "YOLO26": "yolo26",
+            "YOLO11": "yolo11",
+            "YOLO12": "yolo12",
+            "YOLOv8": "yolov8",
+        }
+        prefix = checkpoint_prefixes.get(name)
+        detection_checkpoints = (
+            [f"{prefix}{scale}.pt" for scale in ("n", "s", "m", "l", "x")]
+            if prefix and "Detect" in tasks
+            else []
+        )
+        license_note = (
+            "AGPL-3.0 selon la documentation Ultralytics ; vérifier les obligations "
+            "de licence avant distribution ou intégration propriétaire."
+            if name.upper() in {"YOLO26", "YOLO11", "YOLOV8", "YOLOV5"}
+            else "Licence à vérifier sur la page officielle de cette famille."
+        )
         models.append({
             "id": slug,
             "name": name,
             "tasks": [item.strip() for item in re.split(r",|·", tasks) if item.strip()],
             "modes": [item.strip() for item in re.split(r",", modes) if item.strip()],
             "use_case": use_case,
+            "detection_checkpoints": detection_checkpoints,
+            "license_note": license_note,
             "availability": status,
             "availability_note": availability_note,
             "official_url": f"{CATALOG_URL}/{slug}",
