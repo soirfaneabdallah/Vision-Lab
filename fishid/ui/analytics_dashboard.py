@@ -234,7 +234,10 @@ class AnalyticsDashboard(QDialog):
             axis.tick_params(axis="both", colors=t["muted"])
             for spine in axis.spines.values():
                 spine.set_color(t["line"])
-            axis.grid(color=t["grid"], alpha=0.45)
+            for grid_line in axis.get_xgridlines() + axis.get_ygridlines():
+                grid_line.set_color(t["grid"]) 
+            for image_artist in axis.images:
+                image_artist.set_cmap("magma" if self._dark_theme else "Blues")
         for item in figure.texts:
             item.set_color(t["muted"])
 

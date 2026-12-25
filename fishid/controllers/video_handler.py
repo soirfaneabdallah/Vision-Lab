@@ -415,12 +415,12 @@ class VideoHandler(QObject):
             return
 
         try:
-            self.current_reader.play()
             if self.current_reader is self.video_reader_file:
                 player = getattr(self.current_reader, "player", None)
                 set_rate = getattr(player, "setPlaybackRate", None)
                 if callable(set_rate):
                     set_rate(float(self.processing_speed or 1.0))
+            self.current_reader.play()
             self.is_playing = True
             self.is_paused = False
 
