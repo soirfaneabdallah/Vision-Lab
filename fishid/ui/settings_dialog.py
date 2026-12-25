@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QTextEdit,
     QScrollArea,
+    QPalette,
 )
 from PySide6.QtCore import Qt, QThread, Signal
 from fishid.utils import add_logo_to_dialog
@@ -542,7 +543,12 @@ class SettingsDialog(QDialog):
                 rows.append("<hr><b>Informations indisponibles</b><ul>")
                 rows.extend(f"<li>{str(item)}</li>" for item in hw["warnings"])
                 rows.append("</ul>")
-            self.hardware_summary_text.setHtml("".join(rows))
+            text_color = self.hardware_summary_text.palette().color(QPalette.Text).name()
+            self.hardware_summary_text.setHtml(
+                f"<html><body style='color:{text_color};font-family:Segoe UI,Arial,sans-serif;'>"
+                + "".join(rows)
+                + "</body></html>"
+            )
         except Exception as exc:
             self.hardware_summary_text.setPlainText(f"Diagnostic impossible : {exc}")
         finally:
@@ -956,8 +962,9 @@ class SettingsDialog(QDialog):
             source = model.get("source", {})
             source_text = safe(source.get("type", "Non renseignée"))
 
+            text_color = self.model_details_text.palette().color(QPalette.Text).name()
             document = f"""
-            <html><body style="font-family:Segoe UI,Arial,sans-serif;font-size:10pt;">
+            <html><body style="font-family:Segoe UI,Arial,sans-serif;font-size:10pt;color:{text_color};">
               <div style="padding:12px;border-radius:8px;background:#263746;">
                 <div style="font-size:15pt;font-weight:700;color:#ffffff;">{safe(model.get('name', name))}</div>
                 <div style="color:#c8d5df;margin-top:5px;">{task} · {category} · {framework}</div>
