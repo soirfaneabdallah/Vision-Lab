@@ -210,6 +210,27 @@ QGroupBox::title {
     color: $accent;
     font-weight: 700;
 }
+#modelCenterCard {
+    background: $card;
+    border: 1px solid $line;
+    border-radius: 11px;
+    margin-top: 12px;
+    padding: 13px 10px 10px;
+}
+#modelCenterCard::title {
+    subcontrol-origin: margin;
+    left: 11px;
+    padding: 0 6px;
+    color: $accent;
+    font-weight: 700;
+}
+#modelDetails, #hardwareSummary, #releaseCatalog {
+    background: $input;
+    color: $text;
+    border: 1px solid $line;
+    border-radius: 9px;
+    padding: 10px;
+}
 
 /* Tables et arbres */
 QTableWidget, QTreeWidget, QListWidget {
