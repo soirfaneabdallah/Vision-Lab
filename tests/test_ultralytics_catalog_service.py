@@ -21,6 +21,11 @@ class TestUltralyticsCatalogService(unittest.TestCase):
         self.assertEqual(result["model_count"], 3)
         self.assertEqual(result["models"][0]["name"], "YOLO26")
         self.assertIn("Classify", result["models"][0]["tasks"])
+        self.assertEqual(
+            result["models"][0]["detection_checkpoints"],
+            ["yolo26n.pt", "yolo26s.pt", "yolo26m.pt", "yolo26l.pt", "yolo26x.pt"],
+        )
+        self.assertIn("AGPL-3.0", result["models"][0]["license_note"])
         self.assertEqual(result["models"][2]["id"], "rt-detr")
         self.assertEqual(result["source_url"], CATALOG_URL)
 
