@@ -287,7 +287,12 @@ def inspect_dataset_archive(archive_path: str) -> dict:
         manifest = json.loads(package.read("manifest.json").decode("utf-8"))
         if manifest.get("format") != PACKAGE_FORMAT or manifest.get("format_version") != PACKAGE_VERSION:
             raise ValueError("Format de paquet Vision Lab non pris en charge.")
-        for relative, expected in (manifest.get("files_sha256") or {}).items():
+        hashes = manifest.get("files_sha256")
+        if not isinstance(hashes, dict) or not hashes or "annotations.json" not in names:
+            raise ValueError("Le manifeste ou les annotations du paquet sont incomplets.")
+        if manifest.get("task") not in {"classification", "detection"}:
+            raise ValueError("Type de dataset non reconnu dans le manifeste.")
+        for relative, expected in hashes.items():
             if relative not in names:
                 raise ValueError(f"Fichier manquant dans le paquet : {relative}")
             digest = hashlib.sha256(package.read(relative)).hexdigest()
