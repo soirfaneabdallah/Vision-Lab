@@ -120,7 +120,7 @@ class SettingsDialog(QDialog):
         mode_layout.addStretch()
         self.mode_group = QButtonGroup(self)
         self.mode_group.setExclusive(True)
-        self.mode_fish_button = QPushButton("♧  Poissons")
+        self.mode_fish_button = QPushButton("🐟  Poissons")
         self.mode_fish_button.setObjectName("modeChoice")
         self.mode_fish_button.setCheckable(True)
         self.mode_waste_button = QPushButton("♻  Déchets")
