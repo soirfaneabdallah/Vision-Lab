@@ -505,10 +505,19 @@ class PredictionReviewDialog(QDialog):
         if not path:
             return
         try:
+            exportable = {}
+            for key, review in self._reviews.items():
+                item = dict(review)
+                source_path = str(item.pop("source_image_path", "") or "")
+                item["source_image"] = Path(source_path).name if source_path else ""
+                exportable[key] = item
             Path(path).write_text(
-                json.dumps(self._reviews, ensure_ascii=False, indent=2),
+                json.dumps(exportable, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
-            QMessageBox.information(self, "Export terminé", f"Annotations exportées :\\n{path}")
+            QMessageBox.information(
+                self, "Export terminé",
+                f"Annotations exportées sans chemins locaux :\\n{path}",
+            )
         except OSError as exc:
             QMessageBox.critical(self, "Erreur d'export", str(exc))
