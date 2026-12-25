@@ -207,12 +207,8 @@ class SettingsHandler:
             int(settings.get("anomaly_threshold", 0.9) * 100)
         )
 
-        dialog.theme_combo.setCurrentIndex(
-            0 if settings.get("theme", "dark") == "dark" else 1
-        )
-        dialog.mode_combo.setCurrentIndex(
-            0 if settings.get("mode", "fish") == "fish" else 1
-        )
+        dialog.set_theme(settings.get("theme", "dark"))
+        dialog.set_mode(settings.get("mode", "fish"))
 
         dialog.save_checkbox.setChecked(
             settings.get("save_predictions", False)
