@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -95,6 +96,7 @@ class SettingsHandler:
         self.install_worker = None
         self.install_cancel_event = None
         self.installing_model_id = None
+        self._download_started_at = None
 
         self._dialog_signals_connected = False
 
@@ -675,6 +677,7 @@ class SettingsHandler:
 
         self.installing_model_id = model_id
         self.install_cancel_event = threading.Event()
+        self._download_started_at = time.monotonic()
 
         thread = QThread(self.parent)
 
@@ -715,10 +718,63 @@ class SettingsHandler:
 
         thread.start()
 
+    @staticmethod
+    def _format_bytes(value):
+        try:
+            size = max(0.0, float(value))
+        except (TypeError, ValueError):
+            return "—"
+        units = ("o", "Ko", "Mo", "Go", "To")
+        for unit in units:
+            if size < 1024 or unit == units[-1]:
+                return f"{size:.1f} {unit}"
+            size /= 1024
+        return "—"
+
     def _on_install_progress(self, payload):
-        """Interprète les différents formats possibles de progression."""
+        """Affiche la progression réelle, le débit et le volume restant."""
 
         dialog = self.settings_dialog
+
+        if isinstance(payload, dict) and "args" in payload:
+            args = payload.get("args") or ()
+            if len(args) == 2:
+                payload = args
+
+        if (
+            isinstance(payload, (tuple, list))
+            and len(payload) == 2
+            and all(isinstance(value, (int, float)) for value in payload)
+        ):
+            received, total = payload
+            elapsed = max(
+                0.001,
+                time.monotonic() - (self._download_started_at or time.monotonic()),
+            )
+            speed = received / elapsed
+            speed_text = f"{self._format_bytes(speed)}/s"
+            if total and total > 0:
+                remaining = max(0, total - received)
+                percent = int(min(100, received * 100 / total))
+                eta_seconds = int(remaining / speed) if speed > 0 else None
+                eta_text = (
+                    f"{eta_seconds // 60:02d}:{eta_seconds % 60:02d}"
+                    if eta_seconds is not None
+                    else "—"
+                )
+                message = (
+                    f"Téléchargement · {self._format_bytes(received)} / "
+                    f"{self._format_bytes(total)} · {speed_text} · "
+                    f"reste {self._format_bytes(remaining)} · ETA {eta_text}"
+                )
+            else:
+                percent = None
+                message = (
+                    f"Téléchargement · {self._format_bytes(received)} reçus · "
+                    f"{speed_text} · taille totale inconnue"
+                )
+            dialog.set_model_progress(message, percent)
+            return
 
         message = "Installation en cours..."
         percent = None
