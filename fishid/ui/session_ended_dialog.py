@@ -34,7 +34,7 @@ class SessionEndedDialog(QDialog):
                 background: #12392f;
                 border: 1px solid #246b55;
                 border-radius: 32px;
-                font-size:  thirty;
+                font-size: 30px;
                 font-weight: 800;
                 min-width: 64px;
                 max-width: 64px;
