@@ -807,10 +807,9 @@ class VideoHandler(QObject):
         if not raw_detections:
             return annotated, observations
 
-        # Les modèles Ultralytics publics sont préentraînés sur des classes
-        # génériques. Filtrer avant le tracking et la classification afin de
-        # ne pas envoyer un humain, un chien ou un autre objet au classifieur
-        # de poissons/déchets.
+        # Garde-fou : si un ancien détecteur générique est encore présent dans
+        # une session héritée, ne transmettre que les classes candidates
+        # autorisées. Les détecteurs génériques ne sont plus activables.
         if getattr(self.model_manager, "generic_detector", False):
             raw_detections = filter_generic_detections(
                 raw_detections,

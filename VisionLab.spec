@@ -11,8 +11,6 @@ ICON = os.path.join(ROOT, "assets", "logos", "icon.ico")
 MODELS_DIR = os.path.join(ROOT, "models")
 
 REQUIRED = [
-    "yolov8n.onnx",
-    "coco.names",
     "dinov2_backbone.onnx",
     "classifier_fish.onnx",
     "classifier_fish.names",

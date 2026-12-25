@@ -980,9 +980,9 @@ class FishIDApp(QMainWindow):
         if hasattr(self, "settings_handler") and not self.settings_handler.shutdown():
             QMessageBox.warning(
                 self,
-                "Préparation d'un détecteur en cours",
-                "Le téléchargement ou l'export ONNX est toujours en cours. "
-                "L'annulation a été demandée, mais l'opération n'est pas encore terminée. "
+                "Installation d'un modèle Vision Lab en cours",
+                "Une opération de gestion de modèle est toujours en cours. "
+                "Attendez sa fin avant de fermer l'application. "
                 "La fermeture est reportée pour éviter d'interrompre l'installation.",
             )
             event.ignore()

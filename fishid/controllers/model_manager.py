@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 def key_is_detector(path: str) -> bool:
-    return os.path.basename(path) in ("yolov8n.onnx", "fish_detector.onnx")
+    return os.path.basename(path) == "fish_detector.onnx"
 
 
 class ModelManager:
@@ -36,8 +36,7 @@ class ModelManager:
         "waste": "classifier_waste.onnx",
         "waste_direct": "classifier_waste_direct.onnx",
         "anomaly": "model_det_fish.pkl",
-        "yolo": "yolov8n.onnx",
-        "fish_yolo": "fish_detector.onnx",
+        "yolo": "fish_detector.onnx",
     }
 
     def __init__(
@@ -154,7 +153,7 @@ class ModelManager:
         self,
         value: Optional[str],
     ) -> str:
-        """N'accepte qu'un chemin ONNX relatif au dossier utilisateur."""
+        """N'accepte qu'un détecteur métier validé dans la bibliothèque utilisateur."""
 
         if not value:
             return ""
@@ -169,14 +168,45 @@ class ModelManager:
         try:
             relative = candidate.relative_to(self.user_models_dir)
         except ValueError:
-            logger.warning("Chemin du détecteur actif hors du registre utilisateur : %s", raw)
+            logger.warning("Chemin du détecteur actif hors bibliothèque : %s", raw)
             return ""
 
         if candidate.suffix.lower() != ".onnx" or not candidate.is_file():
-            logger.warning("Détecteur actif configuré introuvable ou non ONNX : %s", candidate)
+            logger.warning("Détecteur actif introuvable ou non ONNX : %s", candidate)
+            return ""
+
+        if not self._is_specialized_detector(candidate):
+            logger.warning(
+                "Détecteur non spécialisé ignoré au démarrage : %s",
+                candidate,
+            )
             return ""
 
         return relative.as_posix()
+
+    @staticmethod
+    def _is_specialized_detector(path: str | Path) -> bool:
+        """Vérifie le manifeste Vision Lab avant toute activation."""
+
+        candidate = Path(path).expanduser().resolve()
+        manifest_path = candidate.parent / "visionlab_model.json"
+        if not manifest_path.is_file():
+            return False
+
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            return False
+
+        if not isinstance(manifest, dict):
+            return False
+
+        detector_kind = str(manifest.get("detector_kind", "")).strip().lower()
+        return detector_kind in {
+            "fish_specialized",
+            "waste_specialized",
+            "visionlab_specialized",
+        }
 
     def _configured_active_detector_path(self) -> str:
         if not self._active_detector_relpath:
@@ -204,7 +234,7 @@ class ModelManager:
             if configured:
                 return configured
 
-            # Un détecteur poissons historique garde la priorité sur le YOLO COCO.
+            # Le détecteur spécialisé historique reste le modèle de repli.
             fish = os.path.join(self.models_dir, "fish_detector.onnx")
             if os.path.isfile(fish):
                 return fish
@@ -212,35 +242,12 @@ class ModelManager:
         return os.path.join(self.models_dir, self.MODEL_FILES[key])
 
     def _detector_is_generic(self, detector_path: str | Path) -> bool:
-        """Détermine si le détecteur actif est un poids préentraîné générique."""
+        """Retourne True pour tout détecteur absent de la liste des modèles métier."""
 
         path = Path(detector_path).expanduser().resolve()
-
-        if path.name.lower() == "fish_detector.onnx":
+        if not path.is_file():
             return False
-
-        manifest_path = path.parent / "visionlab_model.json"
-        if manifest_path.is_file():
-            try:
-                manifest = json.loads(
-                    manifest_path.read_text(encoding="utf-8")
-                )
-                detector_kind = str(
-                    manifest.get("detector_kind", "")
-                ).strip().lower()
-                if detector_kind:
-                    return detector_kind == "generic_pretrained"
-                if manifest.get("provider") == "ultralytics/assets":
-                    return True
-            except (OSError, json.JSONDecodeError, AttributeError):
-                logger.warning(
-                    "Manifest du détecteur illisible : %s",
-                    manifest_path,
-                )
-
-        # Les ONNX intégrés au projet sont conservés comme avant :
-        # seul le nom historique fish_detector est considéré spécialisé.
-        return True
+        return not self._is_specialized_detector(path)
 
     def _file_exists(self, key: str) -> bool:
         return os.path.isfile(self._model_path(key))
@@ -535,7 +542,8 @@ class ModelManager:
             if loaded_path:
                 return str(loaded_path)
         configured = self._configured_active_detector_path()
-        return configured or self._model_path("yolo")
+        candidate = configured or self._model_path("yolo")
+        return candidate if candidate and Path(candidate).is_file() else ""
 
     def get_active_detector_name(self) -> str:
         path = self.get_active_detector_path()
@@ -564,6 +572,13 @@ class ModelManager:
 
         if candidate.suffix.lower() != ".onnx" or not candidate.is_file():
             self.errors["yolo"] = "Le détecteur doit être un fichier ONNX existant."
+            return False
+
+        if not self._is_specialized_detector(candidate):
+            self.errors["yolo"] = (
+                "Activation refusée : seuls les détecteurs spécialisés publiés "
+                "avec un manifeste Vision Lab valide sont autorisés."
+            )
             return False
 
         from fishid.core.object_detector_yolov8 import YOLOv8Detector

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "catalog_version": "1.0.0",
+  "catalog_version": "1.1.0",
   "catalog_name": "Vision Lab Model Registry",
   "source": {
     "type": "local",
@@ -47,7 +47,11 @@
         "gpu": true,
         "accelerator": "ONNX Runtime"
       },
-      "tags": ["dinov2", "backbone", "features"]
+      "tags": [
+        "dinov2",
+        "backbone",
+        "features"
+      ]
     },
     {
       "id": "fish",
@@ -81,7 +85,10 @@
         "gpu": true,
         "accelerator": "ONNX Runtime"
       },
-      "tags": ["fish", "classification"]
+      "tags": [
+        "fish",
+        "classification"
+      ]
     },
     {
       "id": "waste_direct",
@@ -110,7 +117,10 @@
         "gpu": true,
         "accelerator": "ONNX Runtime"
       },
-      "tags": ["waste", "classification"]
+      "tags": [
+        "waste",
+        "classification"
+      ]
     },
     {
       "id": "anomaly",
@@ -138,41 +148,10 @@
         "cpu": true,
         "gpu": false
       },
-      "tags": ["fish", "auxiliary"]
-    },
-    {
-      "id": "yolo",
-      "name": "YOLOv8 Object Detector",
-      "description": "Detecteur YOLOv8 ONNX accompagne de ses etiquettes COCO.",
-      "task": "object_detection",
-      "category": "computer_vision",
-      "framework": "onnx",
-      "files": [
-        {
-          "filename": "yolov8n.onnx",
-          "required": true,
-          "role": "model"
-        },
-        {
-          "filename": "coco.names",
-          "required": true,
-          "role": "labels"
-        }
-      ],
-      "dependencies": [],
-      "source": {
-        "type": "local"
-      },
-      "license": {
-        "name": "À vérifier",
-        "type": "unknown"
-      },
-      "hardware": {
-        "cpu": true,
-        "gpu": true,
-        "accelerator": "ONNX Runtime"
-      },
-      "tags": ["yolo", "object_detection"]
+      "tags": [
+        "fish",
+        "auxiliary"
+      ]
     }
   ]
 }

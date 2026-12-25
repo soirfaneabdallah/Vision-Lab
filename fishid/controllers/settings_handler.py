@@ -13,7 +13,6 @@ from PySide6.QtCore import QObject, QThread, Signal, Qt
 from PySide6.QtWidgets import QDialog, QMessageBox
 
 from fishid.ui.settings_dialog import SettingsDialog
-from fishid.core.model_downloader import DownloadCancelled
 
 
 class _ModelInstallWorker(QObject):
@@ -71,43 +70,6 @@ class _ModelInstallWorker(QObject):
             })
 
 
-class _UltralyticsPrepareWorker(QThread):
-    """Télécharge, exporte et valide un checkpoint hors du thread graphique."""
-
-    progress = Signal(object)
-    completed = Signal(object)
-
-    def __init__(self, service, checkpoint, cancel_event, parent=None):
-        super().__init__(parent)
-        self.service = service
-        self.checkpoint = checkpoint
-        self.cancel_event = cancel_event
-
-    def run(self):
-        try:
-            result = self.service.prepare_detector(
-                self.checkpoint,
-                cancel_event=self.cancel_event,
-                progress_callback=self.progress.emit,
-            )
-            self.completed.emit({
-                "success": True,
-                "result": result,
-            })
-        except DownloadCancelled as exc:
-            self.completed.emit({
-                "success": False,
-                "cancelled": True,
-                "error": str(exc),
-            })
-        except Exception as exc:
-            self.completed.emit({
-                "success": False,
-                "cancelled": False,
-                "error": str(exc),
-            })
-
-
 class SettingsHandler:
     """Contrôleur des paramètres et de la gestion des modèles."""
 
@@ -135,11 +97,6 @@ class SettingsHandler:
         self.install_cancel_event = None
         self.installing_model_id = None
         self._download_started_at = None
-
-        # Téléchargement et préparation des checkpoints Ultralytics.
-        self.ultralytics_prepare_worker = None
-        self.ultralytics_prepare_cancel_event = None
-        self.ultralytics_prepare_result = None
 
         self._dialog_signals_connected = False
 
@@ -232,16 +189,6 @@ class SettingsHandler:
         dialog.model_list.currentRowChanged.connect(
             self._on_model_selection_changed
         )
-        dialog.ultralytics_download_button.clicked.connect(
-            self._download_selected_ultralytics_model
-        )
-        dialog.ultralytics_cancel_button.clicked.connect(
-            self._cancel_ultralytics_preparation
-        )
-        dialog.ultralytics_activate_button.clicked.connect(
-            self._activate_selected_ultralytics_model
-        )
-
         self._dialog_signals_connected = True
 
     # ==================================================================
@@ -335,14 +282,8 @@ class SettingsHandler:
             dialog.get_performance_monitoring_enabled()
         )
 
-        # Mémorise le modèle externe choisi comme candidat de recherche.
-        # Cette préférence ne change pas le détecteur réellement chargé.
-        if dialog.selected_external_model:
-            self.app_settings["model_center_candidate"] = (
-                dialog.selected_external_model.get("id")
-                if isinstance(dialog.selected_external_model, dict)
-                else str(dialog.selected_external_model)
-            )
+        # Nettoie une ancienne préférence du catalogue générique.
+        self.app_settings.pop("model_center_candidate", None)
 
         new_folder = dialog.folder_edit.text().strip()
 
@@ -1084,289 +1025,17 @@ class SettingsHandler:
                     self.settings_dialog.model_list.currentRow()
                 )
 
-    # ==================================================================
-    # Téléchargement et activation des détecteurs Ultralytics
-    # ==================================================================
-    def _download_selected_ultralytics_model(self):
-        dialog = self.settings_dialog
-        model = dialog._selected_external_model()
-        checkpoint = dialog.selected_external_checkpoint()
-
-        if not model or not checkpoint:
-            QMessageBox.information(
-                dialog,
-                "Téléchargement du détecteur",
-                "Sélectionnez une architecture et un checkpoint de détection.",
-            )
-            return
-
-        if checkpoint not in model.get("detection_checkpoints", []):
-            QMessageBox.warning(
-                dialog,
-                "Checkpoint indisponible",
-                "Ce checkpoint n'est pas déclaré comme poids de détection pour cette architecture.",
-            )
-            return
-
-        if (
-            self.ultralytics_prepare_worker is not None
-            and self.ultralytics_prepare_worker.isRunning()
-        ):
-            return
-
-        confirmation = QMessageBox.question(
-            dialog,
-            "Télécharger les poids Ultralytics",
-            f"Télécharger « {checkpoint} » depuis les assets officiels Ultralytics, "
-            "vérifier son SHA-256, l'exporter en ONNX et le tester dans Vision Lab ?\n\n"
-            "Attention : ces poids préentraînés sont génériques. Ils ne sont pas "
-            "spécialisés pour les poissons ou les scènes sous-marines. Un entraînement "
-            "ou un fine-tuning sur vos propres données peut être nécessaire.\n\n"
-            "Licence : Ultralytics indique que l'utilisation de son code et de ses "
-            "modèles relève de l'AGPL-3.0 ou d'une licence Enterprise selon votre "
-            "mode d'utilisation. Vérifiez les conditions applicables à votre projet "
-            "avant de continuer.\n\n"
-            "Le téléchargement ne remplacera pas le détecteur actif.",
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.No,
-        )
-        if confirmation != QMessageBox.Yes:
-            return
-
-        try:
-            from fishid.services.ultralytics_detector_service import (
-                UltralyticsDetectorService,
-            )
-
-            service = UltralyticsDetectorService(
-                models_dir=self.model_manager.user_models_dir
-            )
-        except Exception as exc:
-            QMessageBox.warning(
-                dialog,
-                "Service de téléchargement indisponible",
-                str(exc),
-            )
-            return
-
-        self.ultralytics_prepare_cancel_event = threading.Event()
-        self.ultralytics_prepare_result = None
-        worker = _UltralyticsPrepareWorker(
-            service=service,
-            checkpoint=checkpoint,
-            cancel_event=self.ultralytics_prepare_cancel_event,
-            parent=dialog,
-        )
-        worker.progress.connect(
-            self._on_ultralytics_prepare_progress,
-            Qt.QueuedConnection,
-        )
-        worker.completed.connect(
-            self._on_ultralytics_prepare_completed,
-            Qt.QueuedConnection,
-        )
-        worker.finished.connect(
-            self._on_ultralytics_prepare_finished,
-            Qt.QueuedConnection,
-        )
-
-        self.ultralytics_prepare_worker = worker
-        dialog.set_ultralytics_prepare_busy(True)
-        dialog.set_ultralytics_prepare_progress(
-            f"Préparation de {checkpoint} : récupération de la Release officielle…",
-            None,
-        )
-        worker.start()
-
-    def _on_ultralytics_prepare_progress(self, payload):
-        dialog = self.settings_dialog
-        if not isinstance(payload, dict):
-            return
-
-        message = payload.get("message") or "Préparation du détecteur en cours…"
-        percent = payload.get("percent")
-        if percent is not None:
-            try:
-                percent = int(percent)
-            except (TypeError, ValueError):
-                percent = None
-
-        received = payload.get("received")
-        total = payload.get("total")
-        if isinstance(received, (int, float)) and isinstance(total, (int, float)) and total > 0:
-            message = (
-                f"{message} · {self._format_bytes(received)} / "
-                f"{self._format_bytes(total)}"
-            )
-
-        dialog.set_ultralytics_prepare_progress(message, percent)
-
-    def _on_ultralytics_prepare_completed(self, payload):
-        dialog = self.settings_dialog
-        if not isinstance(payload, dict):
-            dialog.set_ultralytics_prepare_progress(
-                "Le service de préparation a renvoyé un résultat inattendu.",
-                0,
-            )
-            return
-
-        if payload.get("success"):
-            result = payload.get("result") or {}
-            self.ultralytics_prepare_result = result
-            checkpoint = result.get("checkpoint")
-            onnx_path = result.get("onnx_path")
-            try:
-                dialog.set_prepared_detector(checkpoint, onnx_path)
-            except Exception as exc:
-                dialog.set_ultralytics_prepare_progress(
-                    f"Le modèle a été installé, mais son affichage a échoué : {exc}",
-                    100,
-                )
-                return
-
-            message = (
-                f"{checkpoint} a été téléchargé, exporté en ONNX et validé "
-                "avec le runtime Vision Lab. Il n'est pas encore activé."
-            )
-            dialog.set_ultralytics_prepare_progress(message, 100)
-            if dialog.isVisible():
-                QMessageBox.information(
-                    dialog,
-                    "Détecteur préparé",
-                    message,
-                )
-            elif hasattr(self.parent, "app_status"):
-                self.parent.app_status.set_ready(message)
-            return
-
-        error = payload.get("error") or "Erreur inconnue."
-        if payload.get("cancelled"):
-            message = "Préparation annulée. Les fichiers temporaires ont été supprimés."
-            dialog.set_ultralytics_prepare_progress(message, 0)
-        else:
-            message = f"Préparation impossible : {error}"
-            dialog.set_ultralytics_prepare_progress(message, 0)
-            if dialog.isVisible():
-                QMessageBox.warning(
-                    dialog,
-                    "Échec du téléchargement ou de l'export",
-                    message,
-                )
-
-    def _on_ultralytics_prepare_finished(self):
-        worker = self.ultralytics_prepare_worker
-        self.ultralytics_prepare_worker = None
-        self.ultralytics_prepare_cancel_event = None
-
-        if self.settings_dialog is not None:
-            self.settings_dialog.set_ultralytics_prepare_busy(False)
-
-        if worker is not None:
-            worker.deleteLater()
-
-    def _cancel_ultralytics_preparation(self):
-        cancel_event = self.ultralytics_prepare_cancel_event
-        if cancel_event is None or cancel_event.is_set():
-            return
-
-        cancel_event.set()
-        self.settings_dialog.ultralytics_cancel_button.setEnabled(False)
-        self.settings_dialog.set_ultralytics_prepare_progress(
-            "Annulation demandée. Si l'export ONNX est déjà lancé, il se terminera "
-            "avant que les fichiers temporaires soient supprimés.",
-            None,
-        )
-
-    def _activate_selected_ultralytics_model(self):
-        dialog = self.settings_dialog
-        checkpoint = dialog.selected_external_checkpoint()
-        onnx_path = dialog.prepared_detector_path(checkpoint)
-
-        if not onnx_path:
-            QMessageBox.information(
-                dialog,
-                "Détecteur non préparé",
-                "Téléchargez et préparez d'abord le checkpoint sélectionné.",
-            )
-            return
-
-        if self.ultralytics_prepare_worker is not None and self.ultralytics_prepare_worker.isRunning():
-            QMessageBox.information(
-                dialog,
-                "Préparation en cours",
-                "Attendez la fin de la préparation avant d'activer un détecteur.",
-            )
-            return
-
-        # Stoppe les callbacks d'inférence avant de remplacer la session ONNX.
-        video_handler = getattr(self.parent, "video_handler", None)
-        if video_handler is not None:
-            video_handler.stop_processing()
-
-        try:
-            activated = self.model_manager.activate_detector(
-                onnx_path,
-                use_gpu=bool(self.app_settings.get("use_gpu", False)),
-            )
-        except Exception as exc:
-            activated = False
-            error = str(exc)
-        else:
-            error = self.model_manager.get_model_errors().get(
-                "yolo",
-                "Le gestionnaire de modèles n'a pas confirmé l'activation.",
-            )
-
-        if not activated:
-            QMessageBox.warning(
-                dialog,
-                "Activation refusée",
-                "Le nouveau détecteur n'a pas été activé. Le détecteur précédent "
-                "est conservé.\n\n"
-                f"Détails : {error}",
-            )
-            return
-
-        relative_path = self.model_manager.get_active_detector_relative_path()
-        self.app_settings["active_detector_model"] = relative_path
-
-        from fishid.controllers.app_controller import save_settings
-        save_settings(self.app_settings)
-
-        dialog.update_active_detector_display(self.model_manager)
-        message = (
-            f"{checkpoint} est maintenant le détecteur actif de Vision Lab. "
-            "La vidéo a été mise en pause ; relancez l'analyse pour utiliser le nouveau modèle."
-        )
-        dialog.ultralytics_prepare_status.setText(message)
-        if hasattr(self.parent, "app_status"):
-            self.parent.app_status.set_ready(
-                f"Détecteur actif : {self.model_manager.get_active_detector_name()}"
-            )
-
-        QMessageBox.information(
-            dialog,
-            "Détecteur activé",
-            message,
-        )
-
     def shutdown(self, timeout_ms=30000) -> bool:
-        """Annule et attend le worker externe avant la fermeture de l'application."""
+        """Annule proprement une installation d'un modèle Vision Lab en cours."""
 
-        worker = self.ultralytics_prepare_worker
-        if worker is None:
+        thread = self.install_thread
+        if thread is None or not thread.isRunning():
             return True
 
-        if worker.isRunning():
-            if self.ultralytics_prepare_cancel_event is not None:
-                self.ultralytics_prepare_cancel_event.set()
-            if not worker.wait(max(1, int(timeout_ms))):
-                return False
+        if self.install_cancel_event is not None:
+            self.install_cancel_event.set()
 
-        self.ultralytics_prepare_worker = None
-        self.ultralytics_prepare_cancel_event = None
-        worker.deleteLater()
-        return True
+        return bool(thread.wait(max(1, int(timeout_ms))))
 
     # ==================================================================
     # Fin du contrôleur

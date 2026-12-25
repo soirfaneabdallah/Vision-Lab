@@ -1,5 +1,6 @@
-"""Tests de sélection et d'activation d'un détecteur ONNX utilisateur."""
+"""Tests de sélection et d'activation des détecteurs métier Vision Lab."""
 
+import json
 import sys
 import tempfile
 import types
@@ -37,14 +38,27 @@ class TestModelManagerDetectorActivation(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
-        self.onnx_path = (
-            self.root / "ultralytics" / "yolo26n" / "yolo26n.onnx"
+
+        self.specialized_path = (
+            self.root / "fish_detector" / "fish_detector.onnx"
         )
-        self.onnx_path.parent.mkdir(parents=True)
-        self.onnx_path.write_bytes(b"onnx")
+        self.specialized_path.parent.mkdir(parents=True)
+        self.specialized_path.write_bytes(b"onnx")
+        (self.specialized_path.parent / "visionlab_model.json").write_text(
+            json.dumps({"detector_kind": "fish_specialized"}),
+            encoding="utf-8",
+        )
+
+        self.generic_path = self.root / "generic" / "yolo26n.onnx"
+        self.generic_path.parent.mkdir(parents=True)
+        self.generic_path.write_bytes(b"onnx")
+        (self.generic_path.parent / "visionlab_model.json").write_text(
+            json.dumps({"detector_kind": "generic_pretrained"}),
+            encoding="utf-8",
+        )
+
         _FakeDetector.instances = []
         _FakeDetector.next_load_result = True
-
         fake_module = types.ModuleType("fishid.core.object_detector_yolov8")
         fake_module.YOLOv8Detector = _FakeDetector
         self.module_patch = patch.dict(
@@ -57,72 +71,95 @@ class TestModelManagerDetectorActivation(unittest.TestCase):
         self.module_patch.stop()
         self.temp.cleanup()
 
-    def test_configured_relative_detector_is_used_on_startup(self):
+    def test_configured_specialized_detector_is_used_on_startup(self):
         manager = ModelManager(
             models_dir=str(self.root),
-            active_detector_path="ultralytics/yolo26n/yolo26n.onnx",
+            user_models_dir=str(self.root),
+            active_detector_path="fish_detector/fish_detector.onnx",
         )
         self.assertEqual(
             Path(manager._model_path("yolo")).resolve(),
-            self.onnx_path.resolve(),
+            self.specialized_path.resolve(),
         )
         self.assertEqual(
             manager.get_active_detector_relative_path(),
-            "ultralytics/yolo26n/yolo26n.onnx",
+            "fish_detector/fish_detector.onnx",
         )
 
-    def test_activation_swaps_only_after_successful_load(self):
-        manager = ModelManager(models_dir=str(self.root))
-        previous = _FakeDetector(str(self.root / "old.onnx"))
-        previous.session = object()
-        manager.yolo_detector = previous
-        manager.states["yolo"] = True
-
-        manifest = self.onnx_path.parent / "visionlab_model.json"
-        manifest.write_text(
-            '{"detector_kind":"generic_pretrained"}',
-            encoding="utf-8",
+    def test_generic_detector_is_rejected_at_startup(self):
+        manager = ModelManager(
+            models_dir=str(self.root),
+            user_models_dir=str(self.root),
+            active_detector_path="generic/yolo26n.onnx",
         )
-        self.assertTrue(manager.activate_detector(self.onnx_path, use_gpu=False))
-        self.assertTrue(manager.generic_detector)
-        self.assertIsNot(manager.yolo_detector, previous)
-        self.assertTrue(previous.unloaded)
+        self.assertEqual(manager.get_active_detector_relative_path(), "")
+        self.assertNotEqual(
+            Path(manager._model_path("yolo")).resolve(),
+            self.generic_path.resolve(),
+        )
+
+    def test_specialized_detector_activation_succeeds(self):
+        manager = ModelManager(
+            models_dir=str(self.root),
+            user_models_dir=str(self.root),
+        )
+        self.assertTrue(
+            manager.activate_detector(self.specialized_path, use_gpu=False)
+        )
+        self.assertFalse(manager.generic_detector)
         self.assertEqual(
             manager.get_active_detector_relative_path(),
-            "ultralytics/yolo26n/yolo26n.onnx",
+            "fish_detector/fish_detector.onnx",
         )
         self.assertTrue(manager.states["yolo"])
 
+    def test_generic_detector_activation_is_rejected(self):
+        manager = ModelManager(
+            models_dir=str(self.root),
+            user_models_dir=str(self.root),
+        )
+        self.assertFalse(
+            manager.activate_detector(self.generic_path, use_gpu=False)
+        )
+        self.assertFalse(manager.states["yolo"])
+        self.assertIn("spécialisés", manager.errors["yolo"])
+
+    def test_unmanifested_onnx_activation_is_rejected(self):
+        unmanifested = self.root / "unmanifested.onnx"
+        unmanifested.write_bytes(b"onnx")
+        manager = ModelManager(
+            models_dir=str(self.root),
+            user_models_dir=str(self.root),
+        )
+        self.assertFalse(manager.activate_detector(unmanifested, use_gpu=False))
+
     def test_failed_activation_keeps_previous_detector(self):
-        manager = ModelManager(models_dir=str(self.root))
-        previous = _FakeDetector(str(self.root / "old.onnx"))
+        manager = ModelManager(
+            models_dir=str(self.root),
+            user_models_dir=str(self.root),
+        )
+        previous = _FakeDetector(str(self.root / "previous.onnx"))
         previous.session = object()
         manager.yolo_detector = previous
         manager.states["yolo"] = True
         _FakeDetector.next_load_result = False
 
-        self.assertFalse(manager.activate_detector(self.onnx_path, use_gpu=False))
+        self.assertFalse(
+            manager.activate_detector(self.specialized_path, use_gpu=False)
+        )
         self.assertIs(manager.yolo_detector, previous)
         self.assertFalse(previous.unloaded)
-        self.assertEqual(manager.get_active_detector_relative_path(), "")
         self.assertTrue(manager.states["yolo"])
 
     def test_paths_outside_user_model_directory_are_rejected(self):
-        manager = ModelManager(models_dir=str(self.root))
-        outside_temp = tempfile.TemporaryDirectory()
-        outside = Path(outside_temp.name) / "outside.onnx"
-        outside.write_bytes(b"onnx")
-        try:
-            self.assertFalse(manager.activate_detector(outside, use_gpu=False))
-        finally:
-            outside_temp.cleanup()
-
-    def test_pt_file_cannot_be_activated_directly(self):
-        manager = ModelManager(models_dir=str(self.root))
-        pt_path = self.root / "ultralytics" / "yolo26n" / "weights.pt"
-        pt_path.write_bytes(b"pt")
-        self.assertFalse(manager.activate_detector(pt_path, use_gpu=False))
+        manager = ModelManager(
+            models_dir=str(self.root / "models"),
+            user_models_dir=str(self.root / "user"),
+        )
+        self.assertFalse(
+            manager.activate_detector(self.specialized_path, use_gpu=False)
+        )
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(verbosity=2)

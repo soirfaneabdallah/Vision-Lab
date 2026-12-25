@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QSplitter,
 )
-from PySide6.QtCore import Qt, QThread, Signal, QTimer
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QPalette
 from fishid.utils import add_logo_to_dialog
 
@@ -53,17 +53,6 @@ class _ReleaseCatalogWorker(QThread):
             self.completed.emit({"success": False, "error": str(exc)})
 
 
-class _UltralyticsCatalogWorker(QThread):
-    completed = Signal(object)
-
-    def run(self):
-        try:
-            from fishid.services.ultralytics_catalog_service import fetch_ultralytics_model_catalog
-            self.completed.emit({"success": True, "data": fetch_ultralytics_model_catalog()})
-        except Exception as exc:
-            self.completed.emit({"success": False, "error": str(exc)})
-
-
 class _HardwareDiagnosticWorker(QThread):
     """Collecte les informations matérielles hors du thread graphique."""
 
@@ -72,19 +61,16 @@ class _HardwareDiagnosticWorker(QThread):
     def run(self):
         try:
             from fishid.core.diagnostics import collect_diagnostics
-            from fishid.core.model_recommender import recommend_yolo_models
 
             report = collect_diagnostics(
                 include_hardware=True,
                 consent=True,
             )
             hardware = report.get("hardware", {})
-            recommendations = recommend_yolo_models(hardware)
 
             self.completed.emit({
                 "success": True,
                 "hardware": hardware,
-                "recommendations": recommendations,
             })
         except Exception as exc:
             self.completed.emit({
@@ -108,16 +94,8 @@ class SettingsDialog(QDialog):
         self._model_items = {}
         self._all_model_entries = []
         self._release_worker = None
-        self._ultralytics_worker = None
         self._hardware_worker = None
-        self._ultralytics_models = []
-        self._prepared_detector_paths = {}
-        self._ultralytics_prepare_busy = False
-        self.selected_external_model = None
-        if parent is not None and hasattr(parent, "app_settings"):
-            self.selected_external_model = parent.app_settings.get("model_center_candidate")
-        self._ultralytics_last_refresh = None
-        self._ultralytics_catalog_state = "À actualiser"
+        self._pipeline_detector_state = "Non disponible"
         self._hardware_diagnostic_status = "À la demande"
         self._release_catalog_status = "À actualiser"
 
@@ -380,10 +358,10 @@ class SettingsDialog(QDialog):
         hero_runtime.setSpacing(4)
         runtime_label = QLabel("PIPELINE D'INFÉRENCE ACTUEL")
         runtime_label.setObjectName("modelHeroRuntimeLabel")
-        self.model_center_runtime_value = QLabel("YOLOv8 · ONNX")
+        self.model_center_runtime_value = QLabel("Détecteur métier requis")
         self.model_center_runtime_value.setObjectName("modelHeroRuntimeValue")
         self.model_center_runtime_note = QLabel(
-            "Le détecteur de boîtes et le classifieur métier sont deux composants distincts."
+            "Vision Lab utilise uniquement des composants spécialisés et validés pour ses pipelines."
         )
         self.model_center_runtime_note.setObjectName("modelHeroRuntimeNote")
         self.model_center_runtime_note.setWordWrap(True)
@@ -556,144 +534,56 @@ class SettingsDialog(QDialog):
         self.model_progress_label.setObjectName("muted")
         local_layout.addWidget(self.model_progress_label)
 
-        # Catalogue externe actualisé depuis l'index officiel Ultralytics.
-        external_page = QWidget()
-        external_layout = QVBoxLayout(external_page)
-        external_layout.setContentsMargins(0, 0, 0, 0)
-        external_layout.setSpacing(12)
-        external_toolbar = QHBoxLayout()
-        self.ultralytics_search_edit = QLineEdit()
-        self.ultralytics_search_edit.setObjectName("modelSearch")
-        self.ultralytics_search_edit.setPlaceholderText(
-            "Rechercher une famille, une tâche ou un modèle…"
+        # Espace consacré exclusivement aux composants métier de Vision Lab.
+        pipeline_page = QWidget()
+        pipeline_layout = QVBoxLayout(pipeline_page)
+        pipeline_layout.setContentsMargins(0, 0, 0, 0)
+        pipeline_layout.setSpacing(12)
+
+        pipeline_intro = QLabel(
+            "Vision Lab utilise uniquement les modèles validés pour ses propres "
+            "pipelines. Aucun catalogue de checkpoints génériques ni téléchargement "
+            "de modèles tiers n'est proposé ici."
         )
-        self.ultralytics_search_edit.textChanged.connect(self._filter_ultralytics_catalog)
-        external_toolbar.addWidget(self.ultralytics_search_edit, 1)
-        self.ultralytics_task_filter = QComboBox()
-        self.ultralytics_task_filter.addItems([
-            "Toutes les tâches", "Détection", "Classification",
-            "Segmentation", "Pose", "Profondeur", "OBB",
-        ])
-        self.ultralytics_task_filter.currentTextChanged.connect(
-            self._filter_ultralytics_catalog
+        pipeline_intro.setWordWrap(True)
+        pipeline_intro.setObjectName("modelCenterStatus")
+        pipeline_layout.addWidget(pipeline_intro)
+
+        detector_card = QGroupBox("Détection des objets")
+        detector_card.setObjectName("modelCenterCard")
+        detector_layout = QVBoxLayout(detector_card)
+        detector_layout.setSpacing(8)
+        self.pipeline_detector_status = QLabel(
+            "Aucun détecteur spécialisé Vision Lab n'est actuellement installé."
         )
-        external_toolbar.addWidget(self.ultralytics_task_filter)
-        self.ultralytics_refresh_button = QPushButton("Actualiser le catalogue")
-        self.ultralytics_refresh_button.setObjectName("primary")
-        self.ultralytics_refresh_button.clicked.connect(self._refresh_ultralytics_catalog)
-        external_toolbar.addWidget(self.ultralytics_refresh_button)
-        external_layout.addLayout(external_toolbar)
-
-        self.ultralytics_catalog_status = QLabel(
-            "Le catalogue officiel sera consulté à l'ouverture de cet onglet."
+        self.pipeline_detector_status.setWordWrap(True)
+        self.pipeline_detector_status.setObjectName("modelSourceState")
+        detector_layout.addWidget(self.pipeline_detector_status)
+        detector_note = QLabel(
+            "Le détecteur doit être entraîné et validé sur les données de Vision Lab "
+            "avant d'être distribué. Les anciens poids COCO génériques ne sont pas "
+            "utilisés comme détecteur métier."
         )
-        self.ultralytics_catalog_status.setObjectName("modelCenterStatus")
-        self.ultralytics_catalog_status.setWordWrap(True)
-        external_layout.addWidget(self.ultralytics_catalog_status)
+        detector_note.setWordWrap(True)
+        detector_note.setObjectName("muted")
+        detector_layout.addWidget(detector_note)
+        pipeline_layout.addWidget(detector_card)
 
-        self.ultralytics_empty_label = QLabel(
-            "Aucune architecture ne correspond aux critères sélectionnés."
-        )
-        self.ultralytics_empty_label.setObjectName("modelEmptyState")
-        self.ultralytics_empty_label.setWordWrap(True)
-        self.ultralytics_empty_label.setAlignment(Qt.AlignCenter)
-        self.ultralytics_empty_label.hide()
-        external_layout.addWidget(self.ultralytics_empty_label)
+        classifiers_card = QGroupBox("Classificateurs métier")
+        classifiers_card.setObjectName("modelCenterCard")
+        classifiers_layout = QVBoxLayout(classifiers_card)
+        classifiers_layout.setSpacing(10)
 
-        self.ultralytics_table = QTableWidget(0, 4)
-        self.ultralytics_table.setHorizontalHeaderLabels([
-            "Architecture", "Tâches", "Disponibilité", "Vision Lab",
-        ])
-        self.ultralytics_table.setAlternatingRowColors(True)
-        self.ultralytics_table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.ultralytics_table.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.ultralytics_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.ultralytics_table.verticalHeader().setVisible(False)
-        header = self.ultralytics_table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.Stretch)
-        header.setSectionResizeMode(1, QHeaderView.Stretch)
-        header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
-        self.ultralytics_table.setMinimumHeight(185)
-        self.ultralytics_table.itemSelectionChanged.connect(
-            self._show_external_model_details
-        )
-        self.ultralytics_details = QTextBrowser()
-        self.ultralytics_details.setOpenExternalLinks(True)
-        self.ultralytics_details.setReadOnly(True)
-        self.ultralytics_details.setMinimumHeight(100)
-        self.ultralytics_details.setPlaceholderText(
-            "Sélectionnez une architecture pour consulter ses tâches, sa disponibilité "
-            "et les conditions d'intégration."
-        )
+        self.pipeline_fish_classifier_status = QLabel("Poissons · DINOv2 + classifieur")
+        self.pipeline_fish_classifier_status.setWordWrap(True)
+        classifiers_layout.addWidget(self.pipeline_fish_classifier_status)
 
-        catalog_splitter = QSplitter(Qt.Vertical)
-        catalog_splitter.setChildrenCollapsible(False)
-        catalog_splitter.setHandleWidth(6)
-        catalog_splitter.addWidget(self.ultralytics_table)
-        catalog_splitter.addWidget(self.ultralytics_details)
-        catalog_splitter.setStretchFactor(0, 3)
-        catalog_splitter.setStretchFactor(1, 1)
-        catalog_splitter.setSizes([360, 130])
-        external_layout.addWidget(catalog_splitter, 1)
+        self.pipeline_waste_classifier_status = QLabel("Déchets · classifieur direct")
+        self.pipeline_waste_classifier_status.setWordWrap(True)
+        classifiers_layout.addWidget(self.pipeline_waste_classifier_status)
 
-        external_actions = QVBoxLayout()
-        external_actions.setSpacing(7)
-
-        detector_action_row = QHBoxLayout()
-        self.ultralytics_checkpoint_combo = QComboBox()
-        self.ultralytics_checkpoint_combo.setMinimumWidth(155)
-        self.ultralytics_checkpoint_combo.setToolTip(
-            "Variante officielle des poids de détection à télécharger."
-        )
-        self.ultralytics_checkpoint_combo.currentTextChanged.connect(
-            self._sync_ultralytics_detector_controls
-        )
-        detector_action_row.addWidget(self.ultralytics_checkpoint_combo, 1)
-
-        self.ultralytics_download_button = QPushButton("Télécharger et préparer")
-        self.ultralytics_download_button.setObjectName("primary")
-        self.ultralytics_download_button.setEnabled(False)
-        detector_action_row.addWidget(self.ultralytics_download_button)
-
-        self.ultralytics_cancel_button = QPushButton("Annuler")
-        self.ultralytics_cancel_button.setEnabled(False)
-        detector_action_row.addWidget(self.ultralytics_cancel_button)
-
-        self.ultralytics_activate_button = QPushButton("Activer dans Vision Lab")
-        self.ultralytics_activate_button.setEnabled(False)
-        detector_action_row.addWidget(self.ultralytics_activate_button)
-        external_actions.addLayout(detector_action_row)
-
-        self.ultralytics_prepare_progress = QProgressBar()
-        self.ultralytics_prepare_progress.setRange(0, 100)
-        self.ultralytics_prepare_progress.setValue(0)
-        self.ultralytics_prepare_progress.setTextVisible(False)
-        self.ultralytics_prepare_progress.hide()
-        external_actions.addWidget(self.ultralytics_prepare_progress)
-
-        self.ultralytics_prepare_status = QLabel(
-            "Sélectionnez un checkpoint de détection pour le télécharger et le préparer."
-        )
-        self.ultralytics_prepare_status.setObjectName("muted")
-        self.ultralytics_prepare_status.setWordWrap(True)
-        external_actions.addWidget(self.ultralytics_prepare_status)
-
-        candidate_row = QHBoxLayout()
-        self.ultralytics_candidate_button = QPushButton("Retenir comme candidat à évaluer")
-        self.ultralytics_candidate_button.setEnabled(False)
-        self.ultralytics_candidate_button.clicked.connect(self._select_external_candidate)
-        candidate_row.addWidget(self.ultralytics_candidate_button)
-        saved_candidate = self.selected_external_model
-        saved_label = (
-            f"Candidat enregistré : {saved_candidate}"
-            if saved_candidate else "Aucun candidat sélectionné."
-        )
-        self.ultralytics_candidate_label = QLabel(saved_label)
-        self.ultralytics_candidate_label.setObjectName("muted")
-        candidate_row.addWidget(self.ultralytics_candidate_label, 1)
-        external_actions.addLayout(candidate_row)
-        external_layout.addLayout(external_actions)
+        pipeline_layout.addWidget(classifiers_card)
+        pipeline_layout.addStretch()
 
         # Vue d'ensemble : indicateurs reliés aux états réellement connus.
         overview_page = QWidget()
@@ -740,9 +630,9 @@ class SettingsDialog(QDialog):
         )
         candidate_metric, self.overview_candidate_value, self.overview_candidate_caption = (
             create_metric_card(
-                "Candidat externe",
-                "Aucun",
-                "Aucun candidat retenu pour évaluation.",
+                "Pipelines métier",
+                "2",
+                "Poissons et déchets, avec leurs classifieurs dédiés.",
             )
         )
 
@@ -764,7 +654,7 @@ class SettingsDialog(QDialog):
         quick_actions_row.setSpacing(8)
         quick_actions = (
             ("Bibliothèque locale", 1, "Consulter les modèles et leurs fichiers locaux"),
-            ("Explorer le catalogue", 2, "Rechercher une architecture officielle"),
+            ("Pipelines Vision Lab", 2, "Consulter l'état des composants métier"),
             ("Compatibilité matérielle", 3, "Analyser cette machine après consentement"),
             ("Releases du projet", 4, "Consulter les fichiers réellement publiés"),
         )
@@ -839,8 +729,8 @@ class SettingsDialog(QDialog):
             return state_label
 
         self.overview_external_state = add_source_row(
-            "Catalogue Ultralytics",
-            self._ultralytics_catalog_state,
+            "Détecteur métier Vision Lab",
+            self._pipeline_detector_state,
         )
         self.overview_hardware_state = add_source_row(
             "Compatibilité de cette machine",
@@ -861,7 +751,7 @@ class SettingsDialog(QDialog):
         self.model_center_tabs.tabBar().hide()
         self.model_center_tabs.addTab(overview_page, "Vue d'ensemble")
         self.model_center_tabs.addTab(local_page, "Bibliothèque locale")
-        self.model_center_tabs.addTab(external_page, "Catalogue Ultralytics")
+        self.model_center_tabs.addTab(pipeline_page, "Pipelines Vision Lab")
         self.model_center_tabs.addTab(hardware_card, "Compatibilité matérielle")
         self.model_center_tabs.addTab(release_card, "Releases Vision Lab")
         self.model_center_tabs.currentChanged.connect(self._on_model_center_tab_changed)
@@ -881,7 +771,7 @@ class SettingsDialog(QDialog):
         navigation_items = (
             ("Aperçu", "Vue d'ensemble et état général"),
             ("Bibliothèque", "Modèles déclarés et fichiers locaux"),
-            ("Catalogue", "Architectures du catalogue officiel"),
+            ("Pipelines", "État des composants métier Vision Lab"),
             ("Matériel", "Compatibilité de cette machine"),
             ("Releases", "Publications vérifiées de Vision Lab"),
         )
@@ -907,10 +797,6 @@ class SettingsDialog(QDialog):
         )
         self._sync_model_center_navigation(0)
         self._update_model_center_overview()
-
-        self._ultralytics_refresh_timer = QTimer(self)
-        self._ultralytics_refresh_timer.setInterval(6 * 60 * 60 * 1000)
-        self._ultralytics_refresh_timer.timeout.connect(self._refresh_ultralytics_catalog)
 
         # ================================================================
         # Pages et navigation
@@ -973,7 +859,7 @@ class SettingsDialog(QDialog):
             self.update_active_detector_display(parent.model_manager)
 
     # ------------------------------------------------------------------
-    # Model Center : catalogue officiel, filtres et veille continue
+    # Model Center : bibliothèque et pipelines Vision Lab
     # ------------------------------------------------------------------
     def _sync_model_center_navigation(self, index):
         for button_index, button in enumerate(self.model_center_nav_buttons):
@@ -996,50 +882,19 @@ class SettingsDialog(QDialog):
             else "Aucun modèle installé confirmé."
         )
 
-        candidate = self.selected_external_model
-        if isinstance(candidate, dict):
-            candidate_name = candidate.get("name") or candidate.get("id") or "Retenu"
-        else:
-            candidate_name = str(candidate) if candidate else "Aucun"
-        self.overview_candidate_value.setText(candidate_name)
+        self.overview_candidate_value.setText("2")
         self.overview_candidate_caption.setText(
-            "Candidat d'évaluation · non activé"
-            if candidate
-            else "Aucun candidat retenu pour évaluation."
+            "Pipelines poissons et déchets gérés par Vision Lab."
         )
 
-        self.overview_external_state.setText(self._ultralytics_catalog_state)
+        self.overview_external_state.setText(self._pipeline_detector_state)
         self.overview_hardware_state.setText(self._hardware_diagnostic_status)
         self.overview_releases_state.setText(self._release_catalog_status)
 
-    def _on_model_center_tab_changed(self, index):
-        is_catalog_page = (
-            self.model_center_tabs.tabText(index) == "Catalogue Ultralytics"
-        )
-        if is_catalog_page:
-            if self._ultralytics_last_refresh is None:
-                self._refresh_ultralytics_catalog()
-            if not self._ultralytics_refresh_timer.isActive():
-                self._ultralytics_refresh_timer.start()
-        else:
-            self._ultralytics_refresh_timer.stop()
-
     def showEvent(self, event):
-        """Réactive l'actualisation uniquement si le catalogue est visible."""
-
         super().showEvent(event)
-        if (
-            self.model_center_tabs.currentIndex() == 2
-            and not self._ultralytics_refresh_timer.isActive()
-        ):
-            if self._ultralytics_last_refresh is None:
-                self._refresh_ultralytics_catalog()
-            self._ultralytics_refresh_timer.start()
 
     def hideEvent(self, event):
-        """Suspend les actualisations lorsque la fenêtre Paramètres est masquée."""
-
-        self._ultralytics_refresh_timer.stop()
         super().hideEvent(event)
 
     def _filter_model_entries(self, *_args):
@@ -1104,291 +959,48 @@ class SettingsDialog(QDialog):
 
         self._update_model_center_overview()
 
-    def _refresh_ultralytics_catalog(self):
-        worker = self._ultralytics_worker
-        if worker is not None and worker.isRunning():
-            return
-        self.ultralytics_refresh_button.setEnabled(False)
-        self.ultralytics_refresh_button.setText("Mise à jour…")
-        self.ultralytics_catalog_status.setText(
-            "Consultation de la documentation officielle Ultralytics…"
-        )
-        self._ultralytics_catalog_state = "Actualisation…"
-        self._update_model_center_overview()
-        self._ultralytics_worker = _UltralyticsCatalogWorker(self)
-        self._ultralytics_worker.completed.connect(self._on_ultralytics_catalog_loaded)
-        self._ultralytics_worker.finished.connect(self._ultralytics_worker.deleteLater)
-        self._ultralytics_worker.start()
-
-    def _on_ultralytics_catalog_loaded(self, payload):
-        self.ultralytics_refresh_button.setEnabled(True)
-        self.ultralytics_refresh_button.setText("Actualiser le catalogue")
-        self._ultralytics_worker = None
-        if not payload.get("success"):
-            self.ultralytics_catalog_status.setText(
-                "Actualisation impossible ; les dernières données affichées sont conservées. "
-                + payload.get("error", "")
-            )
-            self._ultralytics_catalog_state = "Indisponible"
-            self._update_model_center_overview()
-            return
-        data = payload.get("data", {})
-        self._ultralytics_models = data.get("models", [])
-        self._ultralytics_last_refresh = data.get("fetched_at")
-        self._filter_ultralytics_catalog()
-        self.ultralytics_catalog_status.setText(
-            f"{len(self._ultralytics_models)} familles et architectures lues depuis "
-            "la documentation officielle. Actualisation automatique toutes les 6 heures "
-            "tant que ce catalogue est visible."
-        )
-        self._ultralytics_catalog_state = (
-            f"{len(self._ultralytics_models)} architectures consultées"
-        )
-        self._update_model_center_overview()
-
-    def _filter_ultralytics_catalog(self, *_args):
-        query = self.ultralytics_search_edit.text().strip().lower()
-        task_filter = self.ultralytics_task_filter.currentText()
-        task_map = {
-            "Détection": ("detect", "detection"),
-            "Classification": ("classify", "classification"),
-            "Segmentation": ("segment", "segmentation"),
-            "Pose": ("pose", "keypoint"),
-            "Profondeur": ("depth",),
-            "OBB": ("obb", "oriented"),
-        }
-        selected = []
-        for model in self._ultralytics_models:
-            tasks = model.get("tasks", [])
-            haystack = " ".join([
-                model.get("name", ""),
-                model.get("use_case", ""),
-                " ".join(tasks),
-                " ".join(model.get("modes", [])),
-            ]).lower()
-            if query and query not in haystack:
-                continue
-            if task_filter != "Toutes les tâches":
-                accepted = task_map.get(task_filter, ())
-                if not any(token in " ".join(tasks).lower() for token in accepted):
-                    continue
-            selected.append(model)
-
-        self.ultralytics_table.setRowCount(len(selected))
-        for row, model in enumerate(selected):
-            tasks_text = ", ".join(model.get("tasks", [])) or "Non renseigné"
-            availability = {
-                "released": "Publié",
-                "preview": "À venir / aperçu",
-                "limited": "Prise en charge limitée",
-                "export_only": "Export uniquement",
-                "reference": "Référence",
-            }.get(model.get("availability"), "À vérifier")
-            vision_status = (
-                "Candidat — non intégré"
-                if model.get("availability") in {"released", "limited", "export_only"}
-                else "Veille — poids indisponibles"
-            )
-            for column, value in enumerate((
-                model.get("name", ""), tasks_text, availability, vision_status
-            )):
-                item = QTableWidgetItem(value)
-                item.setData(Qt.UserRole, model.get("id"))
-                self.ultralytics_table.setItem(row, column, item)
-            self.ultralytics_table.setRowHeight(row, 34)
-
-        if selected:
-            self.ultralytics_empty_label.hide()
-            self.ultralytics_table.selectRow(0)
-        else:
-            self.ultralytics_details.clear()
-            self.ultralytics_candidate_button.setEnabled(False)
-            if self._ultralytics_last_refresh is not None:
-                if self._ultralytics_models:
-                    message = (
-                        "Aucune architecture ne correspond à la recherche ou à la tâche "
-                        "sélectionnée. Modifiez les filtres pour retrouver des résultats."
-                    )
-                else:
-                    message = (
-                        "La consultation du catalogue n'a retourné aucune architecture."
-                    )
-                self.ultralytics_empty_label.setText(message)
-                self.ultralytics_empty_label.show()
-            else:
-                self.ultralytics_empty_label.hide()
-
-    def _selected_external_model(self):
-        row = self.ultralytics_table.currentRow()
-        if row < 0 or self.ultralytics_table.item(row, 0) is None:
-            return None
-        model_id = self.ultralytics_table.item(row, 0).data(Qt.UserRole)
-        return next(
-            (item for item in self._ultralytics_models if item.get("id") == model_id),
-            None,
-        )
-
-    def _show_external_model_details(self):
-        model = self._selected_external_model()
-        if not model:
-            self.ultralytics_candidate_button.setEnabled(False)
-            self.ultralytics_checkpoint_combo.clear()
-            self._sync_ultralytics_detector_controls()
-            return
-        tasks = ", ".join(model.get("tasks", [])) or "Non renseigné"
-        modes = ", ".join(model.get("modes", [])) or "Non renseigné"
-        checkpoints = ", ".join(model.get("detection_checkpoints", []))
-        if not checkpoints:
-            checkpoints = "Non répertoriés dans l'index général"
-        safe = html.escape
-        text = (
-            f"<h3>{safe(model.get('name', 'Modèle'))}</h3>"
-            f"<p>{safe(model.get('use_case', ''))}</p>"
-            f"<p><b>Tâches :</b> {safe(tasks)}"
-            f" &nbsp; <b>Modes :</b> {safe(modes)}</p>"
-            f"<p><b>Exemples de poids de détection :</b> {safe(checkpoints)}</p>"
-            f"<p><b>Licence :</b> {safe(model.get('license_note', 'À vérifier'))}</p>"
-            f"<p><b>Disponibilité :</b> {safe(model.get('availability_note', 'Non renseignée'))}</p>"
-            "<p><b>Vision Lab :</b> compatibilité non validée. Le format des poids, "
-            "le prétraitement, le post-traitement et les performances doivent être "
-            "testés avant toute activation.</p>"
-            f"<p><a href='{safe(model.get('official_url', 'https://docs.ultralytics.com/models'))}'>"
-            "Consulter la documentation officielle</a></p>"
-        )
-        self.ultralytics_details.setHtml(text)
-
-        available_checkpoints = model.get("detection_checkpoints", [])
-        self.ultralytics_checkpoint_combo.blockSignals(True)
-        self.ultralytics_checkpoint_combo.clear()
-        for checkpoint in available_checkpoints:
-            self.ultralytics_checkpoint_combo.addItem(checkpoint, checkpoint)
-        self.ultralytics_checkpoint_combo.blockSignals(False)
-
-        self.ultralytics_candidate_button.setEnabled(
-            model.get("availability") in {"released", "limited", "export_only"}
-        )
-        self._sync_ultralytics_detector_controls()
-
-    def selected_external_checkpoint(self):
-        """Retourne le checkpoint de détection sélectionné dans le catalogue."""
-        value = self.ultralytics_checkpoint_combo.currentData()
-        return str(value or self.ultralytics_checkpoint_combo.currentText() or "").strip()
-
-    def _find_prepared_detector_path(self, checkpoint):
-        if not checkpoint:
-            return None
-
-        cached = self._prepared_detector_paths.get(checkpoint)
-        if cached and Path(cached).is_file():
-            return str(Path(cached).resolve())
-
-        owner = self.parent()
-        manager = getattr(owner, "model_manager", None)
-        user_models_dir = getattr(manager, "user_models_dir", None)
-        if user_models_dir is None:
-            return None
-
-        stem = Path(checkpoint).stem
-        candidate = (
-            Path(user_models_dir)
-            / "ultralytics"
-            / stem
-            / f"{stem}.onnx"
-        ).resolve()
-        if candidate.is_file():
-            self._prepared_detector_paths[checkpoint] = str(candidate)
-            return str(candidate)
-        return None
-
-    def prepared_detector_path(self, checkpoint=None):
-        """Chemin ONNX préparé pour le checkpoint sélectionné, s'il existe."""
-        checkpoint = checkpoint or self.selected_external_checkpoint()
-        return self._find_prepared_detector_path(checkpoint)
-
-    def _sync_ultralytics_detector_controls(self, *_args):
-        checkpoint = self.selected_external_checkpoint()
-        busy = self._ultralytics_prepare_busy
-        prepared = self._find_prepared_detector_path(checkpoint)
-        self.ultralytics_download_button.setEnabled(
-            bool(checkpoint) and not busy and not bool(prepared)
-        )
-        self.ultralytics_activate_button.setEnabled(
-            bool(prepared) and not busy
-        )
-
-    def set_ultralytics_prepare_busy(self, busy):
-        self._ultralytics_prepare_busy = bool(busy)
-        self.ultralytics_checkpoint_combo.setEnabled(not busy)
-        self.ultralytics_cancel_button.setEnabled(busy)
-        self._sync_ultralytics_detector_controls()
-
-    def set_ultralytics_prepare_progress(self, message, percent=None):
-        self.ultralytics_prepare_status.setText(str(message))
-        self.ultralytics_prepare_progress.show()
-        if percent is None:
-            self.ultralytics_prepare_progress.setRange(0, 0)
-        else:
-            self.ultralytics_prepare_progress.setRange(0, 100)
-            self.ultralytics_prepare_progress.setValue(
-                max(0, min(100, int(percent)))
-            )
-
-    def set_prepared_detector(self, checkpoint, onnx_path):
-        path = Path(onnx_path).expanduser().resolve()
-        if not path.is_file() or path.suffix.lower() != ".onnx":
-            raise ValueError("Le détecteur préparé doit être un fichier ONNX existant.")
-        self._prepared_detector_paths[str(checkpoint)] = str(path)
-        if self.selected_external_checkpoint() == str(checkpoint):
-            self.set_ultralytics_prepare_progress(
-                f"{checkpoint} est prêt. Il n'est pas encore activé.",
-                100,
-            )
-        self._sync_ultralytics_detector_controls()
-
     def update_active_detector_display(self, model_manager):
-        name_getter = getattr(model_manager, "get_active_detector_name", None)
-        if callable(name_getter):
-            name = name_getter()
-        else:
-            name = "Détecteur non déterminé"
-        self.model_center_runtime_value.setText(f"{name} · ONNX")
+        """Présente l'état réel des modèles métier chargés par Vision Lab."""
 
-        relative_getter = getattr(
-            model_manager,
-            "get_active_detector_relative_path",
-            None,
-        )
-        relative = relative_getter() if callable(relative_getter) else ""
-        if relative:
+        states = model_manager.get_model_states()
+        detector_loaded = bool(states.get("yolo", False))
+        generic = bool(getattr(model_manager, "generic_detector", False))
+
+        if detector_loaded and not generic:
+            name = model_manager.get_active_detector_name()
+            detector_text = f"Détecteur spécialisé actif : {name} · ONNX"
+            self._pipeline_detector_state = "Actif"
+            self.model_center_runtime_value.setText(f"{name} · ONNX")
             self.model_center_runtime_note.setText(
-                "Détecteur utilisateur actif. Les poids téléchargés restent génériques "
-                "tant qu'ils ne sont pas réentraînés sur vos données."
+                "Détecteur spécialisé chargé par le runtime Vision Lab."
             )
         else:
+            detector_text = (
+                "Aucun détecteur spécialisé Vision Lab n'est installé. "
+                "Les poids génériques ne sont pas utilisés."
+            )
+            self._pipeline_detector_state = "À préparer"
+            self.model_center_runtime_value.setText("Détecteur métier requis")
             self.model_center_runtime_note.setText(
-                "Détecteur fourni par l'installation. La classification métier reste distincte."
+                "La localisation des objets sera activée après intégration "
+                "d'un détecteur entraîné et validé sur les données du projet."
             )
 
-    def _select_external_candidate(self):
-        model = self._selected_external_model()
-        if not model:
-            return
-        self.selected_external_model = model
-        self.ultralytics_candidate_label.setText(
-            f"Candidat retenu : {model.get('name')} — à exporter et évaluer avant utilisation."
+        self.pipeline_detector_status.setText(detector_text)
+
+        fish_ready = bool(states.get("dinov2") and states.get("fish"))
+        waste_ready = bool(states.get("waste_direct"))
+        self.pipeline_fish_classifier_status.setText(
+            "Poissons · DINOv2 + classifieur : "
+            + ("chargés" if fish_ready else "incomplets ou indisponibles")
         )
+        self.pipeline_waste_classifier_status.setText(
+            "Déchets · classifieur direct : "
+            + ("chargé" if waste_ready else "indisponible")
+        )
+        self.overview_external_state.setText(self._pipeline_detector_state)
         self._update_model_center_overview()
-        QMessageBox.information(
-            self,
-            "Candidat enregistré",
-            f"{model.get('name')} est retenu dans cette session comme candidat à évaluer. "
-            "Le détecteur actif n'est pas modifié : l'intégration nécessite un export "
-            "et une validation spécifiques à Vision Lab.",
-        )
 
-    # ------------------------------------------------------------------
-    # Model Center : diagnostic matériel et Releases
-    # ------------------------------------------------------------------
     def _run_hardware_diagnostic(self):
         """Lance le diagnostic après consentement, sans bloquer l'interface."""
 
@@ -1448,7 +1060,6 @@ class SettingsDialog(QDialog):
             return
 
         hw = payload.get("hardware", {})
-        rec = payload.get("recommendations", {})
         cpu = hw.get("cpu", {})
         mem = hw.get("memory", {})
         gpu = hw.get("gpu", {})
@@ -1483,33 +1094,6 @@ class SettingsDialog(QDialog):
             f"{', '.join(ort.get('available_providers', [])) or 'aucun provider'}</p>",
             f"<p><b>Disque</b> : {disk.get('free_gb', '—')} Go libres sur "
             f"{disk.get('path', 'volume système')}</p>",
-            "<hr><h3>Exemple de recommandation matérielle · YOLO26</h3>",
-            "<p>Résultats COCO officiels à 640 px. Les seuils matériels sont "
-            "des estimations, pas des mesures de vitesse locales.</p>",
-        ])
-
-        labels = {
-            "recommended": "Adapté selon les seuils indicatifs",
-            "possible": "Possible, à évaluer",
-            "not_recommended": "Déconseillé pour cette configuration",
-        }
-        for model in rec.get("models", []):
-            rows.append(
-                f"<p><b>{model['name']}</b> · "
-                f"{labels.get(model['status'], model['status'])}<br>"
-                f"mAP50–95 : {model['map50_95']} · "
-                f"Paramètres : {model['parameters_m']} M · "
-                f"Calcul : {model['flops_b']} GFLOPs · "
-                f"entrée : {model['input_size']} px<br>"
-                "<span style='color:#d69e45'>Non activable : le pipeline actuel "
-                "reste YOLOv8 ONNX. Un export ONNX et des tests d'intégration "
-                "sont nécessaires.</span></p>"
-            )
-
-        rows.append(
-            "<p><a href='https://docs.ultralytics.com/models/yolo26'>"
-            "Documentation officielle Ultralytics YOLO26</a></p>"
-        )
         if hw.get("warnings"):
             rows.append("<hr><b>Informations indisponibles</b><ul>")
             rows.extend(
@@ -1971,7 +1555,6 @@ class SettingsDialog(QDialog):
         """Attend proprement la fin d'une requête GitHub en cours."""
         for worker in (
             self._release_worker,
-            self._ultralytics_worker,
             self._hardware_worker,
         ):
             if worker is not None and worker.isRunning():
