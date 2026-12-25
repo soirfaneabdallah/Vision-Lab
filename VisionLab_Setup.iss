@@ -77,8 +77,6 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; Dossier complet produit par PyInstaller.
 Source: "dist\VisionLab\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
-; Fichier téléchargé dans {tmp} par PrepareToInstall et vérifié par SHA-256.
-Source: "{tmp}\{#DinoDataFile}"; DestDir: "{app}\models"; Flags: external ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
@@ -119,6 +117,7 @@ begin
   Result := '';
 
   DownloadedFile := ExpandConstant('{tmp}\{#DinoDataFile}');
+  DinoDownloadPath := DownloadedFile;
 
   try
     WizardForm.StatusLabel.Caption := CustomMessage('DownloadingDino');
