@@ -40,7 +40,9 @@ def analyse(observations: Iterable[Observation]) -> EcologyReport:
     """Attribue une classe par piste (vote pondéré par la confiance), puis calcule les indices."""
     votes: defaultdict[int, defaultdict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
     for obs in observations:
-        votes[obs.class_id][obs.class_name].append(float(obs.confidence))
+        if obs.track_key is None:
+            continue
+        votes[obs.track_key][obs.class_name].append(float(obs.confidence))
 
     counts: Counter[str] = Counter()
     confidences: defaultdict[str, list[float]] = defaultdict(list)

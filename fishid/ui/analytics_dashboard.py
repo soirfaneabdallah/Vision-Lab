@@ -5,7 +5,7 @@ import csv
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QFont
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QFrame,
@@ -131,6 +131,14 @@ class AnalyticsDashboard(QDialog):
         self._rows = []
         self.refresh()
 
+    def showEvent(self, event):
+        """Actualise le tableau chaque seconde tant qu'il est ouvert."""
+        if not hasattr(self, "_timer"):
+            self._timer = QTimer(self)
+            self._timer.timeout.connect(self.refresh)
+        self._timer.start(1000)
+        super().showEvent(event)
+
     def refresh(self):
         df = getattr(self.manager, "df_detections", None)
         if df is None or df.empty:
@@ -138,11 +146,17 @@ class AnalyticsDashboard(QDialog):
             self.kpis[2].value.setText("—"); self.kpis[3].value.setText("—")
             self.chart.set_values([]); self.table.setRowCount(0); self._rows=[]
             return
+        seen = df
+        df = (df.dropna(subset=["track_key"]).groupby("track_key")
+              .agg(class_name=("class_name", lambda s: s.mode().iat[0]),
+                   confidence=("confidence", "mean")).reset_index())
+        if df.empty:
+            return
         grouped = df.groupby("class_name").agg(count=("class_name","size"), confidence=("confidence","mean")).reset_index()
         grouped = grouped.sort_values("count", ascending=False)
         total = int(len(df)); species = int(grouped.shape[0])
         conf = float(df["confidence"].mean()) if "confidence" in df else 0.0
-        duration = float(df["timestamp_ms"].max()-df["timestamp_ms"].min())/1000 if "timestamp_ms" in df else 0
+        duration = float(seen["timestamp_ms"].max()-seen["timestamp_ms"].min())/1000
         self.kpis[0].value.setText(f"{total:,}".replace(",", " "))
         self.kpis[1].value.setText(str(species))
         self.kpis[2].value.setText(f"{conf:.1%}")

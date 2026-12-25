@@ -55,7 +55,8 @@ class PlayerControls:
         # Mettre à jour le slider sans bloquer les signaux
         self.position_slider.blockSignals(False)  #  NE PAS BLOQUER
         self.position_slider.setMaximum(total)
-        self.position_slider.setValue(current)
+        if not self.position_slider.isSliderDown():
+            self.position_slider.setValue(current)
         self.position_slider.blockSignals(False)
         
         if fps > 0:

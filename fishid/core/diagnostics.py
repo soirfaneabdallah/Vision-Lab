@@ -1,31 +1,319 @@
-"""Diagnostic d'environnement FishID, utilisable avant le lancement graphique."""
+
+# fishid/core/diagnostics.py
+
 from __future__ import annotations
-import importlib.util, platform, sys
+
+import importlib.util
+import platform
+import sys
+from datetime import datetime
+from typing import Any
 
 
-def collect_diagnostics() -> dict:
-    modules = ["PySide6", "cv2", "numpy", "pandas", "torch", "torchvision", "onnxruntime", "ultralytics", "PIL", "matplotlib", "fpdf", "psutil"]
-    status = {name: importlib.util.find_spec(name) is not None for name in modules}
-    report = {
-        "python": sys.version.split()[0],
+DEPENDENCIES = {
+    "PySide6": "PySide6",
+    "OpenCV": "cv2",
+    "NumPy": "numpy",
+    "Pandas": "pandas",
+    "PyTorch": "torch",
+    "TorchVision": "torchvision",
+    "ONNX Runtime": "onnxruntime",
+    "Ultralytics": "ultralytics",
+    "Pillow": "PIL",
+    "Matplotlib": "matplotlib",
+    "psutil": "psutil",
+    "ONNX": "onnx",
+}
+
+
+def _is_installed(module_name: str) -> bool:
+    try:
+        return importlib.util.find_spec(module_name) is not None
+    except (ImportError, ValueError, ModuleNotFoundError):
+        return False
+
+
+def collect_software_diagnostics() -> dict[str, Any]:
+    """
+    Collecte les informations logicielles.
+
+    Aucun accès au GPU, à CUDA, à la mémoire système ou aux capteurs
+    matériels n'est effectué dans cette fonction.
+    """
+
+    dependencies = {}
+
+    for display_name, module_name in DEPENDENCIES.items():
+        dependencies[display_name] = {
+            "installed": _is_installed(module_name),
+            "module": module_name,
+        }
+
+    return {
+        "timestamp": datetime.now().astimezone().isoformat(),
+        "python": sys.version,
+        "python_version": platform.python_version(),
         "platform": platform.platform(),
-        "modules": status,
-        "cuda": "non vérifié"
+        "system": platform.system(),
+        "machine": platform.machine(),
+        "architecture": platform.architecture()[0],
+        "dependencies": dependencies,
+        "hardware_diagnostics_performed": False,
     }
-    if status.get("torch"):
-        try:
-            import torch
-            report["torch_version"] = torch.__version__
-            report["cuda"] = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "indisponible"
-        except Exception as exc:
-            report["cuda"] = f"erreur de détection : {exc}"
-    return report
 
 
-def format_diagnostics() -> str:
-    data = collect_diagnostics()
-    lines = ["FISHID — DIAGNOSTIC ENVIRONNEMENT", "=" * 42,
-             f"Python : {data['python']}", f"Système : {data['platform']}",
-             f"CUDA : {data['cuda']}", "", "Dépendances :"]
-    lines.extend(f"  [{'OK' if ok else 'ABSENT'}] {name}" for name, ok in data["modules"].items())
+def collect_hardware_diagnostics(
+    consent: bool = False,
+) -> dict[str, Any]:
+    """
+    Collecte les informations matérielles uniquement après consentement.
+
+    consent doit être explicitement True.
+
+    Les interrogations matérielles sont limitées aux informations
+    nécessaires au diagnostic de compatibilité.
+    """
+
+    if consent is not True:
+        return {
+            "authorized": False,
+            "message": (
+                "Diagnostic matériel non effectué : "
+                "autorisation explicite nécessaire."
+            ),
+        }
+
+    result = {
+        "authorized": True,
+        "timestamp": datetime.now().astimezone().isoformat(),
+        "cpu": {},
+        "memory": {},
+        "gpu": {},
+        "onnx_runtime": {},
+        "warnings": [],
+    }
+
+    # CPU et RAM : psutil est importé uniquement après consentement.
+    try:
+        import psutil
+
+        result["cpu"] = {
+            "logical_cores": psutil.cpu_count(logical=True),
+            "physical_cores": psutil.cpu_count(logical=False),
+            "usage_percent": psutil.cpu_percent(interval=0.5),
+        }
+
+        memory = psutil.virtual_memory()
+
+        result["memory"] = {
+            "total_gb": round(memory.total / (1024 ** 3), 2),
+            "available_gb": round(memory.available / (1024 ** 3), 2),
+            "used_percent": memory.percent,
+        }
+
+    except Exception as exc:
+        result["warnings"].append(
+            f"Informations CPU/RAM indisponibles : {exc}"
+        )
+
+    # GPU PyTorch : import et interrogation uniquement après consentement.
+    try:
+        import torch
+
+        gpu = {
+            "pytorch_installed": True,
+            "pytorch_version": str(torch.__version__),
+            "cuda_available": False,
+            "devices": [],
+        }
+
+        if torch.cuda.is_available():
+            gpu["cuda_available"] = True
+            gpu["cuda_version"] = torch.version.cuda
+
+            for index in range(torch.cuda.device_count()):
+                properties = torch.cuda.get_device_properties(index)
+
+                gpu["devices"].append({
+                    "index": index,
+                    "name": properties.name,
+                    "total_vram_gb": round(
+                        properties.total_memory / (1024 ** 3),
+                        2,
+                    ),
+                    "compute_capability": (
+                        f"{properties.major}.{properties.minor}"
+                    ),
+                })
+
+        result["gpu"] = gpu
+
+    except ImportError:
+        result["gpu"] = {
+            "pytorch_installed": False,
+            "cuda_available": False,
+            "devices": [],
+        }
+
+    except Exception as exc:
+        result["warnings"].append(
+            f"Diagnostic GPU PyTorch impossible : {exc}"
+        )
+
+    # ONNX Runtime : inventaire des fournisseurs disponibles.
+    try:
+        import onnxruntime as ort
+
+        providers = ort.get_available_providers()
+
+        result["onnx_runtime"] = {
+            "version": ort.__version__,
+            "available_providers": providers,
+            "cuda_provider_available": (
+                "CUDAExecutionProvider" in providers
+            ),
+            "tensorrt_provider_available": (
+                "TensorrtExecutionProvider" in providers
+            ),
+        }
+
+    except ImportError:
+        result["onnx_runtime"] = {
+            "installed": False,
+            "available_providers": [],
+        }
+
+    except Exception as exc:
+        result["warnings"].append(
+            f"Diagnostic ONNX Runtime impossible : {exc}"
+        )
+
+    return result
+
+
+def collect_diagnostics(
+    include_hardware: bool = False,
+    consent: bool = False,
+) -> dict[str, Any]:
+    """
+    API générale compatible avec les anciens appels.
+
+    Par défaut, seules les informations logicielles sont collectées.
+
+    Pour le diagnostic matériel, les deux paramètres doivent être
+    explicitement activés :
+        collect_diagnostics(include_hardware=True, consent=True)
+    """
+
+    software = collect_software_diagnostics()
+
+    if include_hardware and consent:
+        software["hardware"] = collect_hardware_diagnostics(
+            consent=True
+        )
+        software["hardware_diagnostics_performed"] = True
+
+    elif include_hardware:
+        software["hardware"] = collect_hardware_diagnostics(
+            consent=False
+        )
+
+    return software
+
+
+def format_diagnostics(data: dict[str, Any]) -> str:
+    """Produit un rapport textuel lisible."""
+
+    lines = [
+        "VISION LAB — RAPPORT DE DIAGNOSTIC",
+        "=" * 48,
+        "",
+        f"Date : {data.get('timestamp', 'Inconnue')}",
+        f"Python : {data.get('python_version', 'Inconnu')}",
+        f"Système : {data.get('system', 'Inconnu')}",
+        f"Plateforme : {data.get('platform', 'Inconnue')}",
+        f"Architecture : {data.get('architecture', 'Inconnue')}",
+        "",
+        "DÉPENDANCES LOGICIELLES",
+        "-" * 48,
+    ]
+
+    for name, info in data.get("dependencies", {}).items():
+        installed = info.get("installed", False)
+        status = "Installé" if installed else "Absent"
+        lines.append(f"{name:<20} : {status}")
+
+    hardware = data.get("hardware")
+
+    lines.extend([
+        "",
+        "DIAGNOSTIC MATÉRIEL",
+        "-" * 48,
+    ])
+
+    if not hardware:
+        lines.append("Diagnostic matériel non demandé.")
+
+    elif not hardware.get("authorized", False):
+        lines.append("Diagnostic matériel non autorisé.")
+
+    else:
+        cpu = hardware.get("cpu", {})
+        memory = hardware.get("memory", {})
+        gpu = hardware.get("gpu", {})
+        ort = hardware.get("onnx_runtime", {})
+
+        if cpu:
+            lines.append(
+                f"Cœurs logiques : {cpu.get('logical_cores', 'Inconnu')}"
+            )
+            lines.append(
+                f"Cœurs physiques : {cpu.get('physical_cores', 'Inconnu')}"
+            )
+            lines.append(
+                f"Utilisation CPU : {cpu.get('usage_percent', 'Inconnue')} %"
+            )
+
+        if memory:
+            lines.append(
+                f"RAM totale : {memory.get('total_gb', 'Inconnue')} Go"
+            )
+            lines.append(
+                f"RAM disponible : {memory.get('available_gb', 'Inconnue')} Go"
+            )
+
+        lines.append(
+            f"PyTorch : {gpu.get('pytorch_version', 'Non disponible')}"
+        )
+
+        lines.append(
+            f"CUDA disponible : {gpu.get('cuda_available', False)}"
+        )
+
+        for device in gpu.get("devices", []):
+            lines.append(
+                f"GPU {device['index']} : {device['name']}"
+            )
+            lines.append(
+                f"VRAM totale : {device['total_vram_gb']} Go"
+            )
+
+        if ort:
+            lines.append(
+                f"ONNX Runtime : {ort.get('version', 'Inconnu')}"
+            )
+            lines.append(
+                "Fournisseurs : "
+                + ", ".join(ort.get("available_providers", []))
+            )
+
+        for warning in hardware.get("warnings", []):
+            lines.append(f"AVERTISSEMENT : {warning}")
+
+    lines.extend([
+        "",
+        "=" * 48,
+        "Fin du rapport.",
+    ])
+
     return "\n".join(lines)

@@ -61,4 +61,17 @@ def main():
 
 if __name__ == "__main__":
     multiprocessing.freeze_support()
+    if "--verifier" in sys.argv:
+        # Autotest de l'exécutable : charge les modèles et écrit verification.txt.
+        from fishid.controllers.model_manager import ModelManager
+
+        manager = ModelManager()
+        manager.load_models()
+        fish = manager.get_classifier("fish")
+        folder = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+        with open(os.path.join(folder, "verification.txt"), "w", encoding="utf-8") as report:
+            report.write(f"Modèles : {manager.models_dir}\n")
+            report.write(f"Composants : {dict(manager.states)}\n")
+            report.write(f"Espèces : {len(getattr(fish, 'class_names', []) or [])}\n")
+        sys.exit(0 if all(manager.states.get(k) for k in ("dinov2", "fish", "yolo", "waste_direct", "anomaly")) else 1)
     main()

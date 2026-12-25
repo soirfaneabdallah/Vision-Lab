@@ -8,7 +8,7 @@ from fishid.core.session_history import SessionHistory
 
 
 def obs(track, name, conf=0.9):
-    return NS(class_id=track, class_name=name, confidence=conf)
+    return NS(track_key=track, class_name=name, confidence=conf)
 
 
 class EcologyTest(unittest.TestCase):

@@ -15,4 +15,6 @@ class Detection:
         self.class_id = class_id
         self.class_name = class_name
         self.confidence = confidence
-        self.bbox = bbox # Format: [x_min, y_min, x_max, y_max]
+        self.bbox = bbox
+        self.track_id = None
+        self.track_key = None  # (source, segment, track_id) # Format: [x_min, y_min, x_max, y_max]

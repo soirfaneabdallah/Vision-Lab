@@ -3,13 +3,6 @@ import numpy as np
 import cv2
 import onnxruntime as ort
 
-# Tentative d'import de preprocess_input d'EfficientNet
-try:
-    from tensorflow.keras.applications.efficientnet import preprocess_input
-    PREPROCESS_AVAILABLE = True
-except ImportError:
-    PREPROCESS_AVAILABLE = False
-    print("⚠️ TensorFlow non disponible, fallback à la normalisation manuelle")
 
 
 class DirectClassifier:
@@ -23,7 +16,7 @@ class DirectClassifier:
         self.session = None
         self.input_name = None
         self.output_name = None
-        self.class_names = []
+        self.class_names = ["Canette", "Organique", "Plastique", "Textile", "Verre"]
         self.imgsz = 224
         self.input_type = None          # "image" ou "features"
         self.input_format = None        # "NHWC" ou "NCHW"
@@ -84,11 +77,9 @@ class DirectClassifier:
         img_float = img_rgb.astype(np.float32)
 
         # Appliquer le préprocessing
-        if PREPROCESS_AVAILABLE:
-            img_processed = preprocess_input(img_float)
-        else:
-            # Normalisation standard [-1, 1] (compatible avec EfficientNet)
-            img_processed = (img_float / 127.5) - 1.0
+        # EfficientNet (Keras) intègre sa normalisation : entrée attendue en 0-255.
+        # Identique à preprocess_input, sans dépendre de TensorFlow dans l'exécutable.
+        img_processed = img_float
 
         # Ajouter la dimension batch
         if self.input_format == "NCHW":

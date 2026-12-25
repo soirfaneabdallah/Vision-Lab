@@ -56,7 +56,7 @@ class QtVideoReader(QObject):
 
         # ── Timer de progression (250 ms, démarré/arrêté avec la lecture) ──
         self._progress_timer = QTimer(self)
-        self._progress_timer.setInterval(250)
+        self._progress_timer.setInterval(100)
         self._progress_timer.timeout.connect(self._emit_progress)
 
     # ──────────────────────────────────────────────────────────────────
@@ -174,7 +174,9 @@ class QtVideoReader(QObject):
         if status == QMediaPlayer.MediaStatus.LoadedMedia and not self._media_loaded:
             self._media_loaded     = True
             duration_ms            = self.player.duration()
-            self.fps               = 30.0
+            capture = cv2.VideoCapture(self.video_path)
+            self.fps = capture.get(cv2.CAP_PROP_FPS) or 30.0
+            capture.release()
             self.total_frames      = int(duration_ms / 1000.0 * self.fps) if duration_ms > 0 else 0
             self.current_frame_idx = 0
             self._last_position_ms = -1
@@ -218,5 +220,5 @@ class QtVideoReader(QObject):
         w, h  = image.width(), image.height()
         arr   = np.frombuffer(image.bits(), dtype=np.uint8).reshape((h, w, 4)).copy()
         bgr   = cv2.cvtColor(arr, cv2.COLOR_RGBA2BGR)
+        self.current_frame_idx = self._frame_from_ms(self.player.position())
         self.frame_ready.emit(bgr, self.current_frame_idx)
-        self.current_frame_idx += 1

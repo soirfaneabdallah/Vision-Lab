@@ -177,6 +177,7 @@ class AnalysisDataManager:
                     "timestamp_sec": timestamp_ms / 1000.0,
                 }
 
+                row["track_key"] = detection.track_key
                 data.append(row)
                 self.all_class_names.add(class_name)
 
@@ -273,8 +274,8 @@ class AnalysisDataManager:
             .groupby(
                 ["time_bin", "class_name"],
                 observed=False,
-            )
-            .size()
+            )["track_key"]
+            .nunique()  # pistes distinctes par intervalle, pas détections
         )
 
         self.df_temporal_agg = temporal_counts.reset_index(

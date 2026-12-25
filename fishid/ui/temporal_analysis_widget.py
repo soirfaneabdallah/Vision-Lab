@@ -350,14 +350,19 @@ class TemporalAnalysisWidget(QWidget):
             df = self._mgr.df_temporal_agg
             min_t = df['time_bin'].min()
             max_t = df['time_bin'].max()
+            old_low, old_high = self.time_min_spin.value(), self.time_max_spin.value()
+            # La plage choisie est conservée ; une borne restée au maximum suit les données.
+            custom = getattr(self, "_time_max", None) is not None
+            low = old_low if custom and old_low > self._time_min else min_t
+            high = old_high if custom and old_high < self._time_max else max_t
             self._time_min = min_t
             self._time_max = max_t
             self.time_min_spin.blockSignals(True)
             self.time_max_spin.blockSignals(True)
             self.time_min_spin.setRange(min_t, max_t)
             self.time_max_spin.setRange(min_t, max_t)
-            self.time_min_spin.setValue(min_t)
-            self.time_max_spin.setValue(max_t)
+            self.time_min_spin.setValue(low)
+            self.time_max_spin.setValue(high)
             self.time_min_spin.blockSignals(False)
             self.time_max_spin.blockSignals(False)
 
@@ -417,6 +422,7 @@ class TemporalAnalysisWidget(QWidget):
         self._draw()
 
     def _rebuild_species_filters(self):
+        unchecked = {n for n, c in self._species_checks.items() if not c.isChecked()}
         while self._species_layout.count():
             item = self._species_layout.takeAt(0)
             if item.widget():
@@ -427,7 +433,7 @@ class TemporalAnalysisWidget(QWidget):
             species_list = self._mgr.get_class_names()
             for i, sp in enumerate(species_list):
                 cb = QCheckBox(sp)
-                cb.setChecked(True)
+                cb.setChecked(sp not in unchecked)
                 cb.setStyleSheet(f"""
                     QCheckBox {{
                         color: #E2E8F0;
