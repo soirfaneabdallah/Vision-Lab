@@ -569,6 +569,14 @@ class _VideoCanvas(QWidget):
         event.ignore()
 
     def mousePressEvent(self, event: QMouseEvent):
+        if self.has_frame and event.button() == Qt.RightButton:
+            index = self._annotation_at(event.position())
+            if index >= 0:
+                self._selected_annotation = index
+                self.annotation_edit_requested.emit(index)
+                self.update()
+                event.accept()
+                return
         if self._annotation_mode and self.has_frame:
             if event.button() == Qt.RightButton:
                 index = self._annotation_at(event.position())
@@ -623,7 +631,7 @@ class _VideoCanvas(QWidget):
         super().mouseMoveEvent(event)
 
     def mouseDoubleClickEvent(self, event: QMouseEvent):
-        if self._annotation_mode and event.button() == Qt.LeftButton:
+        if self.has_frame and event.button() == Qt.LeftButton:
             index = self._annotation_at(event.position())
             if index >= 0:
                 self._selected_annotation = index
