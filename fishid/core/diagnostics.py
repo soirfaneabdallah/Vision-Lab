@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import platform
 import shutil
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -160,6 +161,53 @@ def collect_hardware_diagnostics(
     except Exception as exc:
         result["warnings"].append(
             f"Diagnostic GPU PyTorch impossible : {exc}"
+        )
+
+    # Repli via nvidia-smi : détecte les cartes NVIDIA même si PyTorch
+    # installé dans l'environnement est une build CPU-only.
+    try:
+        current_gpu = result.get("gpu", {})
+        if not current_gpu.get("devices"):
+            completed = subprocess.run(
+                [
+                    "nvidia-smi",
+                    "--query-gpu=index,name,memory.total",
+                    "--format=csv,noheader,nounits",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=4,
+                check=False,
+            )
+            if completed.returncode == 0:
+                detected = []
+                for line in completed.stdout.splitlines():
+                    parts = [part.strip() for part in line.split(",")]
+                    if len(parts) != 3:
+                        continue
+                    try:
+                        index = int(parts[0])
+                        vram_gb = float(parts[2]) / 1024
+                    except (TypeError, ValueError):
+                        continue
+                    detected.append({
+                        "index": index,
+                        "name": parts[1],
+                        "total_vram_gb": round(vram_gb, 2),
+                        "detection_source": "nvidia-smi",
+                    })
+                if detected:
+                    result["gpu"]["devices"] = detected
+                    result["gpu"]["device_detected"] = True
+                    result["gpu"]["detection_source"] = "nvidia-smi"
+        result.setdefault("gpu", {}).setdefault(
+            "device_detected",
+            bool(result.get("gpu", {}).get("devices")),
+        )
+    except (OSError, subprocess.SubprocessError):
+        result.setdefault("gpu", {}).setdefault(
+            "device_detected",
+            bool(result.get("gpu", {}).get("devices")),
         )
 
     # Espace disque du volume qui héberge le dossier utilisateur.
