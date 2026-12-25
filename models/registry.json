@@ -1,4 +1,3 @@
-
 {
   "schema_version": "1.0",
   "catalog_version": "1.0.0",
@@ -24,7 +23,15 @@
         {
           "filename": "dinov2_backbone.onnx.data",
           "required": true,
-          "role": "data"
+          "role": "data",
+          "size_bytes": 88342528,
+          "source": {
+            "provider": "github",
+            "repository": "soirfaneabdallah/Vision-Lab",
+            "release_tag": "v1.0.0",
+            "asset_name": "dinov2_backbone.onnx.data",
+            "sha256": "be262910b67687076ec54b9d21c08d4dd3a96a62478eeecc6c68082ce07611cc"
+          }
         }
       ],
       "dependencies": [],
