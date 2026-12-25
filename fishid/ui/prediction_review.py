@@ -174,7 +174,6 @@ class PredictionReviewDialog(QDialog):
         right_layout = QVBoxLayout(right)
         right_layout.addWidget(QLabel("Frames analysées (y compris sans détection)"))
         self.frame_selector = QComboBox()
-        self._populate_frame_selector()
         self.frame_selector.currentIndexChanged.connect(self._frame_selected)
         right_layout.addWidget(self.frame_selector)
         self.editor = BoundingBoxEditor()
@@ -184,6 +183,8 @@ class PredictionReviewDialog(QDialog):
         self.image_info = QLabel("Sélectionnez une prédiction.")
         self.image_info.setWordWrap(True)
         right_layout.addWidget(self.image_info)
+
+        self._populate_frame_selector()
 
         right_layout.addWidget(QLabel("Classe de référence humaine"))
         self.class_combo = QComboBox()
