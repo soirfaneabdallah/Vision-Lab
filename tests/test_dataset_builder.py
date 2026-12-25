@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+import json
+import zipfile
+
+import pytest
+from PIL import Image
+
+from fishid.core.dataset_builder import (
+    build_dataset_archive,
+    extract_dataset_archive,
+    inspect_dataset_archive,
+)
+
+
+def _reviews(tmp_path, count=6):
+    records = {}
+    for index in range(count):
+        image_path = tmp_path / f"frame_{index}.png"
+        Image.new("RGB", (100, 80), (index * 10, 80, 120)).save(image_path)
+        records[f"prediction-{index}"] = {
+            "prediction_id": f"prediction-{index}",
+            "source_image_path": str(image_path),
+            "frame_idx": index,
+            "model_prediction": {
+                "class_name": "model-class",
+                "confidence": 0.73,
+                "bbox": [10, 10, 50, 50],
+            },
+            "human_annotation": {
+                "class_name": "plastic" if index % 2 else "can",
+                "bbox": [12, 11, 55, 58],
+                "status": "class_error" if index % 2 else "correct",
+            },
+            "reviewed_at": "2026-12-25T10:00:00+03:00",
+        }
+    records["uncertain"] = {
+        "prediction_id": "uncertain",
+        "source_image_path": str(tmp_path / "frame_0.png"),
+        "human_annotation": {
+            "class_name": "unknown",
+            "bbox": [1, 1, 10, 10],
+            "status": "uncertain",
+        },
+    }
+    return records
+
+
+@pytest.mark.parametrize("task", ["classification", "detection"])
+def test_build_dataset_archive_and_verify_checksums(tmp_path, task):
+    reviews = _reviews(tmp_path)
+    archive = tmp_path / f"{task}.zip"
+
+    manifest = build_dataset_archive(
+        reviews,
+        str(archive),
+        dataset_name="Comoros field data",
+        task=task,
+        validation_ratio=0.2,
+        test_ratio=0.2,
+        seed=7,
+        license_name="CC BY 4.0",
+    )
+
+    assert archive.is_file()
+    assert manifest["format"] == "vision-lab-dataset"
+    assert manifest["task"] == task
+    assert manifest["classes"] == ["can", "plastic"]
+    assert manifest["excluded_records"] == 1
+    assert manifest["model_predictions_preserved"] is True
+    assert manifest["image_counts"]["train"] > 0
+    assert manifest["annotation_counts"]["train"] > 0
+    verified = inspect_dataset_archive(str(archive))
+    assert verified["files_sha256"] == manifest["files_sha256"]
+
+    destination = tmp_path / "imported"
+    imported = extract_dataset_archive(str(archive), str(destination))
+    assert imported["dataset_name"] == "Comoros field data"
+    assert (destination / "manifest.json").is_file()
+    assert (destination / "annotations.json").is_file()
+    if task == "detection":
+        assert (destination / "data.yaml").is_file()
+        assert list((destination / "labels").rglob("*.txt"))
+    else:
+        assert list((destination / "images").rglob("*.jpg"))
+
+
+def test_dataset_split_is_grouped_by_source_frame(tmp_path):
+    reviews = _reviews(tmp_path, count=6)
+    # Add a second object in the first frame; both annotations must remain in one split.
+    first = next(iter(reviews.values()))
+    second = dict(first)
+    second["prediction_id"] = "same-frame-second-object"
+    second["human_annotation"] = {
+        "class_name": "plastic",
+        "bbox": [60, 10, 90, 60],
+        "status": "correct",
+    }
+    reviews["same-frame-second-object"] = second
+
+    archive = tmp_path / "grouped.zip"
+    manifest = build_dataset_archive(
+        reviews, str(archive), task="detection",
+        validation_ratio=0.2, test_ratio=0.2, seed=7,
+    )
+    with zipfile.ZipFile(archive) as package:
+        annotations = json.loads(package.read("annotations.json").decode("utf-8"))
+    first_frame_splits = {
+        row["split"] for row in annotations
+        if row["frame_idx"] == first["frame_idx"]
+    }
+    assert len(first_frame_splits) == 1
+    assert manifest["split_strategy"] == "grouped_by_source_frame"
+
+
+def test_rejects_empty_or_unreviewed_data(tmp_path):
+    archive = tmp_path / "empty.zip"
+    with pytest.raises(ValueError, match="Aucune annotation humaine"):
+        build_dataset_archive(
+            {"x": {"human_annotation": {"status": "uncertain"}}},
+            str(archive),
+        )
+
+
+def test_rejects_path_traversal_archive(tmp_path):
+    archive = tmp_path / "unsafe.zip"
+    with zipfile.ZipFile(archive, "w") as package:
+        package.writestr("../outside.txt", "unsafe")
+        package.writestr("manifest.json", json.dumps({
+            "format": "vision-lab-dataset",
+            "format_version": 1,
+            "files_sha256": {},
+        }))
+    with pytest.raises(ValueError, match="chemin de fichier dangereux"):
+        inspect_dataset_archive(str(archive))
