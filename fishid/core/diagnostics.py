@@ -166,7 +166,9 @@ def collect_hardware_diagnostics(
     # Repli via nvidia-smi : détecte les cartes NVIDIA même si PyTorch
     # installé dans l'environnement est une build CPU-only.
     try:
-        current_gpu = result.get("gpu", {})
+        result.setdefault("gpu", {})
+        result["gpu"].setdefault("devices", [])
+        current_gpu = result["gpu"]
         if not current_gpu.get("devices"):
             completed = subprocess.run(
                 [
