@@ -1,5 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
-# Construction « dossier » (dist/VisionLab) : démarrage rapide, modèles inclus.
+# Construction « dossier » (dist/VisionLab) : modèles inclus,
+# à l'exception des poids externes DINOv2 téléchargés par l'installateur.
 from __future__ import annotations
 
 import os
@@ -13,7 +14,6 @@ REQUIRED = [
     "yolov8n.onnx",
     "coco.names",
     "dinov2_backbone.onnx",
-    "dinov2_backbone.onnx.data",
     "classifier_fish.onnx",
     "classifier_fish.names",
     "classifier_waste_direct.onnx",
@@ -32,7 +32,11 @@ if missing:
 
 
 def collect_tree(folder: str) -> list[tuple[str, str]]:
-    """Collecte les fichiers d'un dossier en conservant son arborescence."""
+    """Collecte un dossier en conservant son arborescence.
+
+    Le fichier DINOv2 external data est volontairement exclu :
+    il est téléchargé et vérifié par VisionLab_Setup.iss.
+    """
     root = os.path.join(ROOT, folder)
     if not os.path.isdir(root):
         raise SystemExit(f"Dossier requis absent : {root}")
@@ -44,6 +48,12 @@ def collect_tree(folder: str) -> list[tuple[str, str]]:
             if name not in {".cache", "__pycache__"}
         )
         for filename in sorted(files):
+            if (
+                folder == "models"
+                and filename.casefold() == "dinov2_backbone.onnx.data"
+            ):
+                continue
+
             source = os.path.join(base, filename)
             destination = os.path.relpath(base, ROOT)
             collected.append((source, destination))
