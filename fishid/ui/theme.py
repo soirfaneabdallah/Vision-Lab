@@ -232,6 +232,41 @@ QGroupBox::title {
     padding: 10px;
 }
 
+/* Navigation par onglets du Model Center */
+QTabWidget::pane {
+    background: $card;
+    border: 1px solid $line;
+    border-radius: 10px;
+    top: -1px;
+}
+QTabBar::tab {
+    background: $side;
+    color: $muted;
+    border: 1px solid $line;
+    border-bottom: 0;
+    padding: 10px 15px;
+    margin-right: 4px;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    font-weight: 650;
+}
+QTabBar::tab:selected {
+    background: $card;
+    color: $accent;
+    border-color: $accent;
+}
+QTabBar::tab:hover:!selected {
+    background: $hover;
+    color: $text;
+}
+#modelSearch {
+    min-height: 34px;
+}
+#modelCenterStatus {
+    color: $muted;
+    padding: 4px 2px;
+}
+
 /* Tables et arbres */
 QTableWidget, QTreeWidget, QListWidget {
     background: $card;
