@@ -161,5 +161,49 @@ class TestModelManagerDetectorActivation(unittest.TestCase):
         )
 
 
+    def test_local_yolov9t_is_used_as_guarded_generic_fallback(self):
+        directory = self.root / "ultralytics" / "yolov9t"
+        directory.mkdir(parents=True)
+        model_path = directory / "yolov9t.onnx"
+        model_path.write_bytes(b"onnx")
+        (directory / "yolov9t.names").write_text(
+            "\\n".join(f"class_{index}" for index in range(80)),
+            encoding="utf-8",
+        )
+        (directory / "visionlab_model.json").write_text(
+            json.dumps({
+                "task": "detect",
+                "detector_kind": "generic_pretrained",
+            }),
+            encoding="utf-8",
+        )
+
+        manager = ModelManager(
+            models_dir=str(self.root),
+            user_models_dir=str(self.root),
+        )
+
+        self.assertEqual(
+            Path(manager._model_path("yolo")).resolve(),
+            model_path.resolve(),
+        )
+        self.assertTrue(manager._detector_is_generic(model_path))
+
+    def test_local_yolov9t_fallback_requires_manifest_and_names(self):
+        directory = self.root / "ultralytics" / "yolov9t"
+        directory.mkdir(parents=True)
+        model_path = directory / "yolov9t.onnx"
+        model_path.write_bytes(b"onnx")
+
+        manager = ModelManager(
+            models_dir=str(self.root),
+            user_models_dir=str(self.root),
+        )
+
+        self.assertNotEqual(
+            Path(manager._model_path("yolo")).resolve(),
+            model_path.resolve(),
+        )
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
