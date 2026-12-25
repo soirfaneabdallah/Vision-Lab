@@ -167,7 +167,7 @@ class TestModelManagerDetectorActivation(unittest.TestCase):
         model_path = directory / "yolov9t.onnx"
         model_path.write_bytes(b"onnx")
         (directory / "yolov9t.names").write_text(
-            "\\n".join(f"class_{index}" for index in range(80)),
+            "\n".join(f"class_{index}" for index in range(80)),
             encoding="utf-8",
         )
         (directory / "visionlab_model.json").write_text(
