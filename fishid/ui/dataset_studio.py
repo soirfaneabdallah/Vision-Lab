@@ -48,7 +48,6 @@ class DatasetStudioDialog(QDialog):
         self.source_label.setWordWrap(True)
         self.source_label.setObjectName("muted")
         layout.addWidget(self.source_label)
-        self._refresh_source_status()
 
         form = QFormLayout()
         self.dataset_name = QLineEdit(f"VisionLab_{self.session_prefix}")
@@ -120,6 +119,7 @@ class DatasetStudioDialog(QDialog):
         close_button.clicked.connect(self.accept)
         actions.addWidget(close_button)
         layout.addLayout(actions)
+        self._refresh_source_status()
 
     def _refresh_source_status(self):
         if not self.review_path.is_file():
