@@ -487,6 +487,7 @@ class ViewerWidget(QWidget):
     """Visualiseur central compatible avec l'API historique de FishID."""
 
     capture_requested = Signal()
+    reset_screen_requested = Signal()
     mode_change_requested = Signal(str)
     toggle_tracking_requested = Signal()
     toggle_annotations_requested = Signal()
@@ -545,6 +546,10 @@ class ViewerWidget(QWidget):
         self.zoom_slider.setFixedWidth(135)
         self.zoom_slider.setToolTip("Zoom de 10 % à 500 % par rapport à l'ajustement")
 
+        self.btn_reset_screen = self._button(
+            "Réinitialiser",
+            "Mettre la lecture en pause et vider l'écran sans fermer la source vidéo",
+        )
         self.btn_capture = self._button("Capture", "Capturer la frame courante")
         self.btn_fullscreen = self._button("Plein écran", "Basculer en plein écran")
 
@@ -555,6 +560,7 @@ class ViewerWidget(QWidget):
         bar.addWidget(self.btn_fit)
         bar.addWidget(self.btn_one_to_one)
         bar.addStretch(1)
+        bar.addWidget(self.btn_reset_screen)
         bar.addWidget(self.btn_capture)
         bar.addWidget(self.btn_fullscreen)
         root.addWidget(self.toolbar)
@@ -566,6 +572,7 @@ class ViewerWidget(QWidget):
         self.zoom_slider.valueChanged.connect(
             lambda value: self.canvas.set_zoom(value / 100.0)
         )
+        self.btn_reset_screen.clicked.connect(self.reset_screen_requested.emit)
         self.btn_capture.clicked.connect(self.capture_requested.emit)
         self.btn_fullscreen.clicked.connect(self._toggle_fullscreen)
 
