@@ -213,7 +213,7 @@ def build_dataset_archive(
                         annotation_export.append({
                             "prediction_id": record.get("prediction_id"),
                             "class_name": record["_class_name"],
-                            "source_image": image_path,
+                            "source_image": Path(image_path).name,
                             "crop_xyxy": [x1, y1, x2, y2],
                             "split": split,
                             "model_prediction": record.get("model_prediction", {}),
