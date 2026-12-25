@@ -84,6 +84,7 @@ def build_dataset_archive(
     seed: int = 42,
     license_name: str = "UNSPECIFIED",
     project: str = "",
+    research_metadata: dict | None = None,
 ) -> dict:
     """Build a reproducible classification or YOLO detection dataset ZIP.
 
@@ -235,6 +236,11 @@ def build_dataset_archive(
             "task": task,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "project": str(project or ""),
+            "research_metadata": {
+                str(key): str(value)
+                for key, value in (research_metadata or {}).items()
+                if value is not None and str(value).strip()
+            },
             "license": str(license_name or "UNSPECIFIED"),
             "classes": classes,
             "class_to_id": class_to_id,
@@ -259,6 +265,7 @@ def build_dataset_archive(
             f"# {dataset_name}\n\n"
             f"- Task: {task}\n- Classes: {', '.join(classes)}\n"
             f"- Project: {project or 'Not specified'}\n- License: {license_name}\n"
+            f"- Research metadata: {json.dumps(manifest['research_metadata'], ensure_ascii=False)}\n"
             "- Human-validated annotations only; uncertain/unreviewed items are excluded.\n"
             "- Splits are grouped by source frame to reduce train/validation/test leakage.\n"
             "- Original model outputs are retained in annotations.json for provenance.\n"
