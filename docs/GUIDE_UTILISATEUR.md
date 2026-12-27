@@ -103,6 +103,7 @@ Les intitulés et options disponibles peuvent dépendre du mode actif (poissons 
 | **Ctrl + Maj + C** | Capturer l'image courante |
 | **Ctrl + Maj + T** | Activer / désactiver le suivi |
 | **Ctrl + Maj + A** | Afficher / masquer les annotations |
+| **Ctrl + Maj + D** | Afficher / masquer le panneau des détections |
 | **Ctrl + Maj + L** | Ouvrir le journal des événements |
 | **Ctrl + T** | Changer le thème |
 | **Ctrl + Alt + Z** | Annuler la correction de l'annotation sélectionnée |
