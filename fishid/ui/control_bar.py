@@ -195,11 +195,8 @@ def create_control_bar(parent, icon_color):
     action_scientific_dashboard.triggered.connect(parent._show_analytics_dashboard)
     analysis_menu.addSeparator()
 
-    # Action Graphique Temporel
-    action_temporal_graph = analysis_menu.addAction("  Graphique Temporel")
-    action_temporal_graph.setIcon(load_svg_icon("chart_line.svg", icon_color, 18))
-    action_temporal_graph.setToolTip("Afficher l'évolution des classes et des espèces au fil du temps")
-    action_temporal_graph.triggered.connect(parent._show_temporal_graph)
+    # L'analyse temporelle est accessible depuis la navigation latérale.
+    # Le menu conserve ici les outils complémentaires distincts.
     
     # Action Carte de Densité (Heatmap)
     action_heatmap = analysis_menu.addAction("  Carte de Densité (Heatmap)")
@@ -218,7 +215,6 @@ def create_control_bar(parent, icon_color):
     parent.mosaic_menu = mosaic_menu
     
     parent.analysis_dashboard_action = action_scientific_dashboard
-    parent.analysis_temporal_graph_action = action_temporal_graph
     parent.analysis_heatmap_action = action_heatmap
     parent.analysis_menu = analysis_menu
 
@@ -273,7 +269,5 @@ def update_control_bar_icons(parent, icon_color):
     # Mettre à jour les icônes du menu Analyse
     if hasattr(parent, 'analysis_dashboard_action'):
         parent.analysis_dashboard_action.setIcon(load_svg_icon("chart_line.svg", icon_color, 18))
-    if hasattr(parent, 'analysis_temporal_graph_action'):
-        parent.analysis_temporal_graph_action.setIcon(load_svg_icon("chart_line.svg", icon_color, 18))
     if hasattr(parent, 'analysis_heatmap_action'):
         parent.analysis_heatmap_action.setIcon(load_svg_icon("heatmap.svg", icon_color, 18))
