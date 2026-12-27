@@ -20,6 +20,7 @@ import unicodedata
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+import uuid
 from typing import Optional, Any
 
 import cv2
@@ -35,6 +36,18 @@ from fishid.core.track_registry import TrackRegistry, TrackStitcher, attach_trac
 
 
 _LOG = logging.getLogger(__name__)
+
+
+def _new_session_prefix() -> str:
+    """Construit un identifiant de session non réutilisable.
+
+    La précision temporelle seule ne suffit pas : plusieurs sessions peuvent
+    être créées dans la même seconde (ou lors d'un changement rapide de source).
+    Le suffixe aléatoire évite alors de partager les dossiers de révision et
+    d'annotations entre deux sessions distinctes.
+    """
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    return f"session_{timestamp}_{uuid.uuid4().hex[:8]}"
 
 
 class VideoHandler(QObject):
@@ -1283,9 +1296,7 @@ class VideoHandler(QObject):
 
         self._session_started_at = datetime.now()
 
-        self.session_prefix = datetime.now().strftime(
-            "session_%Y%m%d_%H%M%S"
-        )
+        self.session_prefix = _new_session_prefix()
 
         try:
             self.duplicate_checker.set_session_prefix(

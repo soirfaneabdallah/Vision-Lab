@@ -1,0 +1,25 @@
+"""Tests de l'identité et de l'isolation des sessions vidéo."""
+import unittest
+from datetime import datetime as RealDateTime
+from unittest.mock import patch
+
+from fishid.controllers.video_handler import _new_session_prefix
+
+
+class VideoHandlerSessionIdentityTests(unittest.TestCase):
+    def test_session_prefixes_are_unique_even_at_the_same_timestamp(self):
+        fixed_time = RealDateTime(2026, 12, 27, 17, 0, 0, 123456)
+        with patch("fishid.controllers.video_handler.datetime") as mocked_datetime:
+            mocked_datetime.now.return_value = fixed_time
+            first = _new_session_prefix()
+            second = _new_session_prefix()
+
+        self.assertNotEqual(first, second)
+        self.assertTrue(first.startswith("session_20261227_170000_123456_"))
+        self.assertTrue(second.startswith("session_20261227_170000_123456_"))
+        self.assertRegex(first, r"^session_[0-9]{8}_[0-9]{6}_[0-9]{6}_[0-9a-f]{8}$")
+        self.assertRegex(second, r"^session_[0-9]{8}_[0-9]{6}_[0-9]{6}_[0-9a-f]{8}$")
+
+
+if __name__ == "__main__":
+    unittest.main()
