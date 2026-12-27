@@ -47,7 +47,10 @@ class ExperimentStoreTests(unittest.TestCase):
         self.assertEqual(reloaded["classification_errors"][0]["count"], 1)
 
     def test_compare_marks_same_dataset_and_returns_metric_deltas(self):
-        context = {"dataset": {"id": "same-dataset", "name": "Dataset"}}
+        context = {
+            "dataset": {"id": "same-dataset", "name": "Dataset"},
+            "configuration": {"confidence": 0.25, "frame_interval": 1},
+        }
         first = self.store.record_evaluation("A", self._analysis(), context)
         second_analysis = self._analysis()
         second_analysis.evaluation_summary = {**second_analysis.evaluation_summary,
@@ -55,6 +58,7 @@ class ExperimentStoreTests(unittest.TestCase):
         second = self.store.record_evaluation("B", second_analysis, context)
         comparison = self.store.compare(first["experiment_id"], second["experiment_id"])
         self.assertTrue(comparison["same_dataset"])
+        self.assertTrue(comparison["same_configuration"])
         self.assertAlmostEqual(comparison["deltas"]["accuracy"]["delta"], 0.15)
 
     def test_different_datasets_are_flagged(self):
@@ -69,7 +73,62 @@ class ExperimentStoreTests(unittest.TestCase):
         second = self.store.record_evaluation("B", self._analysis(), {})
         comparison = self.store.compare(first["experiment_id"], second["experiment_id"])
         self.assertFalse(comparison["same_dataset"])
-        self.assertIsNotNone(comparison["warning"])
+        self.assertIn("identité", comparison["warning"].lower())
+
+    def test_configuration_mismatch_is_reported(self):
+        first = self.store.record_evaluation(
+            "A", self._analysis(),
+            {"dataset": {"id": "dataset-sha256"}, "configuration": {"confidence": 0.25}},
+        )
+        second = self.store.record_evaluation(
+            "B", self._analysis(),
+            {"dataset": {"id": "dataset-sha256"}, "configuration": {"confidence": 0.5}},
+        )
+        comparison = self.store.compare(first["experiment_id"], second["experiment_id"])
+        self.assertTrue(comparison["same_dataset"])
+        self.assertFalse(comparison["same_configuration"])
+        self.assertEqual(
+            comparison["configuration_differences"]["confidence"],
+            {"first": 0.25, "second": 0.5},
+        )
+        self.assertIn("configurations", comparison["warning"].lower())
+
+    def test_environment_mismatch_is_reported(self):
+        first = self.store.record_evaluation(
+            "A", self._analysis(),
+            {"dataset": {"id": "dataset-sha256"}, "configuration": {"confidence": 0.25}},
+        )
+        second = self.store.record_evaluation(
+            "B", self._analysis(),
+            {"dataset": {"id": "dataset-sha256"}, "configuration": {"confidence": 0.25}},
+        )
+        records = self.store._load()
+        records[0]["environment"] = {"python": "3.12"}
+        records[1]["environment"] = {"python": "3.13"}
+        self.store._save(records)
+        comparison = self.store.compare(first["experiment_id"], second["experiment_id"])
+        self.assertFalse(comparison["same_environment"])
+        self.assertIn("python", comparison["environment_differences"])
+        self.assertIn("environnements", comparison["warning"].lower())
+
+    def test_different_models_can_be_compared_without_a_protocol_warning(self):
+        context_a = {
+            "dataset": {"id": "dataset-sha256"},
+            "configuration": {"confidence": 0.25},
+            "model": {"name": "Model A"},
+        }
+        context_b = {
+            "dataset": {"id": "dataset-sha256"},
+            "configuration": {"confidence": 0.25},
+            "model": {"name": "Model B"},
+        }
+        first = self.store.record_evaluation("A", self._analysis(), context_a)
+        second = self.store.record_evaluation("B", self._analysis(), context_b)
+        comparison = self.store.compare(first["experiment_id"], second["experiment_id"])
+        self.assertFalse(comparison["same_model"])
+        self.assertTrue(comparison["same_dataset"])
+        self.assertTrue(comparison["same_configuration"])
+        self.assertIsNone(comparison["warning"])
 
     def test_empty_human_evaluation_cannot_be_saved_as_benchmark(self):
         analysis = SimpleNamespace(evaluation_summary={"n_samples": 0})
