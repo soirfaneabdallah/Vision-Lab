@@ -94,6 +94,7 @@ class ProjectManagerTests(unittest.TestCase):
             )
         })
         malicious = Path(self.temporary.name) / "malicious.zip"
+        shutil.rmtree(project["path"])
         with zipfile.ZipFile(malicious, "w") as archive:
             archive.writestr("project.json", manifest)
             archive.writestr("../escape.txt", "intrusion")
