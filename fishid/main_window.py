@@ -819,9 +819,6 @@ class FishIDApp(QMainWindow):
         self._update_icons(QColor(icon_color(self.current_theme)))
         self.app_status.set_ready("⚙️ Paramètres appliqués")
 
-    def _show_settings_dialog(self):
-        self._show_settings()
-
     def _change_output_dir(self):
         path = QFileDialog.getExistingDirectory(self, "Choisir le dossier de sortie")
         if path:
