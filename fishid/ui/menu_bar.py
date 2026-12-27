@@ -56,6 +56,12 @@ def create_menu_bar(parent):
 
     # --- Aide ---
     help_menu = menu_bar.addMenu("&Aide")
+    guide_action = QAction("📘 Guide d'utilisation", parent)
+    guide_action.setShortcut("F1")
+    guide_action.setStatusTip("Ouvrir le guide : interface, clic droit et raccourcis clavier")
+    guide_action.triggered.connect(parent._show_user_guide)
+    help_menu.addAction(guide_action)
+    help_menu.addSeparator()
     about_action = QAction("ℹ️ À propos", parent)
     about_action.triggered.connect(parent._show_about)
     help_menu.addAction(about_action)
