@@ -28,6 +28,17 @@ class VideoHandlerSessionIdentityTests(unittest.TestCase):
             type("HandlerStub", (), {"session_save_guard": staticmethod(fail)})()
         ))
 
+    def test_save_guard_reports_blocked_source_change(self):
+        error_signal = Mock()
+        handler_stub = SimpleNamespace(
+            session_save_guard=lambda: False,
+            error_occurred=error_signal,
+        )
+        self.assertFalse(VideoHandler._session_save_allowed(handler_stub))
+        error_signal.emit.assert_called_once_with(
+            "Changement de source annulé : la session actuelle n'a pas pu être sauvegardée."
+        )
+
     def test_reset_session_does_not_mutate_state_when_save_guard_fails(self):
         handler_stub = type(
             "HandlerStub", (), {"session_save_guard": staticmethod(lambda: False)}
