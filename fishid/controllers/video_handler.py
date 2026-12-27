@@ -568,9 +568,15 @@ class VideoHandler(QObject):
                 position_ms = min(position_ms, duration)
             if reset_tracking:
                 self._tracker, self._segment = None, self._segment + 1
-            self.current_reader.seek(position_ms)
             fps = max(float(self.fps or 1.0), 1.0)
-            self.current_frame_idx = max(0, int(round(position_ms * fps / 1000.0)))
+            frame_idx = max(0, int(round(position_ms * fps / 1000.0)))
+            # Préfère le décodage exact d'une frame ; le seek Qt reste le repli
+            # pour les codecs ou sources qu'OpenCV ne sait pas ouvrir.
+            if self.current_reader.seek_frame(frame_idx):
+                self.current_frame_idx = frame_idx
+                return True
+            self.current_reader.seek(position_ms)
+            self.current_frame_idx = frame_idx
             return True
         except (TypeError, ValueError, RuntimeError) as exc:
             _LOG.warning("Seek temporel impossible : %s", exc)
