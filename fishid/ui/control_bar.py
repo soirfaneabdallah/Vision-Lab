@@ -97,7 +97,7 @@ def create_control_bar(parent, icon_color):
     # Bouton Stop
     parent.btn_stop = QPushButton()
     parent.btn_stop.setIcon(load_svg_icon("stop.svg", icon_color, 24))
-    parent.btn_stop.setToolTip("Arrêter")
+    parent.btn_stop.setToolTip("Arrêter le traitement (Ctrl + Maj + S)")
     parent.btn_stop.setFixedSize(40, 40)
     parent.btn_stop.setObjectName("controlButton")
     parent.btn_stop.setEnabled(False)
