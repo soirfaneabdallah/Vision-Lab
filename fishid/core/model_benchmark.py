@@ -55,6 +55,7 @@ def evaluate_classification_dataset(
 
     y_true, y_pred, confidences, latencies = [], [], [], []
     errors = []
+    sample_records = []
     total = len(samples)
     for index, (truth, image_path) in enumerate(samples, start=1):
         if callable(cancel_check) and cancel_check():
@@ -82,6 +83,11 @@ def evaluate_classification_dataset(
         y_true.append(str(truth))
         y_pred.append(predicted)
         confidences.append(confidence)
+        sample_records.append({
+            "image": image_path.relative_to(root).as_posix(),
+            "y_true": str(truth), "y_pred": predicted,
+            "confidence": confidence, "latency_ms": latency,
+        })
         if callable(progress_callback):
             progress_callback(index, total)
 
@@ -144,4 +150,5 @@ def evaluate_classification_dataset(
             "throughput_fps": 1000.0 / average_latency if average_latency > 0 else 0.0,
         },
         "skipped_images": errors,
+        "predictions": sample_records,
     }

@@ -536,6 +536,20 @@ class FishIDApp(QMainWindow):
         """Capture les conditions connues de l'évaluation courante."""
         detector_path = self.model_manager.get_active_detector_path()
         dataset_name = str(self.app_settings.get("research_dataset") or "").strip()
+        mode = str(self.app_settings.get("mode", "fish") or "fish").strip().lower()
+        classifier = self.model_manager.get_classifier(mode)
+        classifier_path = str(getattr(classifier, "model_path", "") or "")
+        classifier_info = {
+            "name": Path(classifier_path).stem if classifier_path else mode,
+            "path": classifier_path,
+        }
+        if classifier_path and os.path.isfile(classifier_path):
+            try:
+                stat = os.stat(classifier_path)
+                classifier_info["file_size_bytes"] = int(stat.st_size)
+                classifier_info["modified_at"] = datetime.datetime.fromtimestamp(stat.st_mtime).astimezone().isoformat()
+            except OSError:
+                pass
         detector = {
             "name": self.model_manager.get_active_detector_name(),
             "path": detector_path,
@@ -554,9 +568,10 @@ class FishIDApp(QMainWindow):
                 "name": dataset_name or "Non renseigné",
             },
             "model": {
-                "name": detector["name"],
+                "name": classifier_info["name"],
+                "classifier": classifier_info,
                 "detector": detector,
-                "pipeline": self.app_settings.get("mode", "fish"),
+                "pipeline": mode,
             },
             "configuration": {
                 "frame_interval": self.app_settings.get("frame_interval", 1),

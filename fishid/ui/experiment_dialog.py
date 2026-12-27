@@ -156,6 +156,7 @@ class ExperimentDialog(QDialog):
         source["benchmark_split"] = result["dataset"]["split"]
         source["benchmark_latency"] = result["latency"]
         source["benchmark_skipped_images"] = result["skipped_images"]
+        source["benchmark_predictions"] = result["predictions"]
         context["source"] = source
         self._benchmark_context = context
         summary = result["analysis"].evaluation_summary
