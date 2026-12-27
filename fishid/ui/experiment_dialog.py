@@ -75,7 +75,7 @@ class ExperimentDialog(QDialog):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().hide()
         layout.addWidget(self.table, 1)
-        self.benchmark_status = QLabel("Le benchmark utilise exclusivement la partition test d'un dataset de classification importé.")
+        self.benchmark_status = QLabel("Le benchmark utilise la partition test d'un dataset Vision Lab : classification ou détection COCO.")
         self.benchmark_status.setWordWrap(True)
         layout.addWidget(self.benchmark_status)
         self.benchmark_progress = QProgressBar()
@@ -132,17 +132,20 @@ class ExperimentDialog(QDialog):
         )
         if not dataset_dir:
             return
+        # Efface le résultat précédent dès qu'un nouveau benchmark est demandé.
+        # Même une erreur de manifeste ou de prédicteur ne doit pas laisser
+        # l'ancien résultat présenté comme celui de la nouvelle tentative.
+        self._benchmark_analysis = None
+        self._benchmark_context = None
         try:
             manifest = json.loads((Path(dataset_dir) / "manifest.json").read_text(encoding="utf-8"))
             task = str(manifest.get("task") or "")
             predictor = self.get_predictor(task)
         except Exception as exc:
+            self.benchmark_status.setText(f"Benchmark non démarré : {exc}")
+            self.record_button.setEnabled(True)
             QMessageBox.warning(self, "Modèle indisponible", str(exc))
             return
-        # Un nouveau benchmark ne doit jamais conserver le résultat du précédent
-        # si le chargement, l'inférence ou l'annulation échoue.
-        self._benchmark_analysis = None
-        self._benchmark_context = None
         self.benchmark_button.setEnabled(False)
         self.record_button.setEnabled(False)
         self.benchmark_progress.setRange(0, 0)
