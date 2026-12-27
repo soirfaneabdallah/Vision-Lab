@@ -65,6 +65,36 @@ def collect_software_diagnostics() -> dict[str, Any]:
     }
 
 
+def _parse_nvidia_smi_output(output: str) -> list[dict[str, Any]]:
+    """Parse la sortie CSV de nvidia-smi sans supposer que tous les champs existent."""
+    devices = []
+    for line in str(output or "").splitlines():
+        parts = [part.strip() for part in line.split(",")]
+        if len(parts) < 6:
+            continue
+        try:
+            index = int(parts[0])
+            total_mb = float(parts[2])
+            used_mb = float(parts[3])
+            free_mb = float(parts[4])
+        except (TypeError, ValueError):
+            continue
+        device = {
+            "index": index,
+            "name": parts[1],
+            "total_vram_gb": round(total_mb / 1024, 2),
+            "used_vram_gb": round(used_mb / 1024, 2),
+            "free_vram_gb": round(free_mb / 1024, 2),
+            "detection_source": "nvidia-smi",
+        }
+        try:
+            device["utilization_percent"] = float(parts[5].replace("%", "").strip())
+        except (TypeError, ValueError):
+            pass
+        devices.append(device)
+    return devices
+
+
 def collect_hardware_diagnostics(
     consent: bool = False,
 ) -> dict[str, Any]:
@@ -137,17 +167,21 @@ def collect_hardware_diagnostics(
             for index in range(torch.cuda.device_count()):
                 properties = torch.cuda.get_device_properties(index)
 
-                gpu["devices"].append({
+                device = {
                     "index": index,
                     "name": properties.name,
-                    "total_vram_gb": round(
-                        properties.total_memory / (1024 ** 3),
-                        2,
-                    ),
-                    "compute_capability": (
-                        f"{properties.major}.{properties.minor}"
-                    ),
-                })
+                    "total_vram_gb": round(properties.total_memory / (1024 ** 3), 2),
+                    "compute_capability": f"{properties.major}.{properties.minor}",
+                }
+                try:
+                    free_bytes, total_bytes = torch.cuda.mem_get_info(index)
+                    device.update({
+                        "used_vram_gb": round((total_bytes - free_bytes) / (1024 ** 3), 2),
+                        "free_vram_gb": round(free_bytes / (1024 ** 3), 2),
+                    })
+                except Exception:
+                    pass
+                gpu["devices"].append(device)
 
         result["gpu"] = gpu
 
@@ -163,49 +197,29 @@ def collect_hardware_diagnostics(
             f"Diagnostic GPU PyTorch impossible : {exc}"
         )
 
-    # Repli via nvidia-smi : détecte les cartes NVIDIA même si PyTorch
-    # installé dans l'environnement est une build CPU-only.
+    # nvidia-smi complète les informations de VRAM et d'utilisation GPU,
+    # même lorsque PyTorch détecte déjà le périphérique.
     try:
         result.setdefault("gpu", {})
-        result["gpu"].setdefault("devices", [])
         current_gpu = result["gpu"]
-        if not current_gpu.get("devices"):
-            completed = subprocess.run(
-                [
-                    "nvidia-smi",
-                    "--query-gpu=index,name,memory.total",
-                    "--format=csv,noheader,nounits",
-                ],
-                capture_output=True,
-                text=True,
-                timeout=4,
-                check=False,
-            )
-            if completed.returncode == 0:
-                detected = []
-                for line in completed.stdout.splitlines():
-                    parts = [part.strip() for part in line.split(",")]
-                    if len(parts) != 3:
-                        continue
-                    try:
-                        index = int(parts[0])
-                        vram_gb = float(parts[2]) / 1024
-                    except (TypeError, ValueError):
-                        continue
-                    detected.append({
-                        "index": index,
-                        "name": parts[1],
-                        "total_vram_gb": round(vram_gb, 2),
-                        "detection_source": "nvidia-smi",
-                    })
-                if detected:
-                    result["gpu"]["devices"] = detected
-                    result["gpu"]["device_detected"] = True
-                    result["gpu"]["detection_source"] = "nvidia-smi"
-        result.setdefault("gpu", {}).setdefault(
-            "device_detected",
-            bool(result.get("gpu", {}).get("devices")),
+        completed = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=index,name,memory.total,memory.used,memory.free,utilization.gpu",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True, text=True, timeout=4, check=False,
         )
+        if completed.returncode == 0:
+            detected = _parse_nvidia_smi_output(completed.stdout)
+            existing = {int(device.get("index", -1)): device
+                        for device in current_gpu.get("devices", [])}
+            for device in detected:
+                existing.setdefault(device["index"], {}).update(device)
+            current_gpu["devices"] = [existing[key] for key in sorted(existing)]
+            if detected:
+                current_gpu["detection_source"] = "nvidia-smi"
+        current_gpu.setdefault("device_detected", bool(current_gpu.get("devices")))
     except (OSError, subprocess.SubprocessError):
         result.setdefault("gpu", {}).setdefault(
             "device_detected",
@@ -361,8 +375,11 @@ def format_diagnostics(data: dict[str, Any]) -> str:
                 f"GPU {device['index']} : {device['name']}"
             )
             lines.append(
-                f"VRAM totale : {device['total_vram_gb']} Go"
+                f"VRAM : {device.get('used_vram_gb', 'Inconnue')} Go utilisée / "
+                f"{device['total_vram_gb']} Go totale"
             )
+            if device.get("utilization_percent") is not None:
+                lines.append(f"Utilisation GPU : {device['utilization_percent']:.0f} %")
 
         disk = hardware.get("disk", {})
         if disk:

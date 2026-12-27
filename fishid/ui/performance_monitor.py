@@ -17,6 +17,8 @@ class PerformanceMonitor(QLabel):
         self._psutil = None
         self._torch = None
         self._enabled = False
+        self._inference_latency_ms = None
+        self._inference_fps = None
         self.setStyleSheet("padding:0 10px;color:#8A9BB5")
         self.timer = QTimer(self)
         self.timer.setInterval(max(1000, int(interval_ms)))
@@ -54,6 +56,20 @@ class PerformanceMonitor(QLabel):
         self.show()
         return True
 
+    def set_inference_metrics(self, latency_ms: float, fps: float) -> None:
+        """Reçoit les mesures du pipeline sans lancer d'inférence supplémentaire."""
+        try:
+            latency = float(latency_ms)
+            rate = float(fps)
+        except (TypeError, ValueError):
+            return
+        if latency < 0 or rate < 0:
+            return
+        self._inference_latency_ms = latency
+        self._inference_fps = rate
+        if self._enabled:
+            self.update_metrics()
+
     def stop_monitoring(self) -> None:
         self.timer.stop()
         self._enabled = False
@@ -78,11 +94,20 @@ class PerformanceMonitor(QLabel):
                 parts.append("CPU/RAM indisponibles")
         try:
             if self._torch is not None and self._torch.cuda.is_available():
-                used = self._torch.cuda.memory_allocated(0) / 1024 ** 3
-                parts.append(f"GPU {used:.1f} Go")
-                details.append("GPU : mémoire allouée par PyTorch uniquement (hors ONNX Runtime)")
+                try:
+                    free_bytes, total_bytes = self._torch.cuda.mem_get_info(0)
+                    used_bytes = total_bytes - free_bytes
+                    parts.append(f"VRAM {used_bytes / 1024 ** 3:.1f}/{total_bytes / 1024 ** 3:.1f} Go")
+                except Exception:
+                    allocated = self._torch.cuda.memory_allocated(0)
+                    total = self._torch.cuda.get_device_properties(0).total_memory
+                    parts.append(f"GPU {allocated / 1024 ** 3:.1f}/{total / 1024 ** 3:.1f} Go")
+                details.append("VRAM : mémoire utilisée par le périphérique CUDA ; les allocations ONNX peuvent varier selon le fournisseur.")
         except Exception:
             logger.exception("Lecture GPU impossible")
+        if self._inference_latency_ms is not None:
+            parts.append(f"Inférence {self._inference_latency_ms:.1f} ms")
+            details.append(f"Débit moyen d'inférence : {self._inference_fps:.1f} FPS (fenêtre glissante de 30 frames)")
         self.setText("  ·  ".join(parts))
         self.setToolTip("\n".join(details))
 

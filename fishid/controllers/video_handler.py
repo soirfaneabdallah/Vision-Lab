@@ -66,6 +66,7 @@ class VideoHandler(QObject):
     review_pause_requested = Signal(int, int)
     tracks_changed = Signal(object, str)
     session_ending = Signal()
+    inference_metrics_updated = Signal(float, float)
 
     def __init__(
         self,
@@ -159,6 +160,10 @@ class VideoHandler(QObject):
         self._last_emit_time = 0.0
         self._last_detection_objects = []
         self._missing_detector_notice_sent = False
+        self._inference_durations = deque(maxlen=30)
+        self.last_inference_ms = 0.0
+        self.average_inference_ms = 0.0
+        self.inference_fps = 0.0
 
         self._session_started_at = datetime.now()
 
@@ -598,24 +603,23 @@ class VideoHandler(QObject):
 
         analysed = self._frame_counter % self.frame_interval == 0
         if analysed:
-
+            inference_started = time.perf_counter()
             try:
                 annotated, observations = self._analyse_frame(
                     frame,
                     int(frame_idx),
                 )
-
             except Exception as exc:
-                _LOG.exception(
-                    "Erreur d'analyse de frame."
-                )
-
-                self.error_occurred.emit(
-                    f"Erreur pendant l'analyse : {exc}"
-                )
-
+                _LOG.exception("Erreur d'analyse de frame.")
+                self.error_occurred.emit(f"Erreur pendant l'analyse : {exc}")
                 annotated = frame.copy()
                 observations = []
+            finally:
+                self.last_inference_ms = max(0.0, (time.perf_counter() - inference_started) * 1000.0)
+                self._inference_durations.append(self.last_inference_ms)
+                self.average_inference_ms = sum(self._inference_durations) / len(self._inference_durations)
+                self.inference_fps = 1000.0 / self.average_inference_ms if self.average_inference_ms > 0 else 0.0
+                self.inference_metrics_updated.emit(self.average_inference_ms, self.inference_fps)
 
         else:
             annotated = frame.copy()

@@ -263,6 +263,9 @@ class FishIDApp(QMainWindow):
 
         # Connexions des signaux.
         self.video_handler.frame_ready.connect(self.viewer.set_frame)
+        self.video_handler.inference_metrics_updated.connect(
+            self.app_status.performance_monitor.set_inference_metrics
+        )
         self.video_handler.processing_started.connect(self._on_processing_started)
         self.video_handler.processing_stopped.connect(self._on_processing_stopped)
 
