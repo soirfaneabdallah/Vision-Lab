@@ -550,7 +550,7 @@ QHeaderView::section {
 }
 QToolButton#viewerControlButton {
     min-height: 32px;
-    padding: 6px 10px;
+    padding: 5px 7px;
 }
 QToolButton#viewerControlButton:checked {
     background: $selection;
