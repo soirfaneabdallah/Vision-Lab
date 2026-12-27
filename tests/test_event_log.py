@@ -26,6 +26,16 @@ class EventLogStoreTests(unittest.TestCase):
             self.assertEqual(row["level"], "ERROR")
             self.assertIn("detector", row["context"])
 
+    def test_error_filter_includes_critical_events(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            store = EventLogStore(temporary)
+            store.append("ERROR", "test", "Erreur")
+            store.append("CRITICAL", "test", "Erreur critique")
+            self.assertEqual(
+                {event["level"] for event in store.read(level="ERROR")},
+                {"ERROR", "CRITICAL"},
+            )
+
     def test_malformed_lines_are_ignored(self):
         with tempfile.TemporaryDirectory() as temporary:
             store = EventLogStore(temporary)
