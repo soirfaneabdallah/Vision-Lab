@@ -505,8 +505,32 @@ class FishIDApp(QMainWindow):
             self, self.experiment_store,
             get_analysis=lambda: self.analysis_manager,
             get_context=self._experiment_context,
+            get_predictor=self._get_benchmark_predictor,
         )
         dialog.exec()
+
+    def _get_benchmark_predictor(self):
+        """Construit un prédicteur image à partir du pipeline actuellement chargé."""
+        mode = str(self.app_settings.get("mode", "fish") or "fish").strip().lower()
+        classifier = self.model_manager.get_classifier(mode)
+        if classifier is None or getattr(classifier, "session", None) is None:
+            raise RuntimeError(f"Aucun classifieur chargé pour le mode {mode!r}.")
+        if mode in ("waste", "dechet", "dechets", "déchets"):
+            input_type = getattr(classifier, "input_type", "image")
+            if input_type == "image" and callable(getattr(classifier, "classify_image", None)):
+                return classifier.classify_image
+        extractor = self.model_manager.get_dino_extractor()
+        if extractor is None or getattr(extractor, "session", None) is None:
+            if callable(getattr(classifier, "classify_image", None)):
+                return classifier.classify_image
+            raise RuntimeError("Le backbone DINOv2 nécessaire au pipeline de classification n'est pas chargé.")
+        classify_features = getattr(classifier, "classify_from_features", None)
+        if not callable(classify_features):
+            raise RuntimeError("Le classifieur chargé ne prend pas en charge les représentations latentes.")
+        def predict(image):
+            features = extractor.extract_features(image)
+            return classify_features(features)
+        return predict
 
     def _experiment_context(self):
         """Capture les conditions connues de l'évaluation courante."""

@@ -1,19 +1,54 @@
 """Interface de suivi et de comparaison des expériences de modèles."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+import threading
+
+from PySide6.QtCore import QThread, Qt, Signal
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QInputDialog, QLabel, QMessageBox,
-    QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QDialog, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QMessageBox,
+    QProgressBar, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
+from fishid.core.model_benchmark import evaluate_classification_dataset
+
+
+
+
+class BenchmarkWorker(QThread):
+    progress = Signal(int, int)
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, dataset_dir, predictor, parent=None):
+        super().__init__(parent)
+        self.dataset_dir = str(dataset_dir)
+        self.predictor = predictor
+        self._cancel_event = threading.Event()
+
+    def cancel(self):
+        self._cancel_event.set()
+
+    def run(self):
+        try:
+            result = evaluate_classification_dataset(
+                self.dataset_dir, self.predictor,
+                progress_callback=lambda current, total: self.progress.emit(current, total),
+                cancel_check=self._cancel_event.is_set,
+            )
+            self.completed.emit(result)
+        except Exception as exc:
+            self.failed.emit(str(exc))
 
 class ExperimentDialog(QDialog):
-    def __init__(self, parent, store, get_analysis, get_context):
+    def __init__(self, parent, store, get_analysis, get_context, get_predictor=None):
         super().__init__(parent)
         self.store = store
         self.get_analysis = get_analysis
         self.get_context = get_context
+        self.get_predictor = get_predictor
+        self._worker = None
+        self._benchmark_analysis = None
+        self._benchmark_context = None
         self.setWindowTitle("Model Lab — Expériences reproductibles")
         self.resize(980, 580)
         self.setMinimumSize(760, 440)
@@ -36,7 +71,20 @@ class ExperimentDialog(QDialog):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().hide()
         layout.addWidget(self.table, 1)
+        self.benchmark_status = QLabel("Le benchmark utilise exclusivement la partition test d'un dataset de classification importé.")
+        self.benchmark_status.setWordWrap(True)
+        layout.addWidget(self.benchmark_status)
+        self.benchmark_progress = QProgressBar()
+        self.benchmark_progress.setRange(0, 100)
+        self.benchmark_progress.setValue(0)
+        self.benchmark_progress.hide()
+        layout.addWidget(self.benchmark_progress)
+
         actions = QHBoxLayout()
+        self.benchmark_button = QPushButton("Lancer un benchmark test")
+        self.benchmark_button.clicked.connect(self._run_benchmark)
+        self.benchmark_button.setEnabled(callable(self.get_predictor))
+        actions.addWidget(self.benchmark_button)
         self.record_button = QPushButton("Enregistrer l'évaluation courante")
         self.record_button.setObjectName("primary")
         self.record_button.clicked.connect(self._record)
@@ -70,13 +118,74 @@ class ExperimentDialog(QDialog):
                 self.table.setItem(row, column, QTableWidgetItem(str(value)))
             self.table.item(row, 0).setData(Qt.ItemDataRole.UserRole, experiment.get("experiment_id"))
 
+    def _run_benchmark(self):
+        if not callable(self.get_predictor):
+            QMessageBox.warning(self, "Benchmark indisponible", "Aucun prédicteur chargé pour le mode actuel.")
+            return
+        dataset_dir = QFileDialog.getExistingDirectory(
+            self, "Choisir le dataset importé", str(self.store.root.parent / "shared_datasets")
+        )
+        if not dataset_dir:
+            return
+        try:
+            predictor = self.get_predictor()
+        except Exception as exc:
+            QMessageBox.warning(self, "Modèle indisponible", str(exc))
+            return
+        self.benchmark_button.setEnabled(False)
+        self.record_button.setEnabled(False)
+        self.benchmark_progress.setRange(0, 0)
+        self.benchmark_progress.show()
+        self.benchmark_status.setText("Benchmark en cours sur la partition test…")
+        self._worker = BenchmarkWorker(dataset_dir, predictor, self)
+        self._worker.progress.connect(self._on_benchmark_progress)
+        self._worker.completed.connect(self._on_benchmark_completed)
+        self._worker.failed.connect(self._on_benchmark_failed)
+        self._worker.finished.connect(self._on_benchmark_finished)
+        self._worker.start()
+
+    def _on_benchmark_progress(self, current, total):
+        self.benchmark_progress.setRange(0, max(1, int(total)))
+        self.benchmark_progress.setValue(int(current))
+
+    def _on_benchmark_completed(self, result):
+        self._benchmark_analysis = result["analysis"]
+        context = dict(self.get_context() or {})
+        context["dataset"] = result["dataset"]
+        source = dict(context.get("source") or {})
+        source["benchmark_split"] = result["dataset"]["split"]
+        source["benchmark_latency"] = result["latency"]
+        source["benchmark_skipped_images"] = result["skipped_images"]
+        context["source"] = source
+        self._benchmark_context = context
+        summary = result["analysis"].evaluation_summary
+        latency = result["latency"]
+        self.benchmark_status.setText(
+            f"Benchmark terminé · {summary['n_samples']} images test · "
+            f"Accuracy {summary['accuracy']:.1%} · F1 macro {summary['macro_f1_score']:.1%} · "
+            f"latence moyenne {latency['average_ms']:.1f} ms · "
+            f"{len(result['skipped_images'])} image(s) ignorée(s)."
+        )
+        self.record_button.setEnabled(True)
+
+    def _on_benchmark_failed(self, message):
+        self.benchmark_status.setText(f"Benchmark non terminé : {message}")
+        QMessageBox.warning(self, "Benchmark impossible", message)
+
+    def _on_benchmark_finished(self):
+        self.benchmark_button.setEnabled(callable(self.get_predictor))
+        self.record_button.setEnabled(True)
+        self.benchmark_progress.hide()
+        self._worker = None
+
     def _record(self):
-        analysis = self.get_analysis()
+        analysis = self._benchmark_analysis or self.get_analysis()
+        context = self._benchmark_context or self.get_context()
         name, accepted = QInputDialog.getText(self, "Nouvelle expérience", "Nom de l'expérience :")
         if not accepted:
             return
         try:
-            record = self.store.record_evaluation(name, analysis, self.get_context())
+            record = self.store.record_evaluation(name, analysis, context)
         except (OSError, ValueError, TypeError) as exc:
             QMessageBox.warning(self, "Enregistrement impossible", str(exc))
             return
@@ -107,3 +216,13 @@ class ExperimentDialog(QDialog):
                 continue
             lines.append(f"{key} : {values['first']:.4f} → {values['second']:.4f} (Δ {values['delta']:+.4f})")
         QMessageBox.information(self, "Comparaison des expériences", "\n".join(lines))
+
+
+    def closeEvent(self, event):
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.cancel()
+            if not self._worker.wait(3000):
+                QMessageBox.warning(self, "Benchmark en cours", "Attendez la fin de l'image en cours avant de fermer cette fenêtre.")
+                event.ignore()
+                return
+        super().closeEvent(event)
