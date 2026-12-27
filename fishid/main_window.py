@@ -532,10 +532,28 @@ class FishIDApp(QMainWindow):
         previous_mode = str(
             self.app_settings.get("mode", "fish") or "fish"
         ).strip().lower()
+        previous_mode = (
+            "waste"
+            if previous_mode in {"waste", "dechet", "dechets", "déchet", "déchets"}
+            else "fish"
+        )
+
+        # Une session ne doit jamais mélanger les observations de deux pipelines.
+        # new_session sauvegarde d'abord le registre courant, puis réinitialise
+        # le tracker et les votes sans arrêter la lecture de la vidéo.
+        if previous_mode != normalized_mode and hasattr(self, "video_handler"):
+            start_new_session = getattr(self.video_handler, "new_session", None)
+            if callable(start_new_session) and not start_new_session():
+                if hasattr(self, "app_status"):
+                    self.app_status.set_ready(
+                        "Changement de mode annulé : la session actuelle n'a pas pu être sauvegardée."
+                    )
+                return
+
         self.app_settings["mode"] = normalized_mode
 
         # Le VideoHandler lit current_mode à chaque analyse de frame : le
-        # changement s'applique donc aussi à une vidéo déjà en lecture.
+        # nouveau pipeline s'applique donc immédiatement à la lecture en cours.
         if hasattr(self, "video_handler"):
             self.video_handler.current_mode = normalized_mode
 
