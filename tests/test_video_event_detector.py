@@ -21,6 +21,7 @@ class TrackEventDetectorTests(unittest.TestCase):
         self.assertEqual([event["event_type"] for event in exited], ["track_exited"])
         self.assertEqual(exited[0]["reason"], "missing_track")
         self.assertEqual(exited[0]["last_seen_frame"], 10)
+        self.assertEqual(exited[0]["last_seen_timestamp_ms"], 400)
 
     def test_emits_classification_when_track_label_becomes_known(self):
         detector = TrackEventDetector()
