@@ -173,15 +173,10 @@ def create_control_bar(parent, icon_color):
     )
     layout.addWidget(parent.playback_speed_combo)
 
-    # ========== BOUTONS OUTILS ==========
+    # ========== OUTILS D'ANALYSE ==========
+    # Les paramètres restent accessibles par le bouton libellé de la
+    # navigation latérale ; éviter une seconde commande identique ici.
     _add_separator(layout)
-    parent.btn_settings = QPushButton()
-    parent.btn_settings.setIcon(load_svg_icon("settings.svg", icon_color, 24))
-    parent.btn_settings.setToolTip("Paramètres")
-    parent.btn_settings.setFixedSize(40, 40)
-    parent.btn_settings.setObjectName("controlButton")
-    parent.btn_settings.clicked.connect(parent._show_settings_dialog)
-    layout.addWidget(parent.btn_settings)
 
     # ========== NOUVEAU BOUTON ANALYSE AVEC MENU ==========
     parent.btn_analysis = QToolButton()
@@ -242,7 +237,6 @@ def update_control_bar_icons(parent, icon_color):
         ('btn_phone_browser', 'smartphone.svg'),
         ('btn_play_pause', 'play.svg'),
         ('btn_stop', 'stop.svg'),
-        ('btn_settings', 'settings.svg'),
         ('btn_toggle_detections', 'detections.svg'),
         ('btn_mosaic', 'mosaic.svg'),
         ('btn_analysis', 'chart_line.svg'),
