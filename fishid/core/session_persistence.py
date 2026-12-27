@@ -17,7 +17,9 @@ def persist_session_snapshot(
         return False
 
     statistics = stats_builder(registry.summary())
-    session_history.add_session(registry.source, statistics, {})
+    session_history.add_session(
+        registry.source, statistics, {}, source_session_id=str(session_prefix or "")
+    )
     if active_project:
         project_manager.register_resource(
             active_project["project_id"],

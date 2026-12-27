@@ -58,7 +58,7 @@ class SessionHistory:
             if os.path.exists(temp_path): os.remove(temp_path)
         return True
 
-    def add_session(self, video_name, stats, best_images: dict):
+    def add_session(self, video_name, stats, best_images: dict, source_session_id: str | None = None):
         now = datetime.datetime.now()
         session_id = now.strftime("%Y%m%d_%H%M%S_%f")
         images_dir = os.path.join(self.base_path, HISTORY_DIR, "images", session_id)
@@ -72,6 +72,7 @@ class SessionHistory:
         entry = {
             "session_id": session_id, "date": now.isoformat(),
             "video_name": str(video_name), "mode": getattr(self, "mode", "fish"),
+            "source_session_id": str(source_session_id or ""),
             "stats": {
                 "total_detections": int(stats.get("total", 0)),
                 "species_count": int(stats.get("species", 0)),

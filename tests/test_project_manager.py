@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 
 from fishid.core.project_manager import ProjectManager
+from fishid.core.session_history import SessionHistory
 
 
 class ProjectManagerTests(unittest.TestCase):
@@ -133,6 +134,25 @@ class ProjectManagerTests(unittest.TestCase):
         self.assertEqual(statuses["Dataset présent"], "available")
         self.assertEqual(statuses["Modèle absent"], "missing")
         self.assertEqual(statuses["Session"], "reference")
+        self.assertEqual(result["missing_count"], 1)
+
+    def test_inspect_resources_verifies_session_ids_when_history_is_available(self):
+        project = self.manager.create_project("Projet sessions")
+        history = SessionHistory(project["path"])
+        history.add_session(
+            "capture.mp4", {"total": 1}, {}, source_session_id="session-exists"
+        )
+        self.manager.register_resource(
+            project["project_id"], "sessions", "session-exists", "Session présente"
+        )
+        self.manager.register_resource(
+            project["project_id"], "sessions", "session-missing", "Session absente"
+        )
+
+        result = self.manager.inspect_resources(project["project_id"])
+        statuses = {item["label"]: item["status"] for item in result["resources"]}
+        self.assertEqual(statuses["Session présente"], "available")
+        self.assertEqual(statuses["Session absente"], "missing")
         self.assertEqual(result["missing_count"], 1)
 
     def test_invalid_names_and_unknown_fields_are_rejected(self):

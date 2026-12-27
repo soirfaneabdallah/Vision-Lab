@@ -219,8 +219,36 @@ class ProjectManager:
                 raw_path = str(entry.get("path") or "").strip()
                 if not raw_path:
                     status, resolved = "invalid", ""
-                elif category == "sessions" or "://" in raw_path:
-                    # Une session ou une URL est une référence, pas un chemin local.
+                elif category == "sessions":
+                    # Les anciennes sessions restent des références non vérifiables.
+                    # Les nouvelles possèdent un identifiant source persistant.
+                    history_path = Path(project["path"]) / "history" / "session_history.json"
+                    resolved = str(history_path)
+                    if not history_path.is_file():
+                        status = "reference"
+                    else:
+                        try:
+                            history_data = json.loads(history_path.read_text(encoding="utf-8"))
+                            if not isinstance(history_data, list):
+                                status = "invalid"
+                            elif not any(
+                                isinstance(item, dict) and "source_session_id" in item
+                                for item in history_data
+                            ):
+                                status = "reference"
+                            else:
+                                status = (
+                                    "available"
+                                    if any(
+                                        isinstance(item, dict)
+                                        and str(item.get("source_session_id") or "") == raw_path
+                                        for item in history_data
+                                    )
+                                    else "missing"
+                                )
+                        except (OSError, json.JSONDecodeError):
+                            status = "invalid"
+                elif "://" in raw_path:
                     status, resolved = "reference", raw_path
                 else:
                     expanded = os.path.expandvars(os.path.expanduser(raw_path))
