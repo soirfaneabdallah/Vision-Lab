@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMenu,
     QInputDialog,
+    QLineEdit,
     QSizePolicy,
     QSlider,
     QToolButton,
