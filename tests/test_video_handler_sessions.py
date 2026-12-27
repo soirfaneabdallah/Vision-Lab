@@ -3,10 +3,28 @@ import unittest
 from datetime import datetime as RealDateTime
 from unittest.mock import patch
 
-from fishid.controllers.video_handler import _new_session_prefix
+from fishid.controllers.video_handler import VideoHandler, _new_session_prefix
 
 
 class VideoHandlerSessionIdentityTests(unittest.TestCase):
+    def test_session_save_guard_accepts_missing_or_successful_callback(self):
+        self.assertTrue(VideoHandler._session_save_allowed(
+            type("HandlerStub", (), {"session_save_guard": None})()
+        ))
+        self.assertTrue(VideoHandler._session_save_allowed(
+            type("HandlerStub", (), {"session_save_guard": staticmethod(lambda: True)})()
+        ))
+
+    def test_session_save_guard_rejects_failed_or_raising_callback(self):
+        self.assertFalse(VideoHandler._session_save_allowed(
+            type("HandlerStub", (), {"session_save_guard": staticmethod(lambda: False)})()
+        ))
+        def fail():
+            raise OSError("disk full")
+        self.assertFalse(VideoHandler._session_save_allowed(
+            type("HandlerStub", (), {"session_save_guard": staticmethod(fail)})()
+        ))
+
     def test_session_prefixes_are_unique_even_at_the_same_timestamp(self):
         fixed_time = RealDateTime(2026, 12, 27, 17, 0, 0, 123456)
         with patch("fishid.controllers.video_handler.datetime") as mocked_datetime:
