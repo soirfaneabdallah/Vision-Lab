@@ -589,6 +589,16 @@ class FishIDApp(QMainWindow):
             },
         }
 
+    def _register_project_dataset(self, archive_path: str, manifest: dict):
+        if not self.active_project:
+            return
+        self.project_manager.register_resource(
+            self.active_project["project_id"],
+            "datasets",
+            str(archive_path),
+            label=str(manifest.get("dataset_name") or Path(archive_path).name),
+        )
+
     def _show_dataset_studio(self):
         """Ouvre l'espace de construction et d'échange des datasets validés."""
         from fishid.ui.dataset_studio import DatasetStudioDialog
@@ -604,6 +614,7 @@ class FishIDApp(QMainWindow):
                 "dataset": self.app_settings.get("research_dataset", ""),
                 "protocol": self.app_settings.get("research_protocol", ""),
             },
+            on_dataset_created=self._register_project_dataset,
         )
         dialog.exec()
 
@@ -1505,6 +1516,13 @@ class FishIDApp(QMainWindow):
                 to_history_stats(analyse(registry.summary())),
                 {},
             )
+            if self.active_project:
+                self.project_manager.register_resource(
+                    self.active_project["project_id"],
+                    "sessions",
+                    self.video_handler.session_prefix,
+                    label=str(registry.source or "Session vidéo"),
+                )
             self._saved_signature = signature
             self.shell.refresh()
         except (OSError, ValueError):

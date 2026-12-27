@@ -16,7 +16,7 @@ from typing import Any
 
 SCHEMA_VERSION = 1
 PROJECT_MANIFEST = "project.json"
-PROJECT_DIRECTORIES = ("datasets", "sessions", "annotations", "models", "exports")
+PROJECT_DIRECTORIES = ("datasets", "sessions", "history", "annotations", "models", "exports")
 _ALLOWED_FIELDS = {"name", "description", "research_metadata", "resources"}
 
 

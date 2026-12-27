@@ -25,7 +25,7 @@ from fishid.core.dataset_quality import inspect_annotation_dataset
 class DatasetStudioDialog(QDialog):
     """Build local training datasets and exchange validated ZIP packages."""
 
-    def __init__(self, parent, output_dir: str, session_prefix: str, project: str = "", research_metadata=None):
+    def __init__(self, parent, output_dir: str, session_prefix: str, project: str = "", research_metadata=None, on_dataset_created=None):
         super().__init__(parent)
         self.setWindowTitle("Atelier de datasets — Vision Lab")
         self.resize(760, 590)
@@ -34,6 +34,7 @@ class DatasetStudioDialog(QDialog):
         self.session_prefix = str(session_prefix or "session")
         self.project = str(project or "")
         self.research_metadata = dict(research_metadata or {})
+        self.on_dataset_created = on_dataset_created
         self.review_path = Path(self.output_dir) / "annotations" / "annotations.json"
 
         layout = QVBoxLayout(self)
@@ -243,6 +244,8 @@ class DatasetStudioDialog(QDialog):
                 project=self.project,
                 research_metadata=self.research_metadata,
             )
+            if callable(self.on_dataset_created):
+                self.on_dataset_created(path, manifest)
             self.status.setText(
                 f"Dataset créé : {path}\n"
                 f"Tâche : {manifest['task']} · Classes : {len(manifest['classes'])} · "
