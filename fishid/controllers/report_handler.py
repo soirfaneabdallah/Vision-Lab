@@ -32,9 +32,15 @@ class ReportHandler:
         for class_name in self.detections_panel.class_items.keys():
             class_dir = os.path.join(self.duplicate_checker.output_dir, class_name)
             if os.path.exists(class_dir):
-                images = [f for f in os.listdir(class_dir) if f.endswith(('.jpg', '.png'))]
+                images = [
+                    os.path.join(class_dir, name)
+                    for name in os.listdir(class_dir)
+                    if name.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
+                    and os.path.isfile(os.path.join(class_dir, name))
+                ]
+                images.sort(key=lambda path: os.path.getmtime(path))
                 if images:
-                    best_images[class_name] = os.path.join(class_dir, images[-1])
+                    best_images[class_name] = images[-1]
 
         tmp_dir = tempfile.gettempdir()
         logo_src = find_asset_path("assets/logos/icon.png")
@@ -89,6 +95,12 @@ class ReportHandler:
             if save_path:
                 try:
                     shutil.copy2(tmp_path, save_path)
+                    for temporary_path in (tmp_path, logo_dst):
+                        if temporary_path:
+                            try:
+                                os.remove(temporary_path)
+                            except OSError:
+                                pass
                     return save_path
                 except Exception as e:
                     QMessageBox.critical(parent_widget, "Erreur", f"Impossible d'enregistrer : {e}")

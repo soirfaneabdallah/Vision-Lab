@@ -251,12 +251,7 @@ class FishIDApp(QMainWindow):
             self.detections_panel,
             lambda: self.app_settings["report_author"],
             lambda: self.video_handler.get_current_source_name(),
-            lambda: {
-                "institution": self.app_settings.get("research_institution", ""),
-                "project": self.app_settings.get("research_project", ""),
-                "dataset": self.app_settings.get("research_dataset", ""),
-                "protocol": self.app_settings.get("research_protocol", ""),
-            },
+            self._report_metadata,
             get_analysis_manager=lambda: self.analysis_manager,
         )
         self.history_handler = HistoryHandler(self.session_history)
@@ -812,6 +807,34 @@ class FishIDApp(QMainWindow):
         self.app_status.set_ready(
             f"🏷 Annotations {'affichées' if self.annotations_enabled else 'masquées'}"
         )
+
+
+    def _report_metadata(self):
+        """Capture les paramètres réels du pipeline au moment de l'export PDF."""
+        mode = str(self.app_settings.get("mode", "fish") or "fish").strip().lower()
+        classifier = self.model_manager.get_classifier(mode)
+        classifier_path = str(getattr(classifier, "model_path", "") or "")
+        model_name = Path(classifier_path).name if classifier_path else ""
+        if not model_name:
+            model_name = str(self.model_manager.get_active_detector_name() or "")
+        latency = getattr(self.video_handler, "average_inference_ms", None)
+        fps = getattr(self.video_handler, "inference_fps", None)
+        return {
+            "institution": self.app_settings.get("research_institution", ""),
+            "project": (self.active_project or {}).get("name")
+                       or self.app_settings.get("research_project", ""),
+            "dataset": self.app_settings.get("research_dataset", ""),
+            "protocol": self.app_settings.get("research_protocol", ""),
+            "source": self.video_handler.get_current_source_name(),
+            "session": self.video_handler.session_prefix,
+            "mode": mode,
+            "model": model_name,
+            "confidence_threshold": self.app_settings.get("conf_threshold", ""),
+            "frame_interval": self.app_settings.get("frame_interval", ""),
+            "gpu_enabled": self.app_settings.get("use_gpu", False),
+            "inference_latency": f"{float(latency):.2f} ms" if latency is not None else "",
+            "inference_fps": f"{float(fps):.2f} FPS" if fps is not None else "",
+        }
 
     def _on_export(self):
         self.report_handler.export_report(self)

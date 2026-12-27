@@ -74,6 +74,15 @@ class ReportGenerator:
             ("Projet", self.research_metadata.get("project")),
             ("Jeu de données", self.research_metadata.get("dataset")),
             ("Protocole", self.research_metadata.get("protocol")),
+            ("Source analysée", self.research_metadata.get("source")),
+            ("Session", self.research_metadata.get("session")),
+            ("Mode d'analyse", self.research_metadata.get("mode")),
+            ("Modèle actif", self.research_metadata.get("model")),
+            ("Seuil de confiance", self.research_metadata.get("confidence_threshold")),
+            ("Intervalle d'analyse (frames)", self.research_metadata.get("frame_interval")),
+            ("GPU demandé", self.research_metadata.get("gpu_enabled")),
+            ("Latence moyenne d'inférence", self.research_metadata.get("inference_latency")),
+            ("Débit moyen d'inférence", self.research_metadata.get("inference_fps")),
         )
         present_metadata = [
             (label, str(value).strip())
