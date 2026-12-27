@@ -106,6 +106,55 @@ class AnnotationStoreTests(unittest.TestCase):
             self.assertEqual(history[-1]["before"]["bbox"], [10.0, 10.0, 40.0, 40.0])
             self.assertEqual(history[-1]["after"]["bbox"], [5.0, 5.0, 30.0, 30.0])
 
+
+    def test_undo_and_redo_restore_states_without_erasing_history(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            frame = np.zeros((60, 80, 3), dtype=np.uint8)
+            store = AnnotationStore(temporary)
+            base = {
+                "id": "prediction:undo-redo",
+                "label": "Poisson",
+                "human_label": "Poisson",
+                "source": "human",
+                "status": "correct",
+            }
+            for box in ([5, 5, 30, 30], [8, 8, 35, 35], [10, 10, 40, 40]):
+                store.save(
+                    session_prefix="s", frame_idx=8, timestamp_ms=800,
+                    frame=frame, annotation={**base, "bbox": box},
+                )
+
+            undone_once = store.undo("prediction:undo-redo")
+            self.assertEqual(undone_once["bbox"], [8.0, 8.0, 35.0, 35.0])
+            undone_twice = store.undo("prediction:undo-redo")
+            self.assertEqual(undone_twice["bbox"], [5.0, 5.0, 30.0, 30.0])
+            redone_once = store.redo("prediction:undo-redo")
+            self.assertEqual(redone_once["bbox"], [8.0, 8.0, 35.0, 35.0])
+            redone_twice = store.redo("prediction:undo-redo")
+            self.assertEqual(redone_twice["bbox"], [10.0, 10.0, 40.0, 40.0])
+            history = store.load_history("prediction:undo-redo")
+            self.assertEqual(len(history), 7)
+            self.assertEqual([event["action"] for event in history[-4:]],
+                             ["undo", "undo", "redo", "redo"])
+
+    def test_new_edit_after_undo_clears_redo_stack(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            frame = np.zeros((60, 80, 3), dtype=np.uint8)
+            store = AnnotationStore(temporary)
+            base = {
+                "id": "prediction:redo-clear", "label": "Poisson",
+                "human_label": "Poisson", "source": "human",
+            }
+            store.save(session_prefix="s", frame_idx=9, timestamp_ms=900,
+                       frame=frame, annotation={**base, "bbox": [5, 5, 30, 30]})
+            store.save(session_prefix="s", frame_idx=9, timestamp_ms=900,
+                       frame=frame, annotation={**base, "bbox": [8, 8, 35, 35]})
+            store.undo("prediction:redo-clear")
+            store.save(session_prefix="s", frame_idx=9, timestamp_ms=900,
+                       frame=frame, annotation={**base, "bbox": [12, 12, 42, 42]})
+            with self.assertRaisesRegex(ValueError, "rétablir"):
+                store.redo("prediction:redo-clear")
+
     def test_restore_unknown_revision_fails_without_mutating_records(self):
         with tempfile.TemporaryDirectory() as temporary:
             store = AnnotationStore(temporary)

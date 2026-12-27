@@ -963,6 +963,8 @@ class ViewerWidget(QWidget):
     annotation_created = Signal(dict)
     annotation_updated = Signal(dict)
     annotation_history_requested = Signal(str)
+    annotation_undo_requested = Signal(str)
+    annotation_redo_requested = Signal(str)
     session_annotation_history_requested = Signal()
 
     def __init__(self, parent=None):
@@ -1049,6 +1051,10 @@ class ViewerWidget(QWidget):
             "Consulter et restaurer une ancienne révision de cette annotation",
         )
         self.btn_annotation_history.setEnabled(False)
+        self.btn_undo_annotation = self._button("Annuler", "Annuler la dernière correction de l'annotation sélectionnée")
+        self.btn_undo_annotation.setEnabled(False)
+        self.btn_redo_annotation = self._button("Rétablir", "Rétablir une correction précédemment annulée")
+        self.btn_redo_annotation.setEnabled(False)
         self.btn_reset_screen = self._button(
             "Réinitialiser",
             "Mettre la lecture en pause et vider l'écran sans fermer la source vidéo",
@@ -1092,6 +1098,8 @@ class ViewerWidget(QWidget):
         annotation_layout.addWidget(self.btn_apply_class)
         annotation_layout.addWidget(self.btn_delete_annotation)
         annotation_layout.addWidget(self.btn_annotation_history)
+        annotation_layout.addWidget(self.btn_undo_annotation)
+        annotation_layout.addWidget(self.btn_redo_annotation)
 
         self.btn_clear_selection = self._button("Fermer", "Fermer le panneau de correction")
         annotation_layout.addWidget(self.btn_clear_selection)
@@ -1110,6 +1118,8 @@ class ViewerWidget(QWidget):
         self.btn_apply_class.clicked.connect(self._apply_selected_class)
         self.btn_delete_annotation.clicked.connect(self._delete_selected_annotation)
         self.btn_annotation_history.clicked.connect(self._request_annotation_history)
+        self.btn_undo_annotation.clicked.connect(self._request_annotation_undo)
+        self.btn_redo_annotation.clicked.connect(self._request_annotation_redo)
         self.class_editor.lineEdit().returnPressed.connect(self._apply_selected_class)
         self.btn_clear_selection.clicked.connect(self._clear_selected_annotation)
         self.btn_reset_screen.clicked.connect(self.reset_screen_requested.emit)
@@ -1282,6 +1292,8 @@ class ViewerWidget(QWidget):
             self.btn_apply_class.setEnabled(False)
             self.btn_delete_annotation.setEnabled(False)
             self.btn_annotation_history.setEnabled(False)
+            self.btn_undo_annotation.setEnabled(False)
+            self.btn_redo_annotation.setEnabled(False)
             self.annotation_panel.hide()
             self.class_editor.setToolTip("Cliquez sur une boîte de prédiction pour la corriger.")
             return
@@ -1292,7 +1304,10 @@ class ViewerWidget(QWidget):
         self.class_editor.setEnabled(True)
         self.btn_apply_class.setEnabled(True)
         self.btn_delete_annotation.setEnabled(True)
-        self.btn_annotation_history.setEnabled(bool(item.get("id") or item.get("prediction_id")))
+        has_identity = bool(item.get("id") or item.get("prediction_id"))
+        self.btn_annotation_history.setEnabled(has_identity)
+        self.btn_undo_annotation.setEnabled(has_identity)
+        self.btn_redo_annotation.setEnabled(has_identity)
         model = item.get("model_prediction") or {}
         source_label = str(model.get("class_name") or item.get("original_label") or item.get("label") or "")
         confidence = model.get("confidence", item.get("confidence"))
@@ -1316,6 +1331,23 @@ class ViewerWidget(QWidget):
         if accepted and label.strip():
             self.class_editor.setCurrentText(label.strip())
             self._apply_selected_class()
+
+
+    def _request_annotation_undo(self):
+        index = self._selected_annotation_index
+        if 0 <= index < len(self.canvas._annotation_boxes):
+            item = self.canvas._annotation_boxes[index]
+            annotation_id = str(item.get("id") or item.get("prediction_id") or "")
+            if annotation_id:
+                self.annotation_undo_requested.emit(annotation_id)
+
+    def _request_annotation_redo(self):
+        index = self._selected_annotation_index
+        if 0 <= index < len(self.canvas._annotation_boxes):
+            item = self.canvas._annotation_boxes[index]
+            annotation_id = str(item.get("id") or item.get("prediction_id") or "")
+            if annotation_id:
+                self.annotation_redo_requested.emit(annotation_id)
 
     def _request_annotation_history(self):
         index = self._selected_annotation_index

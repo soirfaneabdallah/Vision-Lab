@@ -220,6 +220,8 @@ class FishIDApp(QMainWindow):
         self.viewer.annotation_created.connect(self._save_live_annotation)
         self.viewer.annotation_updated.connect(self._save_live_annotation)
         self.viewer.annotation_history_requested.connect(self._show_annotation_history)
+        self.viewer.annotation_undo_requested.connect(self._undo_annotation)
+        self.viewer.annotation_redo_requested.connect(self._redo_annotation)
         self.viewer.session_annotation_history_requested.connect(self._show_session_annotation_history)
         self.viewer.analytics_requested.connect(self._show_analytics_dashboard)
         self._analytics_dialog = None
@@ -1387,6 +1389,31 @@ class FishIDApp(QMainWindow):
                 "La boîte reste affichée, mais son image ou ses coordonnées n'ont pas pu être archivées. "
                 "Vérifiez le dossier de sortie et réessayez.",
             )
+
+
+    def _apply_annotation_history_operation(self, annotation_id: str, operation: str):
+        try:
+            record = getattr(self.annotation_store, operation)(str(annotation_id))
+            current_session = str(self.video_handler.session_prefix or "")
+            current_frame = int(getattr(self.video_handler, "current_frame_idx", -1))
+            if (str(record.get("session_prefix") or "") == current_session
+                    and int(record.get("frame_idx", -2)) == current_frame):
+                self.viewer.apply_restored_annotation(record)
+            self._refresh_views()
+            action = "Annulation" if operation == "undo" else "Rétablissement"
+            self.app_status.set_ready(
+                f"{action} effectuée · frame {record.get('frame_idx')} · "
+                f"révision {record.get('revision')}"
+            )
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            logger.exception("Opération %s impossible pour l'annotation %s.", operation, annotation_id)
+            QMessageBox.information(self, "Historique des annotations", str(exc))
+
+    def _undo_annotation(self, annotation_id: str):
+        self._apply_annotation_history_operation(annotation_id, "undo")
+
+    def _redo_annotation(self, annotation_id: str):
+        self._apply_annotation_history_operation(annotation_id, "redo")
 
     def _show_annotation_history(self, annotation_id: str):
         """Affiche les révisions d'une annotation et restaure celle choisie."""

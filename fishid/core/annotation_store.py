@@ -183,6 +183,22 @@ class AnnotationStore:
         history = self._read_json(self.history_path, [])
         if not isinstance(history, list):
             raise ValueError("Le journal des annotations possède un format invalide.")
+        previous_events = [
+            item for item in history
+            if isinstance(item, dict)
+            and str(item.get("annotation_id")) == str(annotation_id)
+            and isinstance(item.get("after"), dict)
+        ]
+        previous_event = previous_events[-1] if previous_events else None
+        if before is None:
+            undo_stack, redo_stack = [], []
+        else:
+            if previous_event and isinstance(previous_event.get("undo_stack"), list):
+                undo_stack = list(previous_event.get("undo_stack") or [])
+            else:
+                undo_stack = [int(item.get("revision", 0)) for item in previous_events[:-1]]
+            undo_stack.append(int(before.get("revision", 0)))
+            redo_stack = []
         history.append({
             "event_id": uuid.uuid4().hex,
             "annotation_id": str(annotation_id),
@@ -191,6 +207,8 @@ class AnnotationStore:
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "before": before,
             "after": after,
+            "undo_stack": undo_stack,
+            "redo_stack": redo_stack,
         })
         self._atomic_json(self.history_path, history)
 
@@ -259,6 +277,61 @@ class AnnotationStore:
             history[-1]["action"] = "restored"
             history[-1]["restored_from_revision"] = target_revision
             self._atomic_json(self.history_path, history)
+        return restored
+
+
+    def _record_history_operation(
+        self, annotation_id: str, action: str, target_revision: int,
+        undo_stack: list[int], redo_stack: list[int],
+    ) -> None:
+        history = self._read_json(self.history_path, [])
+        if not history or str(history[-1].get("annotation_id")) != str(annotation_id):
+            raise ValueError("Impossible de finaliser l'opération d'historique.")
+        history[-1]["action"] = action
+        history[-1]["operation_target_revision"] = int(target_revision)
+        history[-1]["undo_stack"] = [int(value) for value in undo_stack]
+        history[-1]["redo_stack"] = [int(value) for value in redo_stack]
+        self._atomic_json(self.history_path, history)
+
+    def undo(self, annotation_id: str) -> dict:
+        """Annule la dernière correction sans supprimer aucune révision."""
+        events = self.load_history(annotation_id)
+        if not events:
+            raise KeyError(f"Aucun historique pour l'annotation {annotation_id}.")
+        latest = events[-1]
+        if isinstance(latest.get("undo_stack"), list):
+            undo_stack = list(latest.get("undo_stack") or [])
+        else:
+            undo_stack = [int(item.get("revision", 0)) for item in events[:-1]]
+        redo_stack = list(latest.get("redo_stack") or [])
+        if not undo_stack:
+            raise ValueError("Aucune correction précédente à annuler.")
+        target_revision = int(undo_stack.pop())
+        current_revision = int(latest.get("revision", 0))
+        redo_stack.append(current_revision)
+        restored = self.restore_revision(annotation_id, target_revision)
+        self._record_history_operation(
+            annotation_id, "undo", target_revision, undo_stack, redo_stack,
+        )
+        return restored
+
+    def redo(self, annotation_id: str) -> dict:
+        """Rétablit une correction précédemment annulée."""
+        events = self.load_history(annotation_id)
+        if not events:
+            raise KeyError(f"Aucun historique pour l'annotation {annotation_id}.")
+        latest = events[-1]
+        undo_stack = list(latest.get("undo_stack") or [])
+        redo_stack = list(latest.get("redo_stack") or [])
+        if not redo_stack:
+            raise ValueError("Aucune correction à rétablir.")
+        target_revision = int(redo_stack.pop())
+        current_revision = int(latest.get("revision", 0))
+        undo_stack.append(current_revision)
+        restored = self.restore_revision(annotation_id, target_revision)
+        self._record_history_operation(
+            annotation_id, "redo", target_revision, undo_stack, redo_stack,
+        )
         return restored
 
     def load_history(self, annotation_id: str | None = None) -> list:
