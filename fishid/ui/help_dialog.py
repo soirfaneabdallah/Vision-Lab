@@ -274,19 +274,67 @@ class HelpDialog(QDialog):
         )
         return found
 
-    def _find_next(self) -> None:
+    def _navigate_search(self, direction: int) -> None:
+        """Parcourt les occurrences dans toutes les rubriques, avec retour circulaire."""
         query = self.search_edit.text().strip()
-        if not query or not isinstance(self.browser, QTextBrowser):
+        if not query:
+            self.status_label.setText("Saisissez un terme avant de lancer la recherche.")
+            self.search_edit.setFocus()
             return
-        if not self.browser.find(query):
-            self._find_from_start(query)
+
+        rows = self.section_list.count()
+        if rows == 0:
+            self.status_label.setText(f"Aucun résultat pour « {query} ».")
+            return
+
+        backward = direction < 0
+        find_flags = (
+            QTextDocument.FindFlag.FindBackward if backward
+            else QTextDocument.FindFlag(0)
+        )
+
+        # Première tentative : poursuivre dans la rubrique actuellement affichée.
+        if self.browser.find(query, find_flags):
+            self.status_label.setText(
+                f"Occurrence précédente dans « {self.section_heading.text()} »."
+                if backward else
+                f"Occurrence suivante dans « {self.section_heading.text()} »."
+            )
+            return
+
+        current_row = self.section_list.currentRow()
+        if current_row < 0:
+            current_row = 0
+
+        # Puis parcourir les autres rubriques correspondantes, sans perdre le terme.
+        for step in range(1, rows + 1):
+            target_row = (current_row + direction * step) % rows
+            if target_row != self.section_list.currentRow():
+                self.section_list.setCurrentRow(target_row)
+            else:
+                # Une seule rubrique : repartir de l'extrémité opposée.
+                cursor = self.browser.textCursor()
+                cursor.movePosition(
+                    QTextCursor.MoveOperation.End if backward
+                    else QTextCursor.MoveOperation.Start
+                )
+                self.browser.setTextCursor(cursor)
+
+            if backward:
+                cursor = self.browser.textCursor()
+                cursor.movePosition(QTextCursor.MoveOperation.End)
+                self.browser.setTextCursor(cursor)
+
+            if self.browser.find(query, find_flags):
+                self.status_label.setText(
+                    f"Occurrence trouvée dans « {self.section_heading.text()} »."
+                )
+                return
+
+        self.status_label.setText(f"Aucune occurrence exploitable pour « {query} ».")
+
+    def _find_next(self) -> None:
+        self._navigate_search(1)
 
     def _find_previous(self) -> None:
-        query = self.search_edit.text().strip()
-        if not query or not isinstance(self.browser, QTextBrowser):
-            return
-        if not self.browser.find(query, QTextDocument.FindFlag.FindBackward):
-            cursor = self.browser.textCursor()
-            cursor.movePosition(QTextCursor.MoveOperation.End)
-            self.browser.setTextCursor(cursor)
-            self.browser.find(query, QTextDocument.FindFlag.FindBackward)
+        self._navigate_search(-1)
