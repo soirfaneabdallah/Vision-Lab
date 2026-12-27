@@ -6,7 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-ACCEPTED_STATUSES = {"correct", "class_error", "box_error", "both_error", "missed_detection"}
+ACCEPTED_STATUSES = {"correct", "class_error", "box_error", "both_error", "missed_detection", "false_positive", "deleted"}
 
 def _safe(value: str) -> str:
     value = re.sub(r"[^A-Za-z0-9._-]+", "_", str(value or "").strip())
