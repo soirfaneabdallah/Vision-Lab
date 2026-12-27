@@ -5,12 +5,13 @@ import json
 import os
 import re
 import shutil
+import stat
 import tempfile
 import unicodedata
 import uuid
 import zipfile
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 
@@ -210,3 +211,106 @@ class ProjectManager:
             if temporary.exists():
                 temporary.unlink()
         return str(archive_path)
+
+    def restore_project_archive(self, archive_path: str | os.PathLike) -> dict[str, Any]:
+        """Restaure une archive de projet après validation stricte de son contenu.
+
+        L'extraction se fait dans un dossier temporaire du même volume, puis le
+        projet est déplacé atomiquement vers son identifiant définitif.
+        Les chemins absolus, traversées de répertoires, liens symboliques,
+        doublons et archives démesurées sont refusés.
+        """
+        source = Path(archive_path).expanduser().resolve()
+        if not source.is_file():
+            raise FileNotFoundError(f"Archive introuvable : {source}")
+
+        max_members = 100_000
+        max_uncompressed_size = 20 * 1024 * 1024 * 1024
+        temporary_dir = None
+        try:
+            with zipfile.ZipFile(source, "r") as archive:
+                members = archive.infolist()
+                if not members or len(members) > max_members:
+                    raise ValueError("Archive vide ou contenant trop d'éléments.")
+                total_size = sum(max(0, item.file_size) for item in members)
+                if total_size > max_uncompressed_size:
+                    raise ValueError("L'archive dépasse la taille maximale autorisée (20 Gio).")
+
+                seen = set()
+                manifest_member = None
+                validated = []
+                allowed_roots = {PROJECT_MANIFEST, *PROJECT_DIRECTORIES}
+                for info in members:
+                    raw_name = str(info.filename)
+                    if not raw_name or "\\" in raw_name:
+                        raise ValueError("L'archive contient un chemin invalide.")
+                    member = PurePosixPath(raw_name)
+                    if member.is_absolute() or ".." in member.parts or not member.parts:
+                        raise ValueError("L'archive contient un chemin dangereux.")
+                    if member.parts[0] not in allowed_roots:
+                        raise ValueError(f"Élément non autorisé dans l'archive : {raw_name}")
+                    normalized = member.as_posix().rstrip("/")
+                    if normalized in seen:
+                        raise ValueError(f"Élément dupliqué dans l'archive : {normalized}")
+                    seen.add(normalized)
+
+                    mode = (info.external_attr >> 16) & 0xFFFF
+                    if stat.S_ISLNK(mode):
+                        raise ValueError("Les liens symboliques sont interdits dans une archive de projet.")
+                    if mode and not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                        raise ValueError("L'archive contient un type de fichier non pris en charge.")
+                    if info.is_dir():
+                        continue
+                    if normalized == PROJECT_MANIFEST:
+                        manifest_member = info
+                    validated.append((info, member))
+
+                if manifest_member is None:
+                    raise ValueError("Le manifeste project.json est absent de l'archive.")
+                try:
+                    manifest = json.loads(archive.read(manifest_member).decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    raise ValueError("Le manifeste du projet est illisible.") from exc
+                if not isinstance(manifest, dict) or manifest.get("schema_version") != SCHEMA_VERSION:
+                    raise ValueError("Version de manifeste non prise en charge.")
+                try:
+                    project_id = str(uuid.UUID(str(manifest.get("project_id", ""))))
+                except (ValueError, AttributeError) as exc:
+                    raise ValueError("Identifiant de projet invalide dans le manifeste.") from exc
+                if project_id != str(manifest.get("project_id", "")):
+                    raise ValueError("L'identifiant du projet n'est pas canonique.")
+                if not str(manifest.get("name") or "").strip():
+                    raise ValueError("Le nom du projet est absent du manifeste.")
+
+                destination = self._project_path(project_id)
+                if destination.exists():
+                    raise FileExistsError(
+                        "Ce projet existe déjà. Renommez ou déplacez le projet existant avant la restauration."
+                    )
+
+                temporary_dir = Path(tempfile.mkdtemp(prefix=".restore_", dir=str(self.projects_dir)))
+                for info, member in validated:
+                    target = temporary_dir.joinpath(*member.parts)
+                    resolved = target.resolve()
+                    if temporary_dir.resolve() not in resolved.parents:
+                        raise ValueError("Un chemin de l'archive sort du dossier de restauration.")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with archive.open(info, "r") as source_stream, target.open("xb") as target_stream:
+                        shutil.copyfileobj(source_stream, target_stream)
+
+                for directory in PROJECT_DIRECTORIES:
+                    (temporary_dir / directory).mkdir(parents=True, exist_ok=True)
+
+                os.replace(temporary_dir, destination)
+                temporary_dir = None
+                try:
+                    restored = self._read_manifest(destination)
+                except Exception:
+                    shutil.rmtree(destination, ignore_errors=True)
+                    raise
+                return {**restored, "path": str(destination)}
+        except zipfile.BadZipFile as exc:
+            raise ValueError("Le fichier sélectionné n'est pas une archive ZIP valide.") from exc
+        finally:
+            if temporary_dir is not None:
+                shutil.rmtree(temporary_dir, ignore_errors=True)

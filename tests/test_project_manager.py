@@ -1,5 +1,6 @@
 """Tests du gestionnaire de projets de recherche."""
 import json
+import shutil
 import tempfile
 import unittest
 import zipfile
@@ -43,6 +44,48 @@ class ProjectManagerTests(unittest.TestCase):
             self.assertIn("project.json", archive.namelist())
             self.assertEqual(archive.read("datasets/notes.txt").decode("utf-8"), "contenu")
         self.assertTrue(Path(project["path"]).is_dir())
+
+
+    def test_restore_archive_recovers_project_and_files(self):
+        project = self.manager.create_project("Projet à restaurer", "Sauvegarde")
+        resource = Path(project["path"]) / "datasets" / "samples.txt"
+        resource.write_text("échantillons", encoding="utf-8")
+        archive_path = self.manager.archive_project(project["project_id"])
+        shutil.rmtree(project["path"])
+
+        restored = self.manager.restore_project_archive(archive_path)
+
+        self.assertEqual(restored["project_id"], project["project_id"])
+        self.assertEqual(restored["name"], "Projet à restaurer")
+        self.assertEqual(
+            (Path(restored["path"]) / "datasets" / "samples.txt").read_text(encoding="utf-8"),
+            "échantillons",
+        )
+        self.assertEqual(len(self.manager.list_projects()), 1)
+
+    def test_restore_rejects_path_traversal_without_writing_outside(self):
+        project = self.manager.create_project("Projet sûr")
+        manifest = json.dumps({
+            key: project[key] for key in (
+                "schema_version", "project_id", "name", "slug", "description",
+                "created_at", "updated_at", "research_metadata", "resources",
+            )
+        })
+        malicious = Path(self.temporary.name) / "malicious.zip"
+        with zipfile.ZipFile(malicious, "w") as archive:
+            archive.writestr("project.json", manifest)
+            archive.writestr("../escape.txt", "intrusion")
+
+        with self.assertRaisesRegex(ValueError, "chemin dangereux"):
+            self.manager.restore_project_archive(malicious)
+        self.assertFalse((Path(self.temporary.name) / "escape.txt").exists())
+        self.assertFalse((self.manager.projects_dir / project["project_id"]).exists())
+
+    def test_restore_rejects_existing_project_id(self):
+        project = self.manager.create_project("Projet déjà présent")
+        archive_path = self.manager.archive_project(project["project_id"])
+        with self.assertRaises(FileExistsError):
+            self.manager.restore_project_archive(archive_path)
 
     def test_invalid_names_and_unknown_fields_are_rejected(self):
         with self.assertRaises(ValueError):

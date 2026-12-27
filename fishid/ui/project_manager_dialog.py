@@ -5,7 +5,7 @@ import zipfile
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox,
+    QDialog, QFileDialog, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox,
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
@@ -63,6 +63,9 @@ class ProjectManagerDialog(QDialog):
         self.archive_button = QPushButton("Archiver")
         self.archive_button.clicked.connect(self._archive)
         actions.addWidget(self.archive_button)
+        self.restore_button = QPushButton("Restaurer une archive")
+        self.restore_button.clicked.connect(self._restore_archive)
+        actions.addWidget(self.restore_button)
         actions.addStretch()
         self.activate_button = QPushButton("Activer le projet")
         self.activate_button.setObjectName("primary")
@@ -164,6 +167,29 @@ class ProjectManagerDialog(QDialog):
             QMessageBox.warning(self, "Archivage impossible", str(exc))
             return
         QMessageBox.information(self, "Archive créée", f"Archive enregistrée :\n{archive}")
+
+    def _restore_archive(self):
+        archive_path, _ = QFileDialog.getOpenFileName(
+            self, "Restaurer un projet Vision Lab",
+            str(self.manager.archives_dir), "Archives de projets (*.zip);;Tous les fichiers (*.*)",
+        )
+        if not archive_path:
+            return
+        try:
+            project = self.manager.restore_project_archive(archive_path)
+        except (OSError, ValueError, TypeError, zipfile.BadZipFile) as exc:
+            QMessageBox.warning(self, "Restauration impossible", str(exc))
+            return
+        self._refresh()
+        for row in range(self.table.rowCount()):
+            if self.table.item(row, 3).data(Qt.ItemDataRole.UserRole) == project["project_id"]:
+                self.table.selectRow(row)
+                break
+        QMessageBox.information(
+            self, "Projet restauré",
+            f"Le projet « {project.get('name', 'Sans nom')} » a été restauré.\\n"
+            "Sélectionnez-le puis cliquez sur « Activer le projet » pour le reprendre.",
+        )
 
     def _activate(self):
         self.selected_project_id = self._selected_id()
