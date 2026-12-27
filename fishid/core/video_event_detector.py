@@ -112,6 +112,7 @@ class TrackEventDetector:
                     duration_frames=max(1, int(state.get("last_seen_frame", frame_idx))
                                          - int(state.get("first_frame", frame_idx)) + 1),
                     reason="missing_track",
+                    last_seen_timestamp_ms=int(state.get("last_seen_timestamp_ms", timestamp_ms)),
                 ))
                 del self._active[track_id]
         return events
@@ -131,6 +132,7 @@ class TrackEventDetector:
                 duration_frames=max(1, int(state.get("last_seen_frame", frame_idx))
                                      - int(state.get("first_frame", frame_idx)) + 1),
                 reason=reason,
+                last_seen_timestamp_ms=int(state.get("last_seen_timestamp_ms", timestamp_ms)),
             ))
         self._active.clear()
         return events

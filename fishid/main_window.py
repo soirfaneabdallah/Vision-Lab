@@ -495,13 +495,15 @@ class FishIDApp(QMainWindow):
                 "La navigation par frame est disponible lorsque la vidéo correspondante est ouverte.",
             )
             return
+        target_frame = context.get("last_seen_frame") if context.get("event_type") == "track_exited" else context.get("frame_idx")
         try:
-            frame_idx = int(context.get("frame_idx"))
+            frame_idx = int(target_frame)
         except (TypeError, ValueError):
             QMessageBox.warning(self, "Événement", "Le numéro de frame de cet événement est invalide.")
             return
         if not self.video_handler.seek_frame(frame_idx):
-            timestamp_ms = int(context.get("timestamp_ms") or 0)
+            target_time = context.get("last_seen_timestamp_ms") if context.get("event_type") == "track_exited" else context.get("timestamp_ms")
+            timestamp_ms = int(target_time or 0)
             if not self.video_handler.seek_position_ms(timestamp_ms):
                 QMessageBox.warning(self, "Navigation impossible", "Impossible de rejoindre la frame de l'événement.")
                 return
