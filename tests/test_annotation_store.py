@@ -155,5 +155,35 @@ class AnnotationStoreTests(unittest.TestCase):
             self.assertEqual(yolo.read_text(encoding="utf-8"), "")
             self.assertEqual(store.load_history("manual:deleted")[0]["action"], "deleted")
 
+    def test_restore_pre_deletion_revision_reactivates_manual_annotation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            frame = np.zeros((60, 80, 3), dtype=np.uint8)
+            store = AnnotationStore(temporary)
+            base = {
+                "id": "manual:restore-deleted",
+                "bbox": [5, 5, 30, 30],
+                "label": "Poisson",
+                "human_label": "Poisson",
+                "source": "human",
+                "status": "missed_detection",
+            }
+            store.save(
+                session_prefix="s", frame_idx=6, timestamp_ms=600,
+                frame=frame, annotation=base,
+            )
+            store.save(
+                session_prefix="s", frame_idx=6, timestamp_ms=600,
+                frame=frame, annotation={**base, "status": "deleted"},
+            )
+
+            restored = store.restore_revision("manual:restore-deleted", 1)
+
+            self.assertEqual(restored["revision"], 3)
+            self.assertEqual(restored["human_annotation"]["status"], "missed_detection")
+            self.assertTrue(Path(restored["class_crop_path"]).is_file())
+            yolo = store.labels_dir / "s" / "frame_00000006.txt"
+            self.assertEqual(len(yolo.read_text(encoding="utf-8").strip().split()), 5)
+            self.assertEqual(store.load_history("manual:restore-deleted")[-1]["action"], "restored")
+
 if __name__ == "__main__":
     unittest.main()
