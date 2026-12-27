@@ -231,6 +231,12 @@ class ReportGenerator:
 
             pdf.set_x(margin)
 
+        # Sauvegarde du PDF (conservée dans generate, hors du bloc d'analyse optionnel).
+        os.makedirs(self.output_dir, exist_ok=True)
+        save_path = os.path.join(self.output_dir, filename)
+        pdf.output(save_path)
+        return save_path
+
     @staticmethod
     def _add_scientific_analysis(pdf, analysis_data):
         """Ajoute les métriques d'évaluation humaine et les figures scientifiques."""
@@ -250,6 +256,7 @@ class ReportGenerator:
             pdf.multi_cell(0, 6, f"Observations intégrées à l'analyse : {len(detections)}")
             sources = detections.source.astype(str).value_counts().to_dict() if "source" in detections else {}
             if sources:
+                pdf.set_x(pdf.l_margin)
                 pdf.multi_cell(0, 6, "Origine des observations : " + "; ".join(f"{key} : {value}" for key, value in sorted(sources.items())))
             pdf.ln(3)
 
@@ -261,6 +268,7 @@ class ReportGenerator:
             pdf.cell(0, 9, "Évaluation de la classification", ln=True)
             pdf.set_font("Helvetica", "", 10)
             pdf.set_text_color(40, 40, 40)
+            pdf.set_x(pdf.l_margin)
             pdf.multi_cell(0, 6,
                 "Les métriques ci-dessous sont calculées uniquement sur les annotations "
                 "humaines appariées à une prédiction du modèle. Elles ne représentent "
@@ -359,8 +367,3 @@ class ReportGenerator:
             except Exception:
                 pass
 
-        # Sauvegarde
-        os.makedirs(self.output_dir, exist_ok=True)
-        save_path = os.path.join(self.output_dir, filename)
-        pdf.output(save_path)
-        return save_path
