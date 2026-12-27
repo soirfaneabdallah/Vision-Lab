@@ -573,9 +573,11 @@ class DatasetStudioDialog(QDialog):
             char if char.isalnum() or char in "-_" else "_"
             for char in str(manifest.get("dataset_name", "dataset"))
         ).strip("_") or "dataset"
-        destination = base / f"{name}_{datetime.now():%Y%m%d_%H%M%S}"
+        destination = base / f"{name}_{datetime.now():%Y%m%d_%H%M%S_%f}"
         try:
             imported = extract_dataset_archive(path, str(destination))
+            if callable(self.on_dataset_created):
+                self.on_dataset_created(str(destination), imported)
             self.status.setText(
                 f"Dataset importé et vérifié : {destination}\n"
                 f"Licence déclarée : {imported.get('license', 'UNSPECIFIED')}. "
