@@ -206,8 +206,8 @@ class ProjectManager:
                 raw_path = str(entry.get("path") or "").strip()
                 if not raw_path:
                     status, resolved = "invalid", ""
-                elif category == "sessions":
-                    # Une session est un identifiant de journal, pas un chemin de fichier.
+                elif category == "sessions" or "://" in raw_path:
+                    # Une session ou une URL est une référence, pas un chemin local.
                     status, resolved = "reference", raw_path
                 else:
                     expanded = os.path.expandvars(os.path.expanduser(raw_path))
