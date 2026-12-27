@@ -1,5 +1,8 @@
 """Tests de l'identité et de l'isolation des sessions vidéo."""
+import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
 from datetime import datetime as RealDateTime
 from unittest.mock import patch
 
@@ -30,6 +33,26 @@ class VideoHandlerSessionIdentityTests(unittest.TestCase):
             "HandlerStub", (), {"session_save_guard": staticmethod(lambda: False)}
         )()
         self.assertFalse(VideoHandler._reset_session(handler_stub))
+
+    def test_load_video_does_not_close_current_source_when_session_save_fails(self):
+        with tempfile.NamedTemporaryFile(suffix=".mp4") as candidate:
+            file_reader = Mock()
+            handler_stub = SimpleNamespace(
+                session_save_guard=lambda: False,
+                stop_processing=Mock(),
+                video_reader_cam=Mock(),
+                video_reader_file=file_reader,
+                current_reader="existing-reader",
+                current_source_name="existing-source",
+                error_occurred=Mock(),
+            )
+            loaded = VideoHandler.load_video(handler_stub, candidate.name)
+
+        self.assertFalse(loaded)
+        handler_stub.stop_processing.assert_not_called()
+        file_reader.close.assert_not_called()
+        self.assertEqual(handler_stub.current_reader, "existing-reader")
+        self.assertEqual(handler_stub.current_source_name, "existing-source")
 
     def test_session_prefixes_are_unique_even_at_the_same_timestamp(self):
         fixed_time = RealDateTime(2026, 12, 27, 17, 0, 0, 123456)
