@@ -95,12 +95,13 @@ class Shell(QWidget):
         sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sidebar_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
 
-        nav_content = QWidget()
-        nav = QVBoxLayout(nav_content)
-        nav.setContentsMargins(12, 16, 12, 16)
-        nav.setSpacing(5)
-        sidebar_scroll.setWidget(nav_content)
-        side_layout.addWidget(sidebar_scroll)
+        # En-tête fixe : le logo et l'identité visuelle ne défilent jamais.
+        # Seule la navigation située en dessous est placée dans la zone scrollable.
+        logo_panel = QWidget()
+        logo_panel.setObjectName("sidebarHeader")
+        logo_layout = QVBoxLayout(logo_panel)
+        logo_layout.setContentsMargins(12, 16, 12, 12)
+        logo_layout.setSpacing(3)
 
         logo = _label("")
         logo.setAlignment(Qt.AlignCenter)
@@ -109,7 +110,7 @@ class Shell(QWidget):
             logo.setPixmap(
                 pixmap.scaled(120, 84, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             )
-        nav.addWidget(logo)
+        logo_layout.addWidget(logo)
 
         for text, style in (
             ("Vision Lab", "brand"),
@@ -117,8 +118,16 @@ class Shell(QWidget):
         ):
             line = _label(text, style)
             line.setAlignment(Qt.AlignCenter)
-            nav.addWidget(line)
-        nav.addSpacing(18)
+            logo_layout.addWidget(line)
+
+        side_layout.addWidget(logo_panel, 0)
+
+        nav_content = QWidget()
+        nav = QVBoxLayout(nav_content)
+        nav.setContentsMargins(12, 8, 12, 16)
+        nav.setSpacing(5)
+        sidebar_scroll.setWidget(nav_content)
+        side_layout.addWidget(sidebar_scroll, 1)
 
         right = QVBoxLayout()
         right.setSpacing(0)
