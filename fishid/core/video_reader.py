@@ -318,6 +318,14 @@ class VideoReader(QObject):
                     self.pause()
                     self.playback_finished.emit()
                 return
-            self.current_frame_idx = int(self.cap.get(cv2.CAP_PROP_POS_FRAMES))
+            if self.total_frames < 1_000_000:
+                # CAP_PROP_POS_FRAMES pointe sur la prochaine frame à lire.
+                # L'image qui vient d'être émise porte donc l'index précédent
+                # (indexation base zéro, cohérente avec seek()).
+                next_frame_idx = int(self.cap.get(cv2.CAP_PROP_POS_FRAMES))
+                self.current_frame_idx = max(0, next_frame_idx - 1)
+            else:
+                # Pour les flux live, la position OpenCV n'est pas fiable.
+                self.current_frame_idx += 1
             self.frame_ready.emit(frame.copy(), self.current_frame_idx)
             self.progress_updated.emit(self.current_frame_idx, self.total_frames, self.fps)
