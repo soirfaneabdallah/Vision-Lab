@@ -49,7 +49,8 @@ class SessionPersistenceTests(unittest.TestCase):
             "capture.mp4", {"count": 1}, {}, source_session_id="session-123"
         )
         projects.register_resource.assert_called_once_with(
-            "project-123", "sessions", "session-123", label="capture.mp4"
+            "project-123", "sessions", "session-123",
+            label="capture.mp4", verified=True,
         )
 
     def test_persists_legacy_session_without_active_project(self):
