@@ -11,22 +11,26 @@ import sys
 import cv2
 
 from PySide6.QtCore import QThread, Qt, QTimer
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
     QInputDialog,
     QLabel,
+    QLineEdit,
     QMainWindow,
     QMessageBox,
     QProgressDialog,
+    QPlainTextEdit,
     QPushButton,
     QRadioButton,
     QSizePolicy,
     QSlider,
     QSplitter,
+    QTextEdit,
     QToolButton,
     QVBoxLayout,
     QVBoxLayout as QVBoxLayoutDlg,
@@ -67,6 +71,7 @@ from fishid.core.session_persistence import persist_session_snapshot, session_si
 from fishid.core.annotation_overlays import build_frame_overlays, detections_for_frame
 from fishid.core.event_log import EventLogStore, EventLogHandler
 from fishid.ui.event_log_dialog import EventLogDialog
+from fishid.ui.help_dialog import HelpDialog
 from fishid.ui.project_manager_dialog import ProjectManagerDialog
 from fishid.ui.experiment_dialog import ExperimentDialog
 
@@ -307,6 +312,39 @@ class FishIDApp(QMainWindow):
         self.tracking_enabled = True
         self.annotations_enabled = True
         self.muted = True
+        self._install_global_shortcuts()
+
+    def _install_global_shortcuts(self):
+        """Centralise les raccourcis globaux et évite d'intercepter la saisie texte."""
+        self._global_shortcuts = []
+
+        def bind(sequence: str, callback, *, protect_text_input: bool = True):
+            shortcut = QShortcut(QKeySequence(sequence), self)
+            shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+
+            def invoke():
+                if protect_text_input:
+                    focus = QApplication.focusWidget()
+                    if isinstance(focus, (QLineEdit, QTextEdit, QPlainTextEdit)):
+                        return
+                    if isinstance(focus, QComboBox) and focus.isEditable():
+                        return
+                callback()
+
+            shortcut.activated.connect(invoke)
+            self._global_shortcuts.append(shortcut)
+
+        bind("Space", self._toggle_play_pause)
+        bind("Shift+Left", lambda: self.timeline.step_frame(-1))
+        bind("Shift+Right", lambda: self.timeline.step_frame(1))
+        bind("Ctrl+Shift+C", self._on_capture)
+        bind("Ctrl+Shift+T", self._toggle_tracking)
+        bind("Ctrl+Shift+A", self._toggle_annotations)
+        bind("Ctrl+Shift+D", self._toggle_detections_panel)
+
+    def _show_user_guide(self):
+        """Ouvre la documentation intégrée de Vision Lab."""
+        HelpDialog(self).exec()
 
     def _center_spinner(self):
         """Centre le spinner sur le viewer quelle que soit sa taille."""
