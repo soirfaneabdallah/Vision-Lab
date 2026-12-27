@@ -1364,6 +1364,17 @@ class ViewerWidget(QWidget):
             return False
         annotation_id = str(record.get("annotation_id") or record.get("prediction_id") or "")
         human = record.get("human_annotation") or {}
+        status = str(human.get("status") or "correct")
+        if status == "deleted":
+            boxes = self.canvas._annotation_boxes
+            existing_index = next((i for i, box in enumerate(boxes)
+                                   if str(box.get("id") or box.get("prediction_id") or "") == annotation_id), -1)
+            if existing_index >= 0:
+                boxes.pop(existing_index)
+            self.canvas._selected_annotation = -1
+            self.canvas.update()
+            self._select_annotation(-1)
+            return True
         restored = {
             "id": annotation_id,
             "prediction_id": str(record.get("prediction_id") or annotation_id),
@@ -1371,7 +1382,7 @@ class ViewerWidget(QWidget):
             "label": str(human.get("class_name") or "Objet"),
             "human_label": str(human.get("class_name") or "Objet"),
             "class_origin": str(human.get("class_origin") or "free_text"),
-            "status": str(human.get("status") or "correct"),
+            "status": status,
             "source": "prediction" if record.get("model_prediction") is not None else "human",
             "model_prediction": record.get("model_prediction"),
             "frame_idx": int(record.get("frame_idx", 0)),
