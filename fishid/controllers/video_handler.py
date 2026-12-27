@@ -517,26 +517,39 @@ class VideoHandler(QObject):
         return self.start_processing()
 
     def seek(self, frame_idx):
+        """Positionne la source sur un numéro de frame (API historique)."""
         if self.current_reader is None:
-            return
-
+            return False
         try:
             frame_idx = max(0, int(frame_idx))
             self._tracker, self._segment = None, self._segment + 1
-
             if self.current_reader is self.video_reader_file:
-
-                position_ms = int(
-                    frame_idx / max(self.fps, 1.0) * 1000.0
-                )
-
-                self.current_reader.seek(position_ms)
-
-            else:
-                self.current_reader.seek(frame_idx)
-
+                position_ms = int(round(frame_idx * 1000.0 / max(self.fps, 1.0)))
+                return self.seek_position_ms(position_ms, reset_tracking=False)
+            self.current_reader.seek(frame_idx)
+            return True
         except Exception as exc:
             _LOG.warning("Seek impossible : %s", exc)
+            return False
+
+    def seek_position_ms(self, position_ms: int, reset_tracking: bool = True):
+        """Seek direct en millisecondes pour le lecteur de fichiers vidéo."""
+        if self.current_reader is not self.video_reader_file:
+            return False
+        try:
+            duration = int(getattr(self.current_reader, "duration_ms", 0) or 0)
+            position_ms = max(0, int(position_ms))
+            if duration > 0:
+                position_ms = min(position_ms, duration)
+            if reset_tracking:
+                self._tracker, self._segment = None, self._segment + 1
+            self.current_reader.seek(position_ms)
+            fps = max(float(self.fps or 1.0), 1.0)
+            self.current_frame_idx = max(0, int(round(position_ms * fps / 1000.0)))
+            return True
+        except (TypeError, ValueError, RuntimeError) as exc:
+            _LOG.warning("Seek temporel impossible : %s", exc)
+            return False
 
     def _on_playback_finished(self):
         self.is_playing = False

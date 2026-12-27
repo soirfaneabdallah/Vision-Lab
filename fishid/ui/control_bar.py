@@ -104,6 +104,23 @@ def create_control_bar(parent, icon_color):
     parent.btn_stop.clicked.connect(parent._stop_processing)
     layout.addWidget(parent.btn_stop)
 
+    # Navigation précise image par image pour l'inspection et l'annotation.
+    parent.btn_previous_frame = QPushButton("−1f")
+    parent.btn_previous_frame.setToolTip("Reculer d'une frame (Maj + ←)")
+    parent.btn_previous_frame.setFixedSize(42, 40)
+    parent.btn_previous_frame.setObjectName("controlButton")
+    parent.btn_previous_frame.setEnabled(False)
+    parent.btn_previous_frame.clicked.connect(lambda: parent.timeline.step_frame(-1))
+    layout.addWidget(parent.btn_previous_frame)
+
+    parent.btn_next_frame = QPushButton("+1f")
+    parent.btn_next_frame.setToolTip("Avancer d'une frame (Maj + →)")
+    parent.btn_next_frame.setFixedSize(42, 40)
+    parent.btn_next_frame.setObjectName("controlButton")
+    parent.btn_next_frame.setEnabled(False)
+    parent.btn_next_frame.clicked.connect(lambda: parent.timeline.step_frame(1))
+    layout.addWidget(parent.btn_next_frame)
+
     # ========== CONTROLE VOLUME ==========
     _add_separator(layout)
     parent.btn_volume_icon = QPushButton()

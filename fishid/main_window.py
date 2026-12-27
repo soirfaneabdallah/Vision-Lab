@@ -636,6 +636,8 @@ class FishIDApp(QMainWindow):
         self.lbl_time.setEnabled(True)
         self.btn_play_pause.setEnabled(True)
         is_file = self.video_handler.current_reader is self.video_handler.video_reader_file
+        self.btn_previous_frame.setEnabled(is_file and total_frames > 0)
+        self.btn_next_frame.setEnabled(is_file and total_frames > 0)
         self.playback_speed_combo.setEnabled(is_file)
         if is_file:
             self.video_handler.set_playback_speed(
@@ -704,9 +706,15 @@ class FishIDApp(QMainWindow):
         if event.key() == Qt.Key.Key_Space:
             self._toggle_play_pause()
         elif event.key() == Qt.Key.Key_Right and self.timeline:
-            self.timeline.jump(5000)
+            if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                self.timeline.step_frame(1)
+            else:
+                self.timeline.jump(5000)
         elif event.key() == Qt.Key.Key_Left and self.timeline:
-            self.timeline.jump(-5000)
+            if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                self.timeline.step_frame(-1)
+            else:
+                self.timeline.jump(-5000)
         elif event.key() == Qt.Key.Key_S:
             self._on_capture()
         else:

@@ -11,6 +11,22 @@ def _clock(ms: int) -> str:
     return f"{hours:02}:{minutes:02}:{seconds:02}" if hours else f"{minutes:02}:{seconds:02}"
 
 
+def frame_to_milliseconds(frame_index: int, fps: float) -> int:
+    """Convertit un index de frame en timestamp, sans troncature cumulative."""
+    rate = float(fps)
+    if rate <= 0:
+        raise ValueError("La fréquence d'images doit être strictement positive.")
+    return max(0, int(round(max(0, int(frame_index)) * 1000.0 / rate)))
+
+
+def milliseconds_to_frame(position_ms: int, fps: float) -> int:
+    """Retourne la frame la plus proche du timestamp demandé."""
+    rate = float(fps)
+    if rate <= 0:
+        raise ValueError("La fréquence d'images doit être strictement positive.")
+    return max(0, int(round(max(0, int(position_ms)) * rate / 1000.0)))
+
+
 class VideoTimeline(QObject):
     def __init__(self, slider, label, handler) -> None:
         super().__init__(slider)
@@ -49,12 +65,26 @@ class VideoTimeline(QObject):
         if not self._is_file():
             return
         position_ms = max(0, min(position_ms, self.slider.maximum()))
-        self.handler.seek(round(position_ms / 1000 * max(self.handler.fps, 1.0)))
+        self.handler.seek_position_ms(position_ms)
         self.slider.setValue(position_ms)
         self._show(position_ms)
 
     def jump(self, delta_ms: int) -> None:
         self.seek(self.player.position() + delta_ms)
+
+    def step_frame(self, delta: int) -> None:
+        """Avance ou recule d'une frame, uniquement sur un fichier vidéo."""
+        if not self._is_file() or not self.slider.isEnabled():
+            return
+        fps = float(self.handler.fps or 0.0)
+        if fps <= 0:
+            return
+        total_frames = int(getattr(self.handler.video_reader_file, "total_frames", 0) or 0)
+        current = milliseconds_to_frame(self.player.position(), fps)
+        target = max(0, current + int(delta))
+        if total_frames > 0:
+            target = min(target, total_frames - 1)
+        self.seek(frame_to_milliseconds(target, fps))
 
     def eventFilter(self, watched, event) -> bool:
         # Un clic place la poignée sous le curseur ; Qt gère ensuite le glissement.
