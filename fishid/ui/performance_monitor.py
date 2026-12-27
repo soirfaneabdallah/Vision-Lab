@@ -65,10 +65,11 @@ class PerformanceMonitor(QLabel):
             return
         if latency < 0 or rate < 0:
             return
+        # Le pipeline peut émettre plusieurs mesures par seconde : le rendu
+        # des ressources reste cadencé par le timer pour éviter les appels GPU
+        # et psutil à chaque frame.
         self._inference_latency_ms = latency
         self._inference_fps = rate
-        if self._enabled:
-            self.update_metrics()
 
     def stop_monitoring(self) -> None:
         self.timer.stop()
