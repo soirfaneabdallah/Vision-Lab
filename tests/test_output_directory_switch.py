@@ -5,7 +5,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from fishid.main_window import MainWindow
+from fishid.main_window import FishIDApp
 
 
 class OutputDirectorySwitchTests(unittest.TestCase):
@@ -53,7 +53,7 @@ class OutputDirectorySwitchTests(unittest.TestCase):
                 patch("fishid.main_window.save_settings") as save_settings,
                 patch("fishid.main_window.QMessageBox.warning") as warning,
             ):
-                switched = MainWindow._apply_output_dir(window, new_dir)
+                switched = FishIDApp._apply_output_dir(window, new_dir)
 
             target = os.path.abspath(new_dir)
             self.assertTrue(switched)
@@ -82,7 +82,7 @@ class OutputDirectorySwitchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             window = self._make_window_stub(root)
 
-            switched = MainWindow._apply_output_dir(window, root)
+            switched = FishIDApp._apply_output_dir(window, root)
 
             self.assertTrue(switched)
             window._save_session.assert_not_called()
@@ -103,7 +103,7 @@ class OutputDirectorySwitchTests(unittest.TestCase):
                 patch("fishid.main_window.SessionHistory", return_value=object()),
                 patch("fishid.main_window.QMessageBox.warning") as warning,
             ):
-                switched = MainWindow._apply_output_dir(window, new_dir)
+                switched = FishIDApp._apply_output_dir(window, new_dir)
 
             self.assertFalse(switched)
             window.video_handler.new_session.assert_not_called()
