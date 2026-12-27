@@ -273,7 +273,7 @@ class DatasetStudioDialog(QDialog):
     def _on_active_learning_finished(self):
         self.active_learning_progress.hide()
         self.active_learning_button.setEnabled(callable(self.get_predictor))
-        self.build_button.setEnabled(self.review_path.is_file())
+        self._refresh_source_status()
         self._active_learning_worker = None
 
     def _export_active_learning_queue(self):

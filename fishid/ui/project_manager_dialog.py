@@ -187,7 +187,7 @@ class ProjectManagerDialog(QDialog):
                 break
         QMessageBox.information(
             self, "Projet restauré",
-            f"Le projet « {project.get('name', 'Sans nom')} » a été restauré.\\n"
+            f"Le projet « {project.get('name', 'Sans nom')} » a été restauré.\n"
             "Sélectionnez-le puis cliquez sur « Activer le projet » pour le reprendre.",
         )
 
