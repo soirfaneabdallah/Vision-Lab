@@ -984,7 +984,7 @@ class ViewerWidget(QWidget):
         self.canvas.annotation_created.connect(self._create_manual_annotation)
         self.canvas.annotation_updated.connect(self.annotation_updated.emit)
         self.canvas.annotation_selected.connect(self._select_annotation)
-        self.canvas.annotation_edit_requested.connect(self._select_annotation)
+        self.canvas.annotation_edit_requested.connect(self._edit_annotation_from_canvas)
         root.addWidget(self.canvas, 1)
 
         self.toolbar = QFrame(self)
@@ -1300,6 +1300,21 @@ class ViewerWidget(QWidget):
         self.annotation_selection_label.setText(f"{source_kind} : {source_label}{confidence_text}")
         self.class_editor.setToolTip(f"{source_kind} : {source_label}. Choisissez une classe ou saisissez un libellé libre.")
         self.annotation_panel.show()
+
+    def _edit_annotation_from_canvas(self, index: int):
+        """Double-clic ou clic droit : modifier immédiatement le libellé humain."""
+        self._select_annotation(index)
+        if not (0 <= index < len(self.canvas._annotation_boxes)):
+            return
+        item = self.canvas._annotation_boxes[index]
+        current = str(item.get("human_label") or item.get("label") or "")
+        label, accepted = QInputDialog.getText(
+            self, "Modifier l'annotation", "Nouveau libellé de l'objet :",
+            QLineEdit.EchoMode.Normal, current,
+        )
+        if accepted and label.strip():
+            self.class_editor.setCurrentText(label.strip())
+            self._apply_selected_class()
 
     def _request_annotation_history(self):
         index = self._selected_annotation_index
