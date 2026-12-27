@@ -295,35 +295,63 @@ class _VideoCanvas(QWidget):
         self.update()
 
     def set_detection_overlays(self, detections):
-        """Affiche les boîtes de la dernière frame analysée, en coordonnées image."""
+        """Affiche les prédictions et corrections humaines de la frame courante."""
         self._annotation_boxes = []
         for detection in detections or []:
-            bbox = list(getattr(detection, "bbox", []) or [])
+            get_value = detection.get if isinstance(detection, dict) else (
+                lambda name, default=None: getattr(detection, name, default)
+            )
+            bbox = list(get_value("bbox", []) or [])
             if len(bbox) != 4:
                 continue
-            self._annotation_boxes.append({
-                "id": str(getattr(detection, "prediction_id", "") or ""),
-                "bbox": [float(value) for value in bbox],
-                "label": str(getattr(detection, "class_name", "Objet") or "Objet"),
-                "original_label": (
-                    f"{getattr(detection, 'class_name', 'Objet')} "
-                    f"{float(getattr(detection, 'confidence', 0.0) or 0.0):.0%}"
-                ),
-                "confidence": float(getattr(detection, "confidence", 0.0) or 0.0),
-                "prediction_id": str(getattr(detection, "prediction_id", "") or ""),
-                "frame_idx": int(getattr(detection, "frame_idx", 0) or 0),
-                "timestamp_ms": int(getattr(detection, "timestamp_ms", 0) or 0),
-                "frame_width": int(getattr(detection, "frame_width", 0) or 0),
-                "frame_height": int(getattr(detection, "frame_height", 0) or 0),
-                "source_image_path": str(getattr(detection, "source_image_path", "") or ""),
-                "source": "prediction",
-                "model_prediction": {
-                    "class_id": int(getattr(detection, "class_id", -1)),
-                    "class_name": str(getattr(detection, "class_name", "") or ""),
-                    "confidence": float(getattr(detection, "confidence", 0.0) or 0.0),
-                    "bbox": [float(value) for value in bbox],
-                },
-            })
+            try:
+                bbox = [float(value) for value in bbox]
+                confidence_value = get_value("confidence", 0.0)
+                confidence = float(confidence_value) if confidence_value is not None else 0.0
+            except (TypeError, ValueError, OverflowError):
+                continue
+            class_name = str(
+                get_value("class_name", "")
+                or get_value("human_label", "")
+                or get_value("label", "Objet")
+            )
+            prediction_id = str(get_value("prediction_id", "") or "")
+            source = str(get_value("source", "prediction") or "prediction")
+            model_prediction = get_value("model_prediction", None)
+            if not isinstance(model_prediction, dict):
+                model_prediction = {
+                    "class_id": get_value("class_id", -1),
+                    "class_name": class_name,
+                    "confidence": confidence,
+                    "bbox": list(bbox),
+                }
+            try:
+                class_id = int(model_prediction.get("class_id", get_value("class_id", -1)))
+            except (TypeError, ValueError, OverflowError):
+                class_id = -1
+            original_label = str(get_value("original_label", "") or "")
+            if not original_label:
+                original_class = str(model_prediction.get("class_name") or class_name)
+                original_label = f"{original_class} {confidence:.0%}"
+            item = {
+                "id": str(get_value("id", "") or get_value("annotation_id", "") or prediction_id),
+                "bbox": bbox,
+                "label": class_name,
+                "original_label": original_label,
+                "confidence": confidence,
+                "prediction_id": prediction_id,
+                "frame_idx": int(get_value("frame_idx", 0) or 0),
+                "timestamp_ms": int(get_value("timestamp_ms", 0) or 0),
+                "frame_width": int(get_value("frame_width", 0) or 0),
+                "frame_height": int(get_value("frame_height", 0) or 0),
+                "source_image_path": str(get_value("source_image_path", "") or ""),
+                "source": source,
+                "status": str(get_value("status", "") or ""),
+                "human_label": str(get_value("human_label", "") or ""),
+                "class_origin": str(get_value("class_origin", "") or ""),
+                "model_prediction": dict(model_prediction),
+            }
+            self._annotation_boxes.append(item)
         self._selected_annotation = -1
         self.update()
 

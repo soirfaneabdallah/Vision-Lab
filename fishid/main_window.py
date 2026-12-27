@@ -63,6 +63,7 @@ from fishid.core.annotation_store import AnnotationStore
 from fishid.core.project_manager import ProjectManager
 from fishid.core.experiment_store import ExperimentStore
 from fishid.core.session_persistence import persist_session_snapshot, session_signature
+from fishid.core.annotation_overlays import build_frame_overlays
 from fishid.core.event_log import EventLogStore, EventLogHandler
 from fishid.ui.event_log_dialog import EventLogDialog
 from fishid.ui.project_manager_dialog import ProjectManagerDialog
@@ -272,7 +273,7 @@ class FishIDApp(QMainWindow):
         )
 
         # Connexions des signaux.
-        self.video_handler.frame_ready.connect(self.viewer.set_frame)
+        self.video_handler.frame_ready.connect(self._on_video_frame_ready)
         self.video_handler.inference_metrics_updated.connect(
             self.app_status.performance_monitor.set_inference_metrics
         )
@@ -1416,18 +1417,46 @@ class FishIDApp(QMainWindow):
         except (OSError, ValueError):
             logger.exception("Impossible de charger les annotations pour l'analyse.")
             annotation_records = {}
+        self._annotation_records_cache = annotation_records
         self.analysis_manager.load_detections(
             self.video_handler.detections_history,
             annotation_records=annotation_records,
         )
+        self._refresh_frame_annotation_overlays()
         if self.temporal_analysis_widget.isVisible():
             self.temporal_analysis_widget.refresh()
         if self._analytics_dialog is not None and self._analytics_dialog.isVisible():
             self._analytics_dialog.refresh()
 
+    def _on_video_frame_ready(self, frame):
+        """Affiche la frame puis les annotations propres à cette frame."""
+        self.viewer.set_frame(frame)
+        self._refresh_frame_annotation_overlays()
+
+    def _refresh_frame_annotation_overlays(self):
+        """Synchronise les boîtes du lecteur avec la frame et la session courantes."""
+        if not hasattr(self, "_annotation_records_cache"):
+            try:
+                records = self.annotation_store.load_records()
+                session = str(self.video_handler.session_prefix or "")
+                self._annotation_records_cache = {
+                    key: value for key, value in records.items()
+                    if isinstance(value, dict)
+                    and str(value.get("session_prefix") or "") == session
+                }
+            except (OSError, ValueError):
+                logger.exception("Impossible de charger les annotations du lecteur.")
+                self._annotation_records_cache = {}
+        overlays = build_frame_overlays(
+            detections=self.video_handler.detections_history,
+            annotation_records=self._annotation_records_cache,
+            session_prefix=str(self.video_handler.session_prefix or ""),
+            frame_idx=int(getattr(self.video_handler, "current_frame_idx", -1)),
+        )
+        self.viewer.set_detection_overlays(overlays)
+
     def _on_detections_updated(self, history):
-        latest = list(getattr(self.video_handler, "_last_detection_objects", []) or [])
-        self.viewer.set_detection_overlays(latest)
+        self._refresh_frame_annotation_overlays()
         self._schedule_refresh()
 
     def _on_annotation_mode_changed(self, enabled: bool):
@@ -1470,6 +1499,9 @@ class FishIDApp(QMainWindow):
                 session_prefix=session, frame_idx=frame_idx,
                 timestamp_ms=timestamp_ms, frame=frame, annotation=annotation,
             )
+            if not hasattr(self, "_annotation_records_cache"):
+                self._annotation_records_cache = {}
+            self._annotation_records_cache[str(record.get("annotation_id") or "")] = record
             self.app_status.set_ready(
                 f"Annotation enregistrée · {record['human_annotation']['class_name']} · frame {frame_idx}"
             )
