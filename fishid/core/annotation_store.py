@@ -117,7 +117,12 @@ class AnnotationStore:
             "bbox": coords,
             "source_image_path": str(frame_path.resolve()),
             "model_prediction": annotation.get("model_prediction"),
-            "human_annotation": {\n                "class_name": label, "bbox": coords, "status": status,\n                "class_origin": str(annotation.get("class_origin") or "free_text"),\n            },
+            "human_annotation": {
+                "class_name": label,
+                "bbox": coords,
+                "status": status,
+                "class_origin": str(annotation.get("class_origin") or "free_text"),
+            },
             "reviewed_at": datetime.now(timezone.utc).isoformat(),
         }
 
