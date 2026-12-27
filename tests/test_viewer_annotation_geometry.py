@@ -45,6 +45,27 @@ class ViewerAnnotationResizeTests(unittest.TestCase):
             event_type, QPointF(*point), button, buttons, Qt.KeyboardModifier.NoModifier
         )
 
+    def test_human_overlay_keeps_correction_metadata(self):
+        self.canvas.set_detection_overlays([{
+            "id": "annotation-1",
+            "prediction_id": "prediction-1",
+            "bbox": [20, 30, 120, 130],
+            "class_name": "Corail",
+            "label": "Corail",
+            "human_label": "Corail",
+            "source": "human",
+            "status": "class_error",
+            "model_prediction": {
+                "class_id": 0, "class_name": "Poisson",
+                "confidence": 0.8, "bbox": [10, 20, 110, 120],
+            },
+        }])
+        item = self.canvas._annotation_boxes[0]
+        self.assertEqual(item["source"], "human")
+        self.assertEqual(item["status"], "class_error")
+        self.assertEqual(item["label"], "Corail")
+        self.assertEqual(item["model_prediction"]["class_name"], "Poisson")
+
     def test_first_drag_from_bottom_right_handle_resizes_box(self):
         updates = []
         self.canvas.annotation_updated.connect(updates.append)

@@ -296,6 +296,12 @@ class _VideoCanvas(QWidget):
 
     def set_detection_overlays(self, detections):
         """Affiche les prédictions et corrections humaines de la frame courante."""
+        selected_keys = set()
+        if 0 <= self._selected_annotation < len(self._annotation_boxes):
+            selected = self._annotation_boxes[self._selected_annotation]
+            for key in (selected.get("id"), selected.get("prediction_id")):
+                if key:
+                    selected_keys.add(str(key))
         self._annotation_boxes = []
         for detection in detections or []:
             get_value = detection.get if isinstance(detection, dict) else (
@@ -353,6 +359,15 @@ class _VideoCanvas(QWidget):
             }
             self._annotation_boxes.append(item)
         self._selected_annotation = -1
+        if selected_keys:
+            for index, item in enumerate(self._annotation_boxes):
+                current_keys = {
+                    str(value) for value in (item.get("id"), item.get("prediction_id"))
+                    if value
+                }
+                if selected_keys.intersection(current_keys):
+                    self._selected_annotation = index
+                    break
         self.update()
 
     def add_manual_annotation(self, annotation: dict):
