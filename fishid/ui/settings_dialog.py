@@ -38,7 +38,6 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QAbstractItemView,
     QSplitter,
-    QButtonGroup,
 )
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QPalette
@@ -118,18 +117,13 @@ class SettingsDialog(QDialog):
         mode_layout = QHBoxLayout()
         mode_layout.addWidget(QLabel("Mode de travail"))
         mode_layout.addStretch()
-        self.mode_group = QButtonGroup(self)
-        self.mode_group.setExclusive(True)
-        self.mode_fish_button = QPushButton("Poissons")
-        self.mode_fish_button.setObjectName("modeChoice")
-        self.mode_fish_button.setCheckable(True)
-        self.mode_waste_button = QPushButton("Déchets")
-        self.mode_waste_button.setObjectName("modeChoice")
-        self.mode_waste_button.setCheckable(True)
-        self.mode_group.addButton(self.mode_fish_button, 0)
-        self.mode_group.addButton(self.mode_waste_button, 1)
-        mode_layout.addWidget(self.mode_fish_button)
-        mode_layout.addWidget(self.mode_waste_button)
+        self._mode_value = "fish"
+        self.mode_value_label = QLabel("Poissons")
+        self.mode_value_label.setObjectName("settingsPageCaption")
+        self.mode_value_label.setToolTip(
+            "Le mode se modifie depuis le menu principal « Mode »."
+        )
+        mode_layout.addWidget(self.mode_value_label)
         general_layout.addLayout(mode_layout)
 
         theme_layout = QHBoxLayout()
@@ -1649,9 +1643,14 @@ class SettingsDialog(QDialog):
         self._on_theme_toggled(self.theme_toggle.isChecked())
 
     def set_mode(self, mode: str) -> None:
-        is_waste = str(mode).lower() == "waste"
-        self.mode_waste_button.setChecked(is_waste)
-        self.mode_fish_button.setChecked(not is_waste)
+        """Affiche le mode courant sans proposer un second contrôle de sélection."""
+        normalized = "waste" if str(mode).strip().lower() in {
+            "waste", "dechet", "dechets", "déchets"
+        } else "fish"
+        self._mode_value = normalized
+        self.mode_value_label.setText(
+            "Déchets" if normalized == "waste" else "Poissons"
+        )
 
 
     # ------------------------------------------------------------------
@@ -2016,7 +2015,7 @@ class SettingsDialog(QDialog):
         return "light" if self.theme_toggle.isChecked() else "dark"
 
     def get_mode(self):
-        return "waste" if self.mode_waste_button.isChecked() else "fish"
+        return self._mode_value
 
     def get_save_mode(self):
         return (
