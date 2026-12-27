@@ -1,8 +1,6 @@
 """Aide intégrée de Vision Lab, alimentée par le guide utilisateur Markdown."""
 from __future__ import annotations
 
-import os
-import re
 import sys
 from pathlib import Path
 
