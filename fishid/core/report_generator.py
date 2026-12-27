@@ -99,7 +99,8 @@ class ReportGenerator:
             pdf.cell(0, 7, "Traçabilité scientifique", ln=True)
             pdf.set_font("Helvetica", "", 10)
             for label, value in present_metadata:
-                pdf.multi_cell(0, 6, f"{label} : {value}")
+                pdf.set_x(pdf.l_margin)
+                pdf.multi_cell(pdf.w - pdf.l_margin - pdf.r_margin, 6, f"{label} : {value}")
         pdf.ln(5)
 
         # --- Résumé des indices ---
@@ -266,11 +267,13 @@ class ReportGenerator:
             pdf.cell(0, 9, "Données d'observation", ln=True)
             pdf.set_font("Helvetica", "", 10)
             pdf.set_text_color(40, 40, 40)
-            pdf.multi_cell(0, 6, f"Observations intégrées à l'analyse : {len(detections)}")
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(pdf.w - pdf.l_margin - pdf.r_margin, 6, f"Observations intégrées à l'analyse : {len(detections)}")
             sources = detections.source.astype(str).value_counts().to_dict() if "source" in detections else {}
             if sources:
                 pdf.set_x(pdf.l_margin)
-                pdf.multi_cell(0, 6, "Origine des observations : " + "; ".join(f"{key} : {value}" for key, value in sorted(sources.items())))
+                pdf.set_x(pdf.l_margin)
+                pdf.multi_cell(pdf.w - pdf.l_margin - pdf.r_margin, 6, "Origine des observations : " + "; ".join(f"{key} : {value}" for key, value in sorted(sources.items())))
             pdf.ln(3)
 
         if summary and int(summary.get("n_samples", 0) or 0) > 0:
@@ -316,7 +319,8 @@ class ReportGenerator:
                     ("F1 macro", f"{float(summary.get('macro_f1_score', 0.0)):.1%}"),
                     ("F1 pondéré", f"{float(summary.get('weighted_f1_score', 0.0)):.1%}"),
                 )
-            pdf.multi_cell(0, 6, description)
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(pdf.w - pdf.l_margin - pdf.r_margin, 6, description)
             pdf.ln(2)
             for label, value in values:
                 pdf.cell(65, 7, label, border=1)
