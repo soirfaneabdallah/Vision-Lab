@@ -511,6 +511,7 @@ class FishIDApp(QMainWindow):
     def _experiment_context(self):
         """Capture les conditions connues de l'évaluation courante."""
         detector_path = self.model_manager.get_active_detector_path()
+        dataset_name = str(self.app_settings.get("research_dataset") or "").strip()
         detector = {
             "name": self.model_manager.get_active_detector_name(),
             "path": detector_path,
@@ -525,8 +526,8 @@ class FishIDApp(QMainWindow):
                 pass
         return {
             "dataset": {
-                "id": (self.app_settings.get("research_dataset", "").strip() or None),
-                "name": self.app_settings.get("research_dataset", "").strip() or "Non renseigné",
+                "id": dataset_name or None,
+                "name": dataset_name or "Non renseigné",
             },
             "model": {
                 "name": detector["name"],
