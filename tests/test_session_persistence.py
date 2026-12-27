@@ -3,10 +3,31 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from fishid.core.session_persistence import persist_session_snapshot
+from fishid.core.session_persistence import persist_session_snapshot, session_signature
 
 
 class SessionPersistenceTests(unittest.TestCase):
+
+    def test_signature_changes_when_existing_tracks_receive_more_observations(self):
+        registry = SimpleNamespace(
+            tracks={"track-1": {"frames": 4, "votes": {"Poisson": [0.8]}}},
+            untracked=0,
+        )
+        first = session_signature(registry, "session-1")
+        registry.tracks["track-1"]["frames"] += 3
+        second = session_signature(registry, "session-1")
+        self.assertNotEqual(first, second)
+        self.assertEqual(first[1], second[1])
+        self.assertEqual(first[2], 4)
+        self.assertEqual(second[2], 7)
+
+    def test_signature_changes_when_untracked_observations_increase(self):
+        registry = SimpleNamespace(tracks={}, untracked=1)
+        first = session_signature(registry, "session-1")
+        registry.untracked += 1
+        second = session_signature(registry, "session-1")
+        self.assertNotEqual(first, second)
+
     def test_persists_registry_and_registers_session_in_active_project(self):
         registry = SimpleNamespace(
             tracks={"track-1": object()}, source="capture.mp4",

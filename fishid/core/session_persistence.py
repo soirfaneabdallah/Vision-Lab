@@ -29,3 +29,30 @@ def persist_session_snapshot(
             verified=True,
         )
     return True
+
+
+
+def session_signature(registry, session_prefix: str) -> tuple:
+    """Identifie le contenu d'une session, pas seulement son nombre de pistes.
+
+    Une piste déjà connue peut recevoir de nouvelles observations après une
+    pause/reprise ; celles-ci doivent invalider le dernier instantané sauvegardé.
+    """
+    tracks = getattr(registry, "tracks", None) or {}
+    total_observations = 0
+    for track in tracks.values():
+        if isinstance(track, dict):
+            try:
+                total_observations += max(0, int(track.get("frames", 0) or 0))
+            except (TypeError, ValueError, OverflowError):
+                continue
+    try:
+        untracked = max(0, int(getattr(registry, "untracked", 0) or 0))
+    except (TypeError, ValueError, OverflowError):
+        untracked = 0
+    return (
+        str(session_prefix or ""),
+        len(tracks),
+        total_observations,
+        untracked,
+    )

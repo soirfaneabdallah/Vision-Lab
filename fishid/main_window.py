@@ -62,7 +62,7 @@ from fishid.core.analysis_manager import AnalysisDataManager
 from fishid.core.annotation_store import AnnotationStore
 from fishid.core.project_manager import ProjectManager
 from fishid.core.experiment_store import ExperimentStore
-from fishid.core.session_persistence import persist_session_snapshot
+from fishid.core.session_persistence import persist_session_snapshot, session_signature
 from fishid.core.event_log import EventLogStore, EventLogHandler
 from fishid.ui.event_log_dialog import EventLogDialog
 from fishid.ui.project_manager_dialog import ProjectManagerDialog
@@ -1717,9 +1717,8 @@ class FishIDApp(QMainWindow):
         ou de dossier ne puisse pas effacer silencieusement la session courante.
         """
         registry = self.video_handler.registry
-        signature = (
-            self.video_handler.session_prefix,
-            len(registry.tracks),
+        signature = session_signature(
+            registry, self.video_handler.session_prefix
         )
         if not registry.tracks or signature == self._saved_signature:
             return True
