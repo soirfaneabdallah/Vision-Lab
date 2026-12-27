@@ -46,6 +46,7 @@ class ViewerAnnotationResizeTests(unittest.TestCase):
         )
 
     def test_human_overlay_keeps_correction_metadata(self):
+        self.canvas._selected_annotation = 0
         self.canvas.set_detection_overlays([{
             "id": "annotation-1",
             "prediction_id": "prediction-1",
@@ -65,6 +66,44 @@ class ViewerAnnotationResizeTests(unittest.TestCase):
         self.assertEqual(item["status"], "class_error")
         self.assertEqual(item["label"], "Corail")
         self.assertEqual(item["model_prediction"]["class_name"], "Poisson")
+
+    def test_all_eight_resize_handles_update_the_expected_edge(self):
+        cases = [
+            ((100.0, 100.0), (80.0, 80.0), [40.0, 40.0, 150.0, 150.0]),
+            ((200.0, 100.0), (200.0, 80.0), [50.0, 40.0, 150.0, 150.0]),
+            ((300.0, 100.0), (320.0, 80.0), [50.0, 40.0, 160.0, 150.0]),
+            ((300.0, 200.0), (320.0, 200.0), [50.0, 50.0, 160.0, 150.0]),
+            ((300.0, 300.0), (320.0, 320.0), [50.0, 50.0, 160.0, 160.0]),
+            ((200.0, 300.0), (200.0, 320.0), [50.0, 50.0, 150.0, 160.0]),
+            ((100.0, 300.0), (80.0, 320.0), [40.0, 50.0, 150.0, 160.0]),
+            ((100.0, 200.0), (80.0, 200.0), [40.0, 50.0, 150.0, 150.0]),
+        ]
+        for press_point, move_point, expected in cases:
+            with self.subTest(handle=press_point):
+                self.canvas._selected_annotation = -1
+                self.canvas.set_detection_overlays([
+                    SimpleNamespace(
+                        bbox=[50.0, 50.0, 150.0, 150.0],
+                        prediction_id="prediction:resize-test",
+                        class_name="Poisson", confidence=0.9, frame_idx=0,
+                        timestamp_ms=0, frame_width=400, frame_height=300,
+                        source_image_path="", class_id=0,
+                    )
+                ])
+                self.canvas.mousePressEvent(self._mouse_event(
+                    QEvent.Type.MouseButtonPress, press_point,
+                    Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+                ))
+                self.assertEqual(self.canvas._drag_action, "resize")
+                self.canvas.mouseMoveEvent(self._mouse_event(
+                    QEvent.Type.MouseMove, move_point,
+                    Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton,
+                ))
+                self.assertEqual(self.canvas._annotation_boxes[0]["bbox"], expected)
+                self.canvas.mouseReleaseEvent(self._mouse_event(
+                    QEvent.Type.MouseButtonRelease, move_point,
+                    Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton,
+                ))
 
     def test_first_drag_from_bottom_right_handle_resizes_box(self):
         updates = []
