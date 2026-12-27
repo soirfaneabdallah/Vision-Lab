@@ -188,7 +188,8 @@ class ProjectManager:
         return self.update_project(project_id, name=new_name)
 
     def register_resource(
-        self, project_id: str, category: str, resource_path: str, label: str = ""
+        self, project_id: str, category: str, resource_path: str, label: str = "",
+        verified: bool = False,
     ) -> dict[str, Any]:
         if category not in {"datasets", "sessions", "models", "sources"}:
             raise ValueError("Catégorie de ressource inconnue.")
@@ -198,9 +199,23 @@ class ProjectManager:
         project = self.open_project(project_id)
         resources = dict(project.get("resources") or {})
         entries = list(resources.get(category) or [])
-        entry = {"path": value, "label": str(label or "").strip(), "registered_at": _utc_now()}
-        if not any(item.get("path") == value for item in entries if isinstance(item, dict)):
+        entry = {
+            "path": value,
+            "label": str(label or "").strip(),
+            "registered_at": _utc_now(),
+        }
+        if verified:
+            entry["verified"] = True
+        existing = next(
+            (item for item in entries if isinstance(item, dict) and item.get("path") == value),
+            None,
+        )
+        if existing is None:
             entries.append(entry)
+        else:
+            existing["label"] = entry["label"] or existing.get("label", "")
+            if verified:
+                existing["verified"] = True
         resources[category] = entries
         return self.update_project(project_id, resources=resources)
 
@@ -220,32 +235,25 @@ class ProjectManager:
                 if not raw_path:
                     status, resolved = "invalid", ""
                 elif category == "sessions":
-                    # Les anciennes sessions restent des références non vérifiables.
-                    # Les nouvelles possèdent un identifiant source persistant.
+                    # Les anciennes références restent consultables mais ne sont
+                    # pas déclarées vérifiables. Les nouvelles sont marquées verified.
                     history_path = Path(project["path"]) / "history" / "session_history.json"
                     resolved = str(history_path)
                     if not history_path.is_file():
-                        status = "reference"
+                        status = "missing" if entry.get("verified") else "reference"
                     else:
                         try:
                             history_data = json.loads(history_path.read_text(encoding="utf-8"))
                             if not isinstance(history_data, list):
                                 status = "invalid"
-                            elif not any(
-                                isinstance(item, dict) and "source_session_id" in item
+                            elif any(
+                                isinstance(item, dict)
+                                and str(item.get("source_session_id") or "") == raw_path
                                 for item in history_data
                             ):
-                                status = "reference"
+                                status = "available"
                             else:
-                                status = (
-                                    "available"
-                                    if any(
-                                        isinstance(item, dict)
-                                        and str(item.get("source_session_id") or "") == raw_path
-                                        for item in history_data
-                                    )
-                                    else "missing"
-                                )
+                                status = "missing" if entry.get("verified") else "reference"
                         except (OSError, json.JSONDecodeError):
                             status = "invalid"
                 elif "://" in raw_path:

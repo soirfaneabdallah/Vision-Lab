@@ -26,5 +26,6 @@ def persist_session_snapshot(
             "sessions",
             str(session_prefix or ""),
             label=str(registry.source or "Session vidéo"),
+            verified=True,
         )
     return True

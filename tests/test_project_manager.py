@@ -143,10 +143,12 @@ class ProjectManagerTests(unittest.TestCase):
             "capture.mp4", {"total": 1}, {}, source_session_id="session-exists"
         )
         self.manager.register_resource(
-            project["project_id"], "sessions", "session-exists", "Session présente"
+            project["project_id"], "sessions", "session-exists",
+            "Session présente", verified=True,
         )
         self.manager.register_resource(
-            project["project_id"], "sessions", "session-missing", "Session absente"
+            project["project_id"], "sessions", "session-missing",
+            "Session absente", verified=True,
         )
 
         result = self.manager.inspect_resources(project["project_id"])
