@@ -63,6 +63,28 @@ class ProjectManagerTests(unittest.TestCase):
         )
         self.assertEqual(len(self.manager.list_projects()), 1)
 
+    def test_restore_accepts_standard_zip_created_by_writestr(self):
+        project = self.manager.create_project("Projet externe")
+        manifest = json.dumps({
+            key: project[key] for key in (
+                "schema_version", "project_id", "name", "slug", "description",
+                "created_at", "updated_at", "research_metadata", "resources",
+            )
+        })
+        archive_path = Path(self.temporary.name) / "external.zip"
+        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("project.json", manifest)
+            archive.writestr("datasets/notes.txt", "archive standard")
+
+        shutil.rmtree(project["path"])
+        restored = self.manager.restore_project_archive(archive_path)
+
+        self.assertEqual(restored["project_id"], project["project_id"])
+        self.assertEqual(
+            (Path(restored["path"]) / "datasets" / "notes.txt").read_text(encoding="utf-8"),
+            "archive standard",
+        )
+
     def test_restore_rejects_path_traversal_without_writing_outside(self):
         project = self.manager.create_project("Projet sûr")
         manifest = json.dumps({
