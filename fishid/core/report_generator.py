@@ -87,7 +87,7 @@ class ReportGenerator:
         present_metadata = [
             (label, str(value).strip())
             for label, value in metadata_rows
-            if value and str(value).strip()
+            if value is not None and str(value).strip()
         ]
         if present_metadata:
             pdf.ln(2)
