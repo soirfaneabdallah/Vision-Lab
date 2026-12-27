@@ -143,7 +143,7 @@ Cette section complète l'état initial ci-dessus. Elle distingue les fonctions 
 
 ### Statut de validation à ne pas confondre
 
-Les commits mentionnés comme « CI passée » ont validé les tests automatisés Windows/Python 3.12. Les derniers changements de gestion des ressources et d'archivage doivent encore passer la CI. Les essais manuels du lecteur vidéo, du redimensionnement, du GPU et des exports restent ouverts.
+Tous les changements répertoriés dans cette section ont passé la CI Windows/Python 3.12, y compris la gestion des ressources et l'archivage. Les essais manuels du lecteur vidéo, du redimensionnement, du GPU et des exports restent ouverts.
 
 
 ## 9. Synchronisation vidéo et protection des sessions — validation du 27 décembre 2026
