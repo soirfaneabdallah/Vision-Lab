@@ -25,6 +25,12 @@ class VideoHandlerSessionIdentityTests(unittest.TestCase):
             type("HandlerStub", (), {"session_save_guard": staticmethod(fail)})()
         ))
 
+    def test_reset_session_does_not_mutate_state_when_save_guard_fails(self):
+        handler_stub = type(
+            "HandlerStub", (), {"session_save_guard": staticmethod(lambda: False)}
+        )()
+        self.assertFalse(VideoHandler._reset_session(handler_stub))
+
     def test_session_prefixes_are_unique_even_at_the_same_timestamp(self):
         fixed_time = RealDateTime(2026, 12, 27, 17, 0, 0, 123456)
         with patch("fishid.controllers.video_handler.datetime") as mocked_datetime:
