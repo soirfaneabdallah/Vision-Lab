@@ -1072,9 +1072,9 @@ class ViewerWidget(QWidget):
         toolbar_layout.setContentsMargins(8, 6, 8, 6)
         toolbar_layout.setSpacing(4)
         zoom_bar = QHBoxLayout()
-        zoom_bar.setSpacing(6)
+        zoom_bar.setSpacing(5)
         action_bar = QHBoxLayout()
-        action_bar.setSpacing(6)
+        action_bar.setSpacing(5)
 
         self.btn_zoom_out = self._button("−", "Réduire le zoom")
         self.btn_zoom_in = self._button("+", "Augmenter le zoom")
