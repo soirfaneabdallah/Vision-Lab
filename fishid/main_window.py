@@ -178,6 +178,7 @@ class FishIDApp(QMainWindow):
         self.video_handler.direct_classifier = (
             self.model_manager.get_waste_direct_classifier()
         )
+        self.viewer.set_class_names(self._current_model_class_names())
 
         self.player_controls = PlayerControls(
             self,
@@ -420,6 +421,7 @@ class FishIDApp(QMainWindow):
         self.app_settings["mode"] = mode
         self.video_handler.current_mode = mode
         self.detections_panel.set_mode(mode)
+        self.viewer.set_class_names(self._current_model_class_names())
         self.app_status.set_ready(f"Mode {mode} sélectionné")
 
     def _show_history(self):
@@ -479,6 +481,7 @@ class FishIDApp(QMainWindow):
             )
 
         self.detections_panel.set_mode(self.app_settings["mode"])
+        self.viewer.set_class_names(self._current_model_class_names())
         self.current_theme = self.app_settings["theme"]
         self.apply_theme()
         self._update_icons(QColor(icon_color(self.current_theme)))
