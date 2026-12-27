@@ -10,10 +10,10 @@ def test_user_guide_is_split_into_readable_sections():
     sections = _split_sections(markdown)
     titles = [title for title, _body in sections]
 
-    assert "Découvrir l'interface" in titles
-    assert "Contrôler le visualiseur" in titles
-    assert "Raccourcis clavier" in titles
-    assert "Conseils et dépannage" in titles
+    assert "1. Découvrir l'interface" in titles
+    assert "3. Contrôler le visualiseur" in titles
+    assert "7. Raccourcis clavier" in titles
+    assert "8. Conseils et dépannage" in titles
 
 
 def test_user_guide_documents_context_menu_and_shortcuts():
