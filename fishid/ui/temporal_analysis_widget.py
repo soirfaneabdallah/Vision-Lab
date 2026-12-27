@@ -107,6 +107,7 @@ class TemporalAnalysisWidget(QWidget):
         self._time_min = 0.0
         self._time_max = 0.0
         self._range_initialized = False
+        self._data_time_max = None
         self._theme_name = self._find_theme()
         self._theme = DARK_COLORS if self._theme_name == "dark" else LIGHT_COLORS
         self.setWindowTitle("Analyse temporelle | Vision Lab")
@@ -409,10 +410,19 @@ class TemporalAnalysisWidget(QWidget):
             return
         minimum = float(data["time_bin"].min())
         maximum = float(data["time_bin"].max())
+        follow_latest = (
+            reset
+            or not self._range_initialized
+            or self._data_time_max is None
+            or self._time_max >= self._data_time_max - 1e-6
+        )
         if reset or not self._range_initialized:
-            low, high = minimum, maximum
+            low = minimum
         else:
             low = min(max(self._time_min, minimum), maximum)
+        if follow_latest:
+            high = maximum
+        else:
             high = min(max(self._time_max, low), maximum)
         for spin, value in (
             (self.time_min_spin, low),
@@ -423,6 +433,7 @@ class TemporalAnalysisWidget(QWidget):
             spin.setValue(value)
             spin.blockSignals(False)
         self._time_min, self._time_max = low, high
+        self._data_time_max = maximum
         self._range_initialized = True
 
     def _reset_range(self):
@@ -445,6 +456,10 @@ class TemporalAnalysisWidget(QWidget):
         for name in names:
             checkbox = QCheckBox(str(name))
             checkbox.setChecked(name not in previously_unchecked)
+            color = self._class_color(str(name))
+            checkbox.setStyleSheet(
+                f"QCheckBox::indicator:checked {{ background:{color}; border:1px solid {color}; }}"
+            )
             checkbox.stateChanged.connect(self._draw)
             self._species_checks[str(name)] = checkbox
             self._species_layout.addWidget(checkbox)
@@ -453,6 +468,15 @@ class TemporalAnalysisWidget(QWidget):
             empty.setObjectName("temporalMuted")
             empty.setWordWrap(True)
             self._species_layout.addWidget(empty)
+
+    def _class_color(self, class_name: str) -> str:
+        """Couleur stable pour une classe, même si les filtres changent."""
+        names = self._mgr.get_class_names() if self._mgr and self._mgr.has_data else []
+        try:
+            index = names.index(class_name)
+        except ValueError:
+            index = 0
+        return SERIES_PALETTE[index % len(SERIES_PALETTE)]
 
     def _toggle_all(self, checked: bool):
         for checkbox in self._species_checks.values():
@@ -522,8 +546,8 @@ class TemporalAnalysisWidget(QWidget):
         self.figure.clear()
         axis = self.figure.add_subplot(111)
         colors = {
-            name: SERIES_PALETTE[index % len(SERIES_PALETTE)]
-            for index, name in enumerate(sorted(pivot.columns.astype(str)))
+            str(name): self._class_color(str(name))
+            for name in pivot.columns
         }
         x = pivot.index.to_numpy(dtype=float)
         if self._plot_mode == "area":
