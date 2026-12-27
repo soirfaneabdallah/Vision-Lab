@@ -194,6 +194,73 @@ class AnnotationStore:
         })
         self._atomic_json(self.history_path, history)
 
+    def restore_revision(self, annotation_id: str, revision: int) -> dict:
+        """Restaure une ancienne révision comme une nouvelle révision traçable.
+
+        L'historique reste append-only : aucune entrée n'est effacée et la
+        restauration reçoit un nouveau numéro de révision. Les fichiers
+        dérivés (recadrage, manifeste de frame et étiquette YOLO) sont régénérés
+        via save(), comme lors d'une correction normale.
+        """
+        target_id = str(annotation_id)
+        target_revision = int(revision)
+        if target_revision < 1:
+            raise ValueError("Le numéro de révision doit être positif.")
+
+        event = next(
+            (
+                item for item in self.load_history(target_id)
+                if int(item.get("revision", -1)) == target_revision
+                and isinstance(item.get("after"), dict)
+            ),
+            None,
+        )
+        if event is None:
+            raise KeyError(
+                f"Révision {target_revision} introuvable pour l'annotation {target_id}."
+            )
+
+        snapshot = event["after"]
+        frame_path = Path(str(snapshot.get("source_image_path") or ""))
+        if not frame_path.is_file():
+            raise FileNotFoundError(
+                f"Frame source indisponible pour restaurer l'annotation : {frame_path}"
+            )
+        frame = cv2.imread(str(frame_path), cv2.IMREAD_UNCHANGED)
+        if frame is None or frame.size == 0:
+            raise OSError(f"Impossible de relire la frame source : {frame_path}")
+
+        human = snapshot.get("human_annotation") or {}
+        label = str(human.get("class_name") or "").strip()
+        bbox = human.get("bbox") or snapshot.get("bbox") or []
+        if not label or len(bbox) != 4:
+            raise ValueError("La révision ciblée ne contient pas une annotation restaurable.")
+
+        restored = self.save(
+            session_prefix=str(snapshot.get("session_prefix") or "unknown"),
+            frame_idx=int(snapshot.get("frame_idx", 0)),
+            timestamp_ms=int(snapshot.get("timestamp_ms", 0)),
+            frame=frame,
+            annotation={
+                "id": target_id,
+                "prediction_id": snapshot.get("prediction_id") or target_id,
+                "bbox": bbox,
+                "label": label,
+                "human_label": label,
+                "class_origin": human.get("class_origin") or "free_text",
+                "source": "prediction" if snapshot.get("model_prediction") is not None else "human",
+                "model_prediction": snapshot.get("model_prediction"),
+                "status": human.get("status") or "correct",
+            },
+        )
+        # save() conserve l'historique et incrémente automatiquement revision.
+        history = self._read_json(self.history_path, [])
+        if history:
+            history[-1]["action"] = "restored"
+            history[-1]["restored_from_revision"] = target_revision
+            self._atomic_json(self.history_path, history)
+        return restored
+
     def load_history(self, annotation_id: str | None = None) -> list:
         """Retourne le journal complet ou les révisions d'une annotation."""
         history = self._read_json(self.history_path, [])

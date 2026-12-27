@@ -75,6 +75,44 @@ class AnnotationStoreTests(unittest.TestCase):
             self.assertNotEqual(first["class_crop_path"], second["class_crop_path"])
             self.assertTrue(Path(first["class_crop_path"]).is_file())
 
+    def test_restore_revision_creates_new_revision_and_keeps_history(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            frame = np.zeros((60, 80, 3), dtype=np.uint8)
+            store = AnnotationStore(temporary)
+            base = {
+                "id": "prediction:restore",
+                "label": "Poisson",
+                "human_label": "Poisson",
+                "source": "prediction",
+                "model_prediction": {"class_name": "Poisson", "confidence": 0.9},
+            }
+            store.save(
+                session_prefix="s", frame_idx=5, timestamp_ms=500,
+                frame=frame, annotation={**base, "bbox": [5, 5, 30, 30]},
+            )
+            store.save(
+                session_prefix="s", frame_idx=5, timestamp_ms=500,
+                frame=frame, annotation={**base, "bbox": [10, 10, 40, 40], "status": "box_error"},
+            )
+
+            restored = store.restore_revision("prediction:restore", 1)
+
+            self.assertEqual(restored["bbox"], [5.0, 5.0, 30.0, 30.0])
+            self.assertEqual(restored["revision"], 3)
+            history = store.load_history("prediction:restore")
+            self.assertEqual(len(history), 3)
+            self.assertEqual(history[-1]["action"], "restored")
+            self.assertEqual(history[-1]["restored_from_revision"], 1)
+            self.assertEqual(history[-1]["before"]["bbox"], [10.0, 10.0, 40.0, 40.0])
+            self.assertEqual(history[-1]["after"]["bbox"], [5.0, 5.0, 30.0, 30.0])
+
+    def test_restore_unknown_revision_fails_without_mutating_records(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            store = AnnotationStore(temporary)
+            with self.assertRaises(KeyError):
+                store.restore_revision("missing", 99)
+            self.assertEqual(store.load_records(), {})
+
     def test_false_positive_is_archived_but_excluded_from_yolo_training(self):
         with tempfile.TemporaryDirectory() as temporary:
             frame = np.zeros((60, 80, 3), dtype=np.uint8)
