@@ -49,7 +49,7 @@ class ProjectManagerTests(unittest.TestCase):
             self.manager.create_project("   ")
         project = self.manager.create_project("Projet B")
         with self.assertRaises(ValueError):
-            self.manager.update_project(project["project_id"], project_id="other")
+            self.manager.update_project(project["project_id"], unexpected_field="other")
         with self.assertRaises(ValueError):
             self.manager.open_project("../../outside")
 
