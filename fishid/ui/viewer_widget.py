@@ -425,7 +425,7 @@ class _VideoCanvas(QWidget):
         for name, (hx, hy) in handles.items():
             screen = QPointF(origin.x() + hx * scale, origin.y() + hy * scale)
             distance = (point - screen).manhattanLength()
-            if abs(point.x() - screen.x()) <= 12.0 and abs(point.y() - screen.y()) <= 12.0:
+            if abs(point.x() - screen.x()) <= 18.0 and abs(point.y() - screen.y()) <= 18.0:
                 candidates.append((distance, name))
         return min(candidates)[1] if candidates else None
 
@@ -518,7 +518,7 @@ class _VideoCanvas(QWidget):
             if selected:
                 painter.setPen(QPen(QColor("#FFFFFF"), 1))
                 painter.setBrush(color)
-                handle_size = 8.0
+                handle_size = 12.0
                 points = [
                     (rect.left(), rect.top()), (rect.center().x(), rect.top()),
                     (rect.right(), rect.top()), (rect.right(), rect.center().y()),
@@ -748,30 +748,38 @@ class _VideoCanvas(QWidget):
                 return
 
         if event.button() == Qt.LeftButton:
+            # PRIORITÉ ABSOLUE AUX POIGNÉES : leur centre se trouve sur le
+            # bord de la boîte et peut donc être légèrement hors de son aire.
+            selected_handle = self._handle_at(event.position())
+            if selected_handle and 0 <= self._selected_annotation < len(self._annotation_boxes):
+                index = self._selected_annotation
+                self._drag_action = "resize"
+                self._drag_handle = selected_handle
+                self._drag_origin = self._widget_to_image_unbounded(event.position())
+                self._drag_original_bbox = list(self._annotation_boxes[index]["bbox"])
+                self.setFocus(Qt.MouseFocusReason)
+                self.update()
+                event.accept()
+                return
+
             index = self._annotation_at(event.position())
-
-            # Les boîtes existantes sont toujours éditables : le mode
-            # « Dessiner » n'est nécessaire que pour créer une nouvelle boîte.
             if index >= 0:
-                selected_handle = self._handle_at(event.position())
-                if selected_handle:
-                    index = self._selected_annotation
-                else:
-                    hits = self._annotation_indices_at(event.position())
-                    index = self._choose_overlapping_annotation(event.position(), hits)
-                    self._selected_annotation = index
-                    self.annotation_selected.emit(index)
+                hits = self._annotation_indices_at(event.position())
+                index = self._choose_overlapping_annotation(event.position(), hits)
+                self._selected_annotation = index
+                self.annotation_selected.emit(index)
 
-                if 0 <= index < len(self._annotation_boxes):
-                    handle = self._handle_at(event.position(), index)
-                    self._drag_action = "resize" if handle else "move"
-                    self._drag_handle = handle
-                    self._drag_origin = self._widget_to_image_unbounded(event.position())
-                    self._drag_original_bbox = list(self._annotation_boxes[index]["bbox"])
-                    self.setFocus(Qt.MouseFocusReason)
-                    self.update()
-                    event.accept()
-                    return
+                # Si la boîte qui vient d'être sélectionnée possède une
+                # poignée sous le pointeur, démarrer directement le resize.
+                handle = self._handle_at(event.position(), index)
+                self._drag_action = "resize" if handle else "move"
+                self._drag_handle = handle
+                self._drag_origin = self._widget_to_image_unbounded(event.position())
+                self._drag_original_bbox = list(self._annotation_boxes[index]["bbox"])
+                self.setFocus(Qt.MouseFocusReason)
+                self.update()
+                event.accept()
+                return
 
             if self._annotation_mode:
                 point = self._widget_to_image(event.position())
@@ -795,6 +803,7 @@ class _VideoCanvas(QWidget):
             return
 
         super().mousePressEvent(event)
+
     def mouseMoveEvent(self, event: QMouseEvent):
         if self._drawing_start is not None and self._annotation_mode:
             point = self._widget_to_image_unbounded(event.position())
