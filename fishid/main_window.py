@@ -338,6 +338,8 @@ class FishIDApp(QMainWindow):
         bind("Shift+Left", lambda: self.timeline.step_frame(-1))
         bind("Shift+Right", lambda: self.timeline.step_frame(1))
         bind("Ctrl+Shift+C", self._on_capture)
+        bind("Ctrl+Shift+S", self._stop_processing)
+        bind("Ctrl+Shift+R", self._reset_viewer_screen)
         bind("Ctrl+Shift+T", self._toggle_tracking)
         bind("Ctrl+Shift+A", self._toggle_annotations)
         bind("Ctrl+Shift+D", self._toggle_detections_panel)
