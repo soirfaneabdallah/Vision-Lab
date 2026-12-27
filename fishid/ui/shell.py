@@ -130,9 +130,13 @@ class Shell(QWidget):
             self.buttons.append(button)
 
         tools = list(actions.items())
+        workspace_tools = [item for item in tools if item[0] == "Projets"]
+        analysis_tools = [item for item in tools if item[0] not in {"Projets", "Paramètres"}]
+        settings_tools = [item for item in tools if item[0] == "Paramètres"]
         for title, icon, color, entries in (
-            ("Analyse", "stats.svg", "#FFB020", tools[:-1]),
-            ("Réglages", "settings.svg", "#C07BFF", tools[-1:]),
+            ("Analyse", "stats.svg", "#FFB020", analysis_tools),
+            ("Espace de travail", "open.svg", "#5B9BFF", workspace_tools),
+            ("Réglages", "settings.svg", "#C07BFF", settings_tools),
         ):
             group = self._group(nav, title)
             for name, callback in entries:

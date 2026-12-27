@@ -60,6 +60,8 @@ from fishid.core.ecology import analyse, to_history_stats
 from fishid.core.image_stitcher import StitcherWorker
 from fishid.core.analysis_manager import AnalysisDataManager
 from fishid.core.annotation_store import AnnotationStore
+from fishid.core.project_manager import ProjectManager
+from fishid.ui.project_manager_dialog import ProjectManagerDialog
 
 
 os.environ["OPENCV_LOG_LEVEL"] = "OFF"
@@ -96,9 +98,22 @@ class FishIDApp(QMainWindow):
         else:
             default_output = "output"
 
-        output_dir = self.app_settings.get("output_dir", default_output)
-        if not output_dir:
-            output_dir = default_output
+        configured_output_dir = self.app_settings.get("output_dir", default_output)
+        if not configured_output_dir:
+            configured_output_dir = default_output
+        project_library_dir = self.app_settings.get("project_library_dir") or configured_output_dir
+        self.project_manager = ProjectManager(project_library_dir)
+        self.app_settings.setdefault("project_library_dir", project_library_dir)
+        self.active_project = None
+        active_project_id = str(self.app_settings.get("active_project_id", "") or "")
+        output_dir = configured_output_dir
+        if active_project_id:
+            try:
+                self.active_project = self.project_manager.open_project(active_project_id)
+                output_dir = self.active_project["path"]
+            except (OSError, ValueError, FileNotFoundError):
+                self.app_settings.pop("active_project_id", None)
+                output_dir = project_library_dir
 
         # Objets métier.
         self.duplicate_checker = DuplicateChecker(output_dir=output_dir)
@@ -345,6 +360,7 @@ class FishIDApp(QMainWindow):
                 "Analyse temporelle": lambda: self._show_temporal_analysis(),
                 "Historique détaillé": lambda: self._show_history(),
                 "Atelier de datasets": lambda: self._show_dataset_studio(),
+                "Projets": lambda: self._show_projects(),
                 "Paramètres": lambda: self._show_settings(),
             },
         )
@@ -429,6 +445,51 @@ class FishIDApp(QMainWindow):
     def _show_history(self):
         self.history_handler.show_history(self)
 
+    def _show_projects(self):
+        """Gère les espaces de travail isolés et active le projet choisi."""
+        if self.video_handler.is_processing:
+            QMessageBox.information(
+                self, "Traitement en cours",
+                "Mettez d'abord l'analyse en pause ou arrêtez-la avant de changer de projet.",
+            )
+            return
+        dialog = ProjectManagerDialog(
+            self, self.project_manager,
+            active_project_id=(self.active_project or {}).get("project_id", ""),
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.selected_project_id:
+            return
+        try:
+            project = self.project_manager.open_project(dialog.selected_project_id)
+        except (OSError, ValueError, FileNotFoundError) as exc:
+            QMessageBox.warning(self, "Projet indisponible", str(exc))
+            return
+        if (self.active_project or {}).get("project_id") == project["project_id"]:
+            return
+
+        # Termine et sauvegarde proprement l'ancienne session avant de changer
+        # les répertoires de persistance de l'application.
+        self.video_handler.new_session()
+        project_path = project["path"]
+        self.duplicate_checker.set_output_dir(project_path)
+        self.annotation_store = AnnotationStore(project_path)
+        self.session_history = SessionHistory(base_path=project_path)
+        self.video_handler.session_history = self.session_history
+        self.history_handler = HistoryHandler(self.session_history)
+        self.shell.history = self.session_history
+        self.active_project = project
+        self.app_settings["active_project_id"] = project["project_id"]
+        self.app_settings["project_library_dir"] = str(self.project_manager.base_dir)
+        self.app_settings["output_dir"] = project_path
+        save_settings(self.app_settings)
+        self._saved_signature = None
+        self.analysis_manager.load_detections([], annotation_records={})
+        self._refresh_views()
+        self.shell.refresh()
+        if self._analytics_dialog is not None:
+            self._analytics_dialog.refresh()
+        self.app_status.set_ready(f"Projet actif : {project.get('name', 'Sans nom')}")
+
     def _show_dataset_studio(self):
         """Ouvre l'espace de construction et d'échange des datasets validés."""
         from fishid.ui.dataset_studio import DatasetStudioDialog
@@ -437,7 +498,7 @@ class FishIDApp(QMainWindow):
             self,
             self.duplicate_checker.output_dir,
             self.video_handler.session_prefix,
-            project=self.app_settings.get("research_project", ""),
+            project=(self.active_project or {}).get("name") or self.app_settings.get("research_project", ""),
             research_metadata={
                 "institution": self.app_settings.get("research_institution", ""),
                 "project": self.app_settings.get("research_project", ""),
@@ -495,10 +556,20 @@ class FishIDApp(QMainWindow):
     def _change_output_dir(self):
         path = QFileDialog.getExistingDirectory(self, "Choisir le dossier de sortie")
         if path:
+            self.video_handler.new_session()
             self.duplicate_checker.set_output_dir(path)
             self.annotation_store = AnnotationStore(path)
+            self.session_history = SessionHistory(base_path=path)
+            self.video_handler.session_history = self.session_history
+            self.history_handler = HistoryHandler(self.session_history)
+            self.shell.history = self.session_history
+            self.active_project = None
+            self.app_settings.pop("active_project_id", None)
             self.app_settings["output_dir"] = path
             save_settings(self.app_settings)
+            self.analysis_manager.load_detections([], annotation_records={})
+            self._refresh_views()
+            self.shell.refresh()
             self.app_status.set_ready(f"📁 Dossier de sortie modifié : {path}")
 
     def _on_load_image_folder(self):
