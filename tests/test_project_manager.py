@@ -110,6 +110,21 @@ class ProjectManagerTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.manager.restore_project_archive(archive_path)
 
+
+    def test_inspect_resources_distinguishes_missing_files_from_session_references(self):
+        project = self.manager.create_project("Projet ressources")
+        existing = Path(self.temporary.name) / "dataset.zip"
+        existing.write_text("archive", encoding="utf-8")
+        self.manager.register_resource(project["project_id"], "datasets", str(existing), "Dataset présent")
+        self.manager.register_resource(project["project_id"], "models", "missing/model.onnx", "Modèle absent")
+        self.manager.register_resource(project["project_id"], "sessions", "session_001", "Session")
+        result = self.manager.inspect_resources(project["project_id"])
+        statuses = {item["label"]: item["status"] for item in result["resources"]}
+        self.assertEqual(statuses["Dataset présent"], "available")
+        self.assertEqual(statuses["Modèle absent"], "missing")
+        self.assertEqual(statuses["Session"], "reference")
+        self.assertEqual(result["missing_count"], 1)
+
     def test_invalid_names_and_unknown_fields_are_rejected(self):
         with self.assertRaises(ValueError):
             self.manager.create_project("   ")

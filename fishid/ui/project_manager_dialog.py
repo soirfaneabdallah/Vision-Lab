@@ -63,6 +63,9 @@ class ProjectManagerDialog(QDialog):
         self.archive_button = QPushButton("Archiver")
         self.archive_button.clicked.connect(self._archive)
         actions.addWidget(self.archive_button)
+        self.check_resources_button = QPushButton("Vérifier les ressources")
+        self.check_resources_button.clicked.connect(self._check_resources)
+        actions.addWidget(self.check_resources_button)
         self.restore_button = QPushButton("Restaurer une archive")
         self.restore_button.clicked.connect(self._restore_archive)
         actions.addWidget(self.restore_button)
@@ -114,6 +117,7 @@ class ProjectManagerDialog(QDialog):
         selected = self._selected_id()
         self.rename_button.setEnabled(bool(selected))
         self.archive_button.setEnabled(bool(selected))
+        self.check_resources_button.setEnabled(bool(selected))
         self.activate_button.setEnabled(bool(selected))
 
     def _create(self):
@@ -167,6 +171,37 @@ class ProjectManagerDialog(QDialog):
             QMessageBox.warning(self, "Archivage impossible", str(exc))
             return
         QMessageBox.information(self, "Archive créée", f"Archive enregistrée :\n{archive}")
+
+
+    def _check_resources(self):
+        project_id = self._selected_id()
+        if not project_id:
+            return
+        try:
+            result = self.manager.inspect_resources(project_id)
+        except (OSError, ValueError, TypeError) as exc:
+            QMessageBox.warning(self, "Vérification impossible", str(exc))
+            return
+        lines = [
+            f"Projet : {result['project_name']}",
+            f"Ressources vérifiées : {result['checked_count']}",
+            f"Chemins manquants : {result['missing_count']}",
+            f"Références invalides : {result['invalid_count']}",
+            "",
+        ]
+        for item in result["resources"]:
+            status = {
+                "available": "Disponible",
+                "missing": "MANQUANT",
+                "reference": "Référence de session",
+                "invalid": "INVALIDE",
+            }.get(item["status"], item["status"])
+            lines.append(f"[{status}] {item['label']} — {item['path']}")
+        message = "\n".join(lines)
+        if result["missing_count"] or result["invalid_count"]:
+            QMessageBox.warning(self, "Ressources du projet", message)
+        else:
+            QMessageBox.information(self, "Ressources du projet", message or "Aucune ressource référencée.")
 
     def _restore_archive(self):
         archive_path, _ = QFileDialog.getOpenFileName(

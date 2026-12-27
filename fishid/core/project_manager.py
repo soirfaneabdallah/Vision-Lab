@@ -191,6 +191,47 @@ class ProjectManager:
         resources[category] = entries
         return self.update_project(project_id, resources=resources)
 
+
+    def inspect_resources(self, project_id: str) -> dict[str, Any]:
+        """Vérifie les chemins externes référencés sans modifier le projet."""
+        project = self.open_project(project_id)
+        results = []
+        for category in ("datasets", "sessions", "models", "sources"):
+            entries = (project.get("resources") or {}).get(category, [])
+            if not isinstance(entries, list):
+                continue
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                raw_path = str(entry.get("path") or "").strip()
+                if not raw_path:
+                    status, resolved = "invalid", ""
+                elif category == "sessions":
+                    # Une session est un identifiant de journal, pas un chemin de fichier.
+                    status, resolved = "reference", raw_path
+                else:
+                    expanded = os.path.expandvars(os.path.expanduser(raw_path))
+                    candidate = Path(expanded)
+                    if not candidate.is_absolute():
+                        candidate = Path(project["path"]) / candidate
+                    resolved = str(candidate.resolve())
+                    status = "available" if candidate.exists() else "missing"
+                results.append({
+                    "category": category,
+                    "label": str(entry.get("label") or raw_path or "Ressource sans nom"),
+                    "path": raw_path,
+                    "resolved_path": resolved,
+                    "status": status,
+                })
+        return {
+            "project_id": str(project_id),
+            "project_name": project.get("name", ""),
+            "resources": results,
+            "checked_count": len(results),
+            "missing_count": sum(item["status"] == "missing" for item in results),
+            "invalid_count": sum(item["status"] == "invalid" for item in results),
+        }
+
     def archive_project(self, project_id: str) -> str:
         project_path = self._project_path(project_id)
         if not project_path.is_dir():
