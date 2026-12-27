@@ -13,6 +13,8 @@ import cv2
 import numpy as np
 import pandas as pd
 
+from fishid.core.dataset_builder import _safe_name
+
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
@@ -61,9 +63,14 @@ def evaluate_classification_dataset(
     if not split_dir.is_dir():
         raise ValueError("La partition test est absente du dataset.")
     samples = []
+    class_mapping = {
+        _safe_name(name): str(name)
+        for name in manifest.get("classes", [])
+    }
     for class_dir in sorted(path for path in split_dir.iterdir() if path.is_dir()):
+        true_label = class_mapping.get(class_dir.name, class_dir.name)
         for image_path in sorted(path for path in class_dir.rglob("*") if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES):
-            samples.append((class_dir.name, image_path))
+            samples.append((true_label, image_path))
     if not samples:
         raise ValueError("Aucune image exploitable n'a été trouvée dans la partition test.")
 
