@@ -5,7 +5,8 @@ import hashlib
 import json
 import math
 import time
-from pathlib import Path
+import hashlib
+from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 
 import cv2
@@ -41,6 +42,19 @@ def evaluate_classification_dataset(
         raise ValueError("Le manifeste n'est pas un paquet Vision Lab.")
     if manifest.get("task") != "classification":
         raise ValueError("Le benchmark de classification exige un dataset de classification.")
+    hashes = manifest.get("files_sha256")
+    if not isinstance(hashes, dict) or not hashes:
+        raise ValueError("Le manifeste ne contient pas de sommes de contrôle pour vérifier le dataset.")
+    for relative, expected in hashes.items():
+        member = PurePosixPath(str(relative))
+        if member.is_absolute() or ".." in member.parts or "\\" in str(relative):
+            raise ValueError("Le manifeste contient un chemin de fichier dangereux.")
+        file_path = (root / Path(*member.parts)).resolve()
+        if root not in file_path.parents or not file_path.is_file():
+            raise ValueError(f"Fichier manquant ou chemin invalide dans le dataset : {relative}")
+        digest = hashlib.sha256(file_path.read_bytes()).hexdigest()
+        if digest != str(expected):
+            raise ValueError(f"Somme de contrôle incorrecte pour le fichier : {relative}")
     if split != "test":
         raise ValueError("Le benchmark reproductible utilise exclusivement la partition test.")
     split_dir = root / "images" / split

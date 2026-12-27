@@ -20,8 +20,17 @@ class ModelBenchmarkTests(unittest.TestCase):
             "format": "vision-lab-dataset", "format_version": 1,
             "task": "classification", "dataset_name": "Dataset test",
         }), encoding="utf-8")
-        Image.fromarray(np.full((16, 16, 3), 20, dtype=np.uint8)).save(self.root / "images" / "test" / "Poisson" / "a.png")
-        Image.fromarray(np.full((16, 16, 3), 200, dtype=np.uint8)).save(self.root / "images" / "test" / "Corail" / "b.png")
+        first = self.root / "images" / "test" / "Poisson" / "a.png"
+        second = self.root / "images" / "test" / "Corail" / "b.png"
+        Image.fromarray(np.full((16, 16, 3), 20, dtype=np.uint8)).save(first)
+        Image.fromarray(np.full((16, 16, 3), 200, dtype=np.uint8)).save(second)
+        import hashlib
+        manifest = json.loads((self.root / "manifest.json").read_text(encoding="utf-8"))
+        manifest["files_sha256"] = {
+            "images/test/Poisson/a.png": hashlib.sha256(first.read_bytes()).hexdigest(),
+            "images/test/Corail/b.png": hashlib.sha256(second.read_bytes()).hexdigest(),
+        }
+        (self.root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     def tearDown(self):
         self.temporary.cleanup()
@@ -51,6 +60,12 @@ class ModelBenchmarkTests(unittest.TestCase):
         (self.root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "dataset de classification"):
             evaluate_classification_dataset(self.root, predictor)
+
+    def test_rejects_modified_test_images(self):
+        image = self.root / "images" / "test" / "Poisson" / "a.png"
+        image.write_bytes(b"modified")
+        with self.assertRaisesRegex(ValueError, "Somme de contrôle incorrecte"):
+            evaluate_classification_dataset(self.root, lambda image: {"class_name": "Poisson"})
 
     def test_rejects_missing_predictions(self):
         result = evaluate_classification_dataset(self.root, lambda image: None)
