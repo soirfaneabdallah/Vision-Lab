@@ -20,6 +20,7 @@ class AnnotationStore:
         self.labels_dir = self.root / "labels"
         self.classes_dir = self.root / "classes"
         self.records_path = self.root / "annotations.json"
+        self.history_path = self.root / "history.json"
         self.class_map_path = self.root / "classes.json"
 
     @staticmethod
@@ -90,13 +91,8 @@ class AnnotationStore:
         records = self._read_json(self.records_path, {})
         if not isinstance(records, dict):
             raise ValueError("La bibliothèque d'annotations possède un format invalide.")
-        previous = records.get(annotation_id, {})
-        old_crop = previous.get("class_crop_path")
-        if old_crop:
-            try:
-                Path(old_crop).unlink(missing_ok=True)
-            except OSError:
-                pass
+        previous = records.get(annotation_id)
+        revision = int((previous or {}).get("revision", 0)) + 1
 
         status = str(annotation.get("status") or (
             "corrected" if annotation.get("source") == "prediction" else "missed_detection"
@@ -108,6 +104,7 @@ class AnnotationStore:
         coords = [round(x1, 3), round(y1, 3), round(x2, 3), round(y2, 3)]
         record = {
             "annotation_id": annotation_id,
+            "revision": revision,
             "prediction_id": annotation.get("prediction_id") or annotation_id,
             "session_prefix": session,
             "frame_idx": frame_idx,
@@ -126,17 +123,32 @@ class AnnotationStore:
             "reviewed_at": datetime.now(timezone.utc).isoformat(),
         }
 
-        class_dir = self.classes_dir / _safe(label)
-        class_dir.mkdir(parents=True, exist_ok=True)
-        crop_path = class_dir / f"{session}_{frame_name}_{_safe(annotation_id)}.jpg"
-        crop = frame[int(y1):int(y2), int(x1):int(x2)]
-        if crop.size == 0 or not cv2.imwrite(
-            str(crop_path), crop, [cv2.IMWRITE_JPEG_QUALITY, 95]
-        ):
-            raise OSError(f"Impossible d'enregistrer le recadrage : {crop_path}")
-        record["class_crop_path"] = str(crop_path.resolve())
+        # Les faux positifs et suppressions restent dans le journal de revue,
+        # mais ne deviennent jamais des exemples positifs pour l'entraînement.
+        if status not in {"false_positive", "deleted"}:
+            class_dir = self.classes_dir / _safe(label)
+            class_dir.mkdir(parents=True, exist_ok=True)
+            crop_path = class_dir / (
+                f"{session}_{frame_name}_{_safe(annotation_id)}_r{revision:06d}.jpg"
+            )
+            crop = frame[int(y1):int(y2), int(x1):int(x2)]
+            if crop.size == 0 or not cv2.imwrite(
+                str(crop_path), crop, [cv2.IMWRITE_JPEG_QUALITY, 95]
+            ):
+                raise OSError(f"Impossible d'enregistrer le recadrage : {crop_path}")
+            record["class_crop_path"] = str(crop_path.resolve())
+        else:
+            record["class_crop_path"] = None
+
         records[annotation_id] = record
         self._atomic_json(self.records_path, records)
+        self._append_history(
+            annotation_id=annotation_id,
+            action=(status if status in {"false_positive", "deleted"}
+                    else ("created" if previous is None else "updated")),
+            before=previous,
+            after=record,
+        )
 
         frame_records = {
             key: value for key, value in records.items()
@@ -152,6 +164,8 @@ class AnnotationStore:
         for item in sorted(frame_records.values(), key=lambda value: str(value.get("annotation_id", ""))):
             human = item.get("human_annotation") or {}
             name, box = str(human.get("class_name") or ""), human.get("bbox") or []
+            if human.get("status") in {"false_positive", "deleted"}:
+                continue
             if name not in class_ids or len(box) != 4:
                 continue
             ax1, ay1, ax2, ay2 = map(float, box)
@@ -162,6 +176,35 @@ class AnnotationStore:
             "\n".join(lines) + ("\n" if lines else ""), encoding="utf-8"
         )
         return record
+
+    def _append_history(self, *, annotation_id: str, action: str,
+                        before: dict | None, after: dict) -> None:
+        """Ajoute un événement immuable avec les états avant/après de l'annotation."""
+        history = self._read_json(self.history_path, [])
+        if not isinstance(history, list):
+            raise ValueError("Le journal des annotations possède un format invalide.")
+        history.append({
+            "event_id": uuid.uuid4().hex,
+            "annotation_id": str(annotation_id),
+            "revision": int(after.get("revision", 1)),
+            "action": str(action),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "before": before,
+            "after": after,
+        })
+        self._atomic_json(self.history_path, history)
+
+    def load_history(self, annotation_id: str | None = None) -> list:
+        """Retourne le journal complet ou les révisions d'une annotation."""
+        history = self._read_json(self.history_path, [])
+        if not isinstance(history, list):
+            raise ValueError("Le journal des annotations possède un format invalide.")
+        if annotation_id is None:
+            return history
+        target = str(annotation_id)
+        return [event for event in history
+                if isinstance(event, dict)
+                and str(event.get("annotation_id")) == target]
 
     def load_records(self) -> dict:
         records = self._read_json(self.records_path, {})

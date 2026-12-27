@@ -45,5 +45,77 @@ class AnnotationStoreTests(unittest.TestCase):
             self.assertEqual(record["human_annotation"]["class_name"], "Déchet")
             self.assertEqual(len(store.load_records()), 1)
 
+
+    def test_annotation_revisions_are_kept_in_history(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            frame = np.zeros((60, 80, 3), dtype=np.uint8)
+            store = AnnotationStore(temporary)
+            base = {
+                "id": "prediction:history",
+                "label": "Poisson",
+                "human_label": "Poisson",
+                "source": "prediction",
+                "model_prediction": {"class_name": "Poisson", "confidence": 0.9},
+            }
+            first = store.save(
+                session_prefix="s", frame_idx=2, timestamp_ms=200,
+                frame=frame, annotation={**base, "bbox": [5, 5, 30, 30]},
+            )
+            second = store.save(
+                session_prefix="s", frame_idx=2, timestamp_ms=200,
+                frame=frame, annotation={**base, "bbox": [8, 7, 36, 34], "status": "box_error"},
+            )
+            history = store.load_history("prediction:history")
+            self.assertEqual(len(history), 2)
+            self.assertEqual([event["action"] for event in history], ["created", "updated"])
+            self.assertEqual(history[0]["after"]["bbox"], [5.0, 5.0, 30.0, 30.0])
+            self.assertEqual(history[1]["before"]["bbox"], [5.0, 5.0, 30.0, 30.0])
+            self.assertEqual(history[1]["after"]["bbox"], [8.0, 7.0, 36.0, 34.0])
+            self.assertEqual(second["revision"], 2)
+            self.assertNotEqual(first["class_crop_path"], second["class_crop_path"])
+            self.assertTrue(Path(first["class_crop_path"]).is_file())
+
+    def test_false_positive_is_archived_but_excluded_from_yolo_training(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            frame = np.zeros((60, 80, 3), dtype=np.uint8)
+            store = AnnotationStore(temporary)
+            record = store.save(
+                session_prefix="s", frame_idx=3, timestamp_ms=300,
+                frame=frame, annotation={
+                    "id": "prediction:false-positive",
+                    "bbox": [5, 5, 30, 30],
+                    "label": "Poisson",
+                    "source": "prediction",
+                    "status": "false_positive",
+                    "model_prediction": {"class_name": "Poisson", "confidence": 0.9},
+                },
+            )
+            self.assertIsNone(record["class_crop_path"])
+            self.assertEqual(store.load_records()["prediction:false-positive"]["human_annotation"]["status"], "false_positive")
+            yolo = store.labels_dir / "s" / "frame_00000003.txt"
+            self.assertEqual(yolo.read_text(encoding="utf-8"), "")
+            history = store.load_history("prediction:false-positive")
+            self.assertEqual(len(history), 1)
+            self.assertEqual(history[0]["action"], "false_positive")
+
+    def test_deleted_manual_annotation_is_archived_but_not_exported(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            frame = np.zeros((60, 80, 3), dtype=np.uint8)
+            store = AnnotationStore(temporary)
+            record = store.save(
+                session_prefix="s", frame_idx=4, timestamp_ms=400,
+                frame=frame, annotation={
+                    "id": "manual:deleted",
+                    "bbox": [5, 5, 30, 30],
+                    "label": "Déchet",
+                    "source": "human",
+                    "status": "deleted",
+                },
+            )
+            self.assertIsNone(record["class_crop_path"])
+            yolo = store.labels_dir / "s" / "frame_00000004.txt"
+            self.assertEqual(yolo.read_text(encoding="utf-8"), "")
+            self.assertEqual(store.load_history("manual:deleted")[0]["action"], "deleted")
+
 if __name__ == "__main__":
     unittest.main()
