@@ -82,6 +82,20 @@ class AnnotationOverlayTests(unittest.TestCase):
         )
         self.assertEqual(overlays, [current])
 
+
+    def test_malformed_persisted_annotation_is_ignored_safely(self):
+        records = {
+            "bad": {
+                "session_prefix": "session-1", "frame_idx": 2,
+                "human_annotation": {"class_name": "Poisson", "bbox": "invalid"},
+            }
+        }
+        overlays = build_frame_overlays(
+            detections=[], annotation_records=records,
+            session_prefix="session-1", frame_idx=2,
+        )
+        self.assertEqual(overlays, [])
+
     def test_manual_missed_detection_is_shown_without_model_prediction(self):
         records = {
             "manual": {

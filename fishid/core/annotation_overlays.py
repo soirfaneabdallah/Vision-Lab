@@ -39,7 +39,7 @@ def build_frame_overlays(
         if status in {"false_positive", "deleted"}:
             continue
         bbox = human.get("bbox") or record.get("bbox") or []
-        if len(bbox) != 4:
+        if not isinstance(bbox, (list, tuple)) or len(bbox) != 4:
             continue
         try:
             bbox = [float(value) for value in bbox]
@@ -55,6 +55,12 @@ def build_frame_overlays(
             confidence = float(model.get("confidence", 0.0) or 0.0)
         except (TypeError, ValueError, OverflowError):
             confidence = 0.0
+        def safe_int(value):
+            try:
+                return int(value or 0)
+            except (TypeError, ValueError, OverflowError):
+                return 0
+
         records.append({
             "id": str(record.get("annotation_id") or key),
             "annotation_id": str(record.get("annotation_id") or key),
@@ -66,9 +72,9 @@ def build_frame_overlays(
             "confidence": confidence,
             "class_id": model.get("class_id", -1),
             "frame_idx": frame,
-            "timestamp_ms": int(record.get("timestamp_ms", 0) or 0),
-            "frame_width": int(record.get("frame_width", 0) or 0),
-            "frame_height": int(record.get("frame_height", 0) or 0),
+            "timestamp_ms": safe_int(record.get("timestamp_ms", 0)),
+            "frame_width": safe_int(record.get("frame_width", 0)),
+            "frame_height": safe_int(record.get("frame_height", 0)),
             "source_image_path": str(record.get("source_image_path") or ""),
             "source": "human",
             "status": status,
