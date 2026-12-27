@@ -1073,9 +1073,9 @@ class ViewerWidget(QWidget):
         bar.setContentsMargins(8, 5, 8, 5)
         bar.setSpacing(5)
 
-        self.btn_zoom_out = self._button("−", "Réduire le zoom")
-        self.btn_zoom_in = self._button("+", "Augmenter le zoom")
-        self.btn_fit = self._button("Ajuster", "Adapter l'image à la fenêtre")
+        self.btn_zoom_out = self._button("−", "Réduire le zoom (Ctrl + −)")
+        self.btn_zoom_in = self._button("+", "Augmenter le zoom (Ctrl + +)")
+        self.btn_fit = self._button("Ajuster", "Adapter l'image à la fenêtre (Ctrl + 0)")
         self.btn_one_to_one = self._button(
             "Taille réelle",
             "Afficher les pixels à leur taille native (1 pixel image = 1 pixel écran)",
@@ -1133,8 +1133,8 @@ class ViewerWidget(QWidget):
             "Vider écran",
             "Mettre la lecture en pause et vider l'écran sans fermer la source vidéo",
         )
-        self.btn_capture = self._button("Capture", "Capturer la frame courante")
-        self.btn_fullscreen = self._button("Plein écran", "Basculer en plein écran")
+        self.btn_capture = self._button("Capture", "Capturer la frame courante (Ctrl + Maj + C)")
+        self.btn_fullscreen = self._button("Plein écran", "Basculer en plein écran (F11)")
 
         # Ordre de lecture : zoom, annotation, historique et actions d'écran.
         for control in (
@@ -1759,10 +1759,13 @@ class ViewerWidget(QWidget):
             delete_action.triggered.connect(self._delete_selected_annotation)
 
         menu.addSeparator()
+        if callable(getattr(window, "_stop_processing", None)):
+            stop_action = menu.addAction("Arrêter le traitement\tCtrl + Maj + S")
+            stop_action.triggered.connect(window._stop_processing)
         capture_action = menu.addAction("Capturer l'image courante")
         capture_action.setText("Capturer l'image courante\tCtrl + Maj + C")
         capture_action.triggered.connect(self.capture_requested.emit)
-        reset_action = menu.addAction("Vider l'écran")
+        reset_action = menu.addAction("Vider l'écran\tCtrl + Maj + R")
         reset_action.triggered.connect(self.reset_screen_requested.emit)
         menu.exec(self.mapToGlobal(pos))
 
