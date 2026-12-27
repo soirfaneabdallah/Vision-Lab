@@ -699,13 +699,34 @@ class _VideoCanvas(QWidget):
         painter.fillRect(self.rect(), background)
 
         if not self.has_frame:
+            # L'état d'attente reste visible uniquement lorsqu'aucune frame
+            # n'est affichée. Dès qu'une vidéo fournit une image, ce badge
+            # disparaît pour ne pas masquer inutilement le contenu.
+            waiting_font = QFont(self.font())
+            waiting_font.setPointSize(8)
+            waiting_font.setWeight(QFont.DemiBold)
+            painter.setFont(waiting_font)
+            waiting_metrics = QFontMetrics(waiting_font)
+            waiting_text = "●  EN ATTENTE"
+            waiting_width = waiting_metrics.horizontalAdvance(waiting_text) + 22
+            waiting_rect = self.rect().adjusted(14, 14, -14, -14)
+            waiting_rect.setWidth(min(waiting_width, max(0, self.width() - 28)))
+            waiting_rect.setHeight(29)
+            waiting_background = palette.color(QPalette.Window)
+            waiting_background.setAlpha(226)
+            painter.setPen(QPen(palette.color(QPalette.Mid), 1))
+            painter.setBrush(waiting_background)
+            painter.drawRoundedRect(waiting_rect, 7, 7)
+            painter.setPen(palette.color(QPalette.WindowText))
+            painter.drawText(waiting_rect, Qt.AlignCenter, waiting_text)
+
             painter.setPen(muted_color)
             title_font = QFont(self.font())
             title_font.setPointSize(max(10, min(13, title_font.pointSize() + 1)))
             title_font.setWeight(QFont.DemiBold)
             painter.setFont(title_font)
             painter.drawText(
-                self.rect().adjusted(20, 20, -20, -20),
+                self.rect().adjusted(20, 48, -20, -20),
                 Qt.AlignCenter | Qt.TextWordWrap,
                 self._empty_message,
             )
@@ -726,32 +747,34 @@ class _VideoCanvas(QWidget):
 
         self._draw_annotation_overlays(painter, scale, origin)
 
-        # Le bandeau est basé sur la palette du thème, et non sur des couleurs fixes.
-        status_font = QFont(self.font())
-        status_font.setPointSize(8)
-        status_font.setWeight(QFont.DemiBold)
-        painter.setFont(status_font)
-        metrics = QFontMetrics(status_font)
-        status_text = f"●  {self._source_label}"
-        badge_width = min(self.width() - 28, max(112, metrics.horizontalAdvance(status_text) + 22))
-        badge_rect = self.rect().adjusted(14, 14, -14, -14)
-        badge_rect.setWidth(int(badge_width))
-        badge_rect.setHeight(29)
+        # « EN ATTENTE » est réservé à l'écran vide ; les autres états
+        # informatifs restent affichés sur la vidéo.
+        if self._source_label != "EN ATTENTE":
+            status_font = QFont(self.font())
+            status_font.setPointSize(8)
+            status_font.setWeight(QFont.DemiBold)
+            painter.setFont(status_font)
+            metrics = QFontMetrics(status_font)
+            status_text = f"●  {self._source_label}"
+            badge_width = min(self.width() - 28, max(112, metrics.horizontalAdvance(status_text) + 22))
+            badge_rect = self.rect().adjusted(14, 14, -14, -14)
+            badge_rect.setWidth(int(badge_width))
+            badge_rect.setHeight(29)
 
-        badge_background = palette.color(QPalette.Window)
-        badge_background.setAlpha(226)
-        badge_border = palette.color(QPalette.Mid)
-        badge_border.setAlpha(190)
-        painter.setPen(QPen(badge_border, 1))
-        painter.setBrush(badge_background)
-        painter.drawRoundedRect(badge_rect, 7, 7)
+            badge_background = palette.color(QPalette.Window)
+            badge_background.setAlpha(226)
+            badge_border = palette.color(QPalette.Mid)
+            badge_border.setAlpha(190)
+            painter.setPen(QPen(badge_border, 1))
+            painter.setBrush(badge_background)
+            painter.drawRoundedRect(badge_rect, 7, 7)
 
-        painter.setPen(palette.color(QPalette.WindowText))
-        painter.drawText(
-            badge_rect.adjusted(10, 0, -6, 0),
-            Qt.AlignVCenter | Qt.AlignLeft,
-            status_text,
-        )
+            painter.setPen(palette.color(QPalette.WindowText))
+            painter.drawText(
+                badge_rect.adjusted(10, 0, -6, 0),
+                Qt.AlignVCenter | Qt.AlignLeft,
+                status_text,
+            )
 
         if self._fps_label:
             fps_metrics = QFontMetrics(status_font)
@@ -1060,7 +1083,7 @@ class ViewerWidget(QWidget):
         )
         self.zoom_label = QLabel("100 %")
         self.zoom_label.setObjectName("viewerZoomLabel")
-        self.zoom_label.setMinimumWidth(48)
+        self.zoom_label.setFixedWidth(56)
         self.zoom_label.setAlignment(Qt.AlignCenter)
 
         self.zoom_slider = QSlider(Qt.Horizontal)
@@ -1070,8 +1093,9 @@ class ViewerWidget(QWidget):
             int(round(_VideoCanvas.MAX_ZOOM * 100)),
         )
         self.zoom_slider.setValue(100)
-        self.zoom_slider.setMinimumWidth(90)
-        self.zoom_slider.setFixedWidth(135)
+        # Largeur maîtrisée pour éviter le chevauchement avec le pourcentage.
+        self.zoom_slider.setMinimumWidth(80)
+        self.zoom_slider.setFixedWidth(100)
         self.zoom_slider.setToolTip("Zoom de 10 % à 500 % par rapport à l'ajustement")
 
         self.btn_annotate = self._button("Dessiner", "Créer une nouvelle annotation en dessinant un rectangle")
