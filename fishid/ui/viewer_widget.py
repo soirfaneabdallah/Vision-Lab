@@ -1068,9 +1068,13 @@ class ViewerWidget(QWidget):
         self.toolbar.setAutoFillBackground(True)
         self.toolbar.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
-        bar = QHBoxLayout(self.toolbar)
-        bar.setContentsMargins(10, 7, 10, 7)
-        bar.setSpacing(7)
+        toolbar_layout = QVBoxLayout(self.toolbar)
+        toolbar_layout.setContentsMargins(8, 6, 8, 6)
+        toolbar_layout.setSpacing(4)
+        zoom_bar = QHBoxLayout()
+        zoom_bar.setSpacing(6)
+        action_bar = QHBoxLayout()
+        action_bar.setSpacing(6)
 
         self.btn_zoom_out = self._button("−", "Réduire le zoom")
         self.btn_zoom_in = self._button("+", "Augmenter le zoom")
@@ -1098,7 +1102,7 @@ class ViewerWidget(QWidget):
 
         self.btn_annotate = self._button("Dessiner", "Créer une nouvelle annotation en dessinant un rectangle")
         self.btn_session_history = self._button(
-            "Historique global",
+            "Historique",
             "Consulter les annotations de la session, y compris les boîtes supprimées",
         )
         self.btn_annotate.setCheckable(True)
@@ -1128,24 +1132,29 @@ class ViewerWidget(QWidget):
         self.btn_redo_annotation = self._button("Rétablir", "Rétablir une correction précédemment annulée")
         self.btn_redo_annotation.setEnabled(False)
         self.btn_reset_screen = self._button(
-            "Réinitialiser",
+            "Vider écran",
             "Mettre la lecture en pause et vider l'écran sans fermer la source vidéo",
         )
         self.btn_capture = self._button("Capture", "Capturer la frame courante")
         self.btn_fullscreen = self._button("Plein écran", "Basculer en plein écran")
 
-        bar.addWidget(self.btn_zoom_out)
-        bar.addWidget(self.btn_zoom_in)
-        bar.addWidget(self.zoom_slider, 1)
-        bar.addWidget(self.zoom_label)
-        bar.addWidget(self.btn_fit)
-        bar.addWidget(self.btn_one_to_one)
-        bar.addStretch(1)
-        bar.addWidget(self.btn_annotate)
-        bar.addWidget(self.btn_session_history)
-        bar.addWidget(self.btn_reset_screen)
-        bar.addWidget(self.btn_capture)
-        bar.addWidget(self.btn_fullscreen)
+        # Première rangée : réglage du zoom, avec un curseur extensible.
+        zoom_bar.addWidget(self.btn_zoom_out)
+        zoom_bar.addWidget(self.btn_zoom_in)
+        zoom_bar.addWidget(self.zoom_slider, 1)
+        zoom_bar.addWidget(self.zoom_label)
+        zoom_bar.addWidget(self.btn_fit)
+        zoom_bar.addWidget(self.btn_one_to_one)
+
+        # Deuxième rangée : actions du visualiseur, sans chevauchement.
+        action_bar.addStretch(1)
+        action_bar.addWidget(self.btn_annotate)
+        action_bar.addWidget(self.btn_session_history)
+        action_bar.addWidget(self.btn_reset_screen)
+        action_bar.addWidget(self.btn_capture)
+        action_bar.addWidget(self.btn_fullscreen)
+        toolbar_layout.addLayout(zoom_bar)
+        toolbar_layout.addLayout(action_bar)
         root.addWidget(self.toolbar)
 
         # L'éditeur de classe est séparé de la barre principale : il n'apparaît
@@ -1200,8 +1209,8 @@ class ViewerWidget(QWidget):
 
         self.setContextMenuPolicy(Qt.CustomContextMenu)
         self.customContextMenuRequested.connect(self._show_context_menu)
-        # Le canvas occupe presque toute la surface : son menu contextuel
-        # doit lui aussi proposer le tableau de bord au clic droit.
+        # Le canvas dispose d'un menu contextuel limité aux bascules sans
+        # commande dédiée dans la barre du visualiseur.
         self.canvas.setContextMenuPolicy(Qt.CustomContextMenu)
         self.canvas.customContextMenuRequested.connect(
             lambda pos: self._show_context_menu(self.canvas.mapTo(self, pos))
