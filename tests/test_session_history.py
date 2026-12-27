@@ -29,6 +29,17 @@ class SessionHistoryTests(unittest.TestCase):
         self.assertEqual(entries[0]["source_session_id"], "source-session-1")
         self.assertEqual(entries[0]["images_dir"], first["images_dir"])
 
+    def test_explicit_analysis_mode_is_saved_and_normalized(self):
+        fish = self.history.add_session(
+            "fish.mp4", {"total": 1}, {}, mode="fish"
+        )
+        waste = self.history.add_session(
+            "waste.mp4", {"total": 2}, {}, mode="Déchets"
+        )
+
+        self.assertEqual(fish["mode"], "fish")
+        self.assertEqual(waste["mode"], "waste")
+
     def test_legacy_sessions_without_source_id_remain_append_only(self):
         self.history.add_session("old-a.mp4", {"total": 1}, {})
         self.history.add_session("old-b.mp4", {"total": 2}, {})
