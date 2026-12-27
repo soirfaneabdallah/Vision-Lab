@@ -370,6 +370,8 @@ class _VideoCanvas(QWidget):
             return []
         hits = []
         for index in range(len(self._annotation_boxes) - 1, -1, -1):
+            if self._annotation_boxes[index].get("status") in {"deleted", "false_positive"}:
+                continue
             bbox = self._annotation_boxes[index].get("bbox", [])
             if len(bbox) != 4:
                 continue
@@ -406,6 +408,8 @@ class _VideoCanvas(QWidget):
         """Détecte les poignées en pixels écran, y compris sur les bords de l'image."""
         index = self._selected_annotation if index is None else index
         if not (0 <= index < len(self._annotation_boxes)):
+            return None
+        if self._annotation_boxes[index].get("status") in {"deleted", "false_positive"}:
             return None
         scale = self._fit_scale() * self._zoom
         if scale <= 0:
@@ -465,16 +469,17 @@ class _VideoCanvas(QWidget):
         index = self._selected_annotation
         if not (0 <= index < len(self._annotation_boxes)):
             return False
-        item = dict(self._annotation_boxes[index])
+        item = self._annotation_boxes[index]
+        if item.get("status") in {"deleted", "false_positive"}:
+            return False
         item["status"] = "false_positive" if item.get("source") == "prediction" else "deleted"
-        self._annotation_boxes.pop(index)
-        self._selected_annotation = -1
+        self._selected_annotation = index
         self._drag_action = None
         self._drag_handle = None
         self._drag_origin = None
         self._drag_original_bbox = None
-        self.annotation_selected.emit(-1)
-        self.annotation_updated.emit(item)
+        self.annotation_selected.emit(index)
+        self.annotation_updated.emit(dict(item))
         self.update()
         return True
 
@@ -482,6 +487,8 @@ class _VideoCanvas(QWidget):
         painter.save()
         painter.setClipRect(self.rect())
         for index, item in enumerate(self._annotation_boxes):
+            if item.get("status") in {"deleted", "false_positive"}:
+                continue
             x1, y1, x2, y2 = item["bbox"]
             rect = QRectF(
                 origin.x() + min(x1, x2) * scale,
@@ -1299,11 +1306,13 @@ class ViewerWidget(QWidget):
             return
         self._selected_annotation_index = index
         item = boxes[index]
+        status = str(item.get("status") or "")
+        inactive = status in {"deleted", "false_positive"}
         current = str(item.get("human_label") or item.get("label") or "")
         self.class_editor.setCurrentText(current)
-        self.class_editor.setEnabled(True)
-        self.btn_apply_class.setEnabled(True)
-        self.btn_delete_annotation.setEnabled(True)
+        self.class_editor.setEnabled(not inactive)
+        self.btn_apply_class.setEnabled(not inactive)
+        self.btn_delete_annotation.setEnabled(not inactive)
         has_identity = bool(item.get("id") or item.get("prediction_id"))
         self.btn_annotation_history.setEnabled(has_identity)
         self.btn_undo_annotation.setEnabled(has_identity)
@@ -1312,6 +1321,10 @@ class ViewerWidget(QWidget):
         source_label = str(model.get("class_name") or item.get("original_label") or item.get("label") or "")
         confidence = model.get("confidence", item.get("confidence"))
         source_kind = "Annotation manuelle" if item.get("source") == "human" else "Prédiction initiale"
+        if status == "deleted":
+            source_kind = "Annotation supprimée"
+        elif status == "false_positive":
+            source_kind = "Faux positif rejeté"
         confidence_text = f" · confiance {float(confidence):.0%}" if confidence is not None and item.get("source") != "human" else ""
         self.annotation_selection_label.setText(f"{source_kind} : {source_label}{confidence_text}")
         self.class_editor.setToolTip(f"{source_kind} : {source_label}. Choisissez une classe ou saisissez un libellé libre.")
@@ -1365,16 +1378,6 @@ class ViewerWidget(QWidget):
         annotation_id = str(record.get("annotation_id") or record.get("prediction_id") or "")
         human = record.get("human_annotation") or {}
         status = str(human.get("status") or "correct")
-        if status == "deleted":
-            boxes = self.canvas._annotation_boxes
-            existing_index = next((i for i, box in enumerate(boxes)
-                                   if str(box.get("id") or box.get("prediction_id") or "") == annotation_id), -1)
-            if existing_index >= 0:
-                boxes.pop(existing_index)
-            self.canvas._selected_annotation = -1
-            self.canvas.update()
-            self._select_annotation(-1)
-            return True
         restored = {
             "id": annotation_id,
             "prediction_id": str(record.get("prediction_id") or annotation_id),
