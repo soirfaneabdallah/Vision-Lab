@@ -357,10 +357,12 @@ class VideoHandler(QObject):
         try:
             if not self.video_reader_file.open_media(candidate):
                 self.current_reader = None
+                self._reset_session(check_save=False)
                 return False
             return self._reset_session(check_save=False)
         except Exception as exc:
             self.current_reader = None
+            self._reset_session(check_save=False)
             self.error_occurred.emit(f"Impossible de charger la vidéo : {exc}")
             return False
 
