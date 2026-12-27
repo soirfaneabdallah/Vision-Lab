@@ -101,7 +101,7 @@ class HelpDialog(QDialog):
             browser.setObjectName("helpTextBrowser")
             self.tabs.addTab(browser, title)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.Close, parent=self)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, parent=self)
         buttons.rejected.connect(self.reject)
         buttons.accepted.connect(self.accept)
         layout.addWidget(buttons)
