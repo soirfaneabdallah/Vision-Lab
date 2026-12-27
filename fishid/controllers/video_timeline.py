@@ -80,11 +80,15 @@ class VideoTimeline(QObject):
         if fps <= 0:
             return
         total_frames = int(getattr(self.handler.video_reader_file, "total_frames", 0) or 0)
-        current = milliseconds_to_frame(self.player.position(), fps)
+        reader = self.handler.video_reader_file
+        current = int(getattr(reader, "current_frame_idx", milliseconds_to_frame(self.player.position(), fps)))
         target = max(0, current + int(delta))
         if total_frames > 0:
             target = min(target, total_frames - 1)
-        self.seek(frame_to_milliseconds(target, fps))
+        if self.handler.seek_frame(target):
+            position_ms = frame_to_milliseconds(target, fps)
+            self.slider.setValue(position_ms)
+            self._show(position_ms)
 
     def eventFilter(self, watched, event) -> bool:
         # Un clic place la poignée sous le curseur ; Qt gère ensuite le glissement.

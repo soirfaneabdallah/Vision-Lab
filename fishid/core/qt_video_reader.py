@@ -45,6 +45,7 @@ class QtVideoReader(QObject):
         self._media_loaded     = False
         self._seeking          = False   # verrou pendant un seek
         self._last_position_ms = -1      # anti-spam des émissions
+        self._frame_capture = None       # accès frame-accurate pour l'inspection
         
         self._media_loaded = False
         # ── Connexions Qt ──
@@ -65,6 +66,7 @@ class QtVideoReader(QObject):
 
     def open_media(self, file_path: str) -> bool:
         self.stop()
+        self._release_frame_capture()
         self.video_path        = file_path
         self._media_loaded     = False
         self.current_frame_idx = 0
@@ -92,7 +94,44 @@ class QtVideoReader(QObject):
 
     def close(self):
         self.stop()
+        self._release_frame_capture()
         self.player.setSource(QUrl())
+
+    def _release_frame_capture(self):
+        capture = self._frame_capture
+        self._frame_capture = None
+        if capture is not None:
+            try:
+                capture.release()
+            except Exception:
+                pass
+
+    def seek_frame(self, frame_idx: int) -> bool:
+        """Affiche exactement la frame demandée via OpenCV et synchronise le média Qt."""
+        if not self._media_loaded:
+            return False
+        capture = self._frame_capture
+        if capture is None or not capture.isOpened():
+            return False
+        if self.total_frames <= 0:
+            return False
+        target = max(0, min(int(frame_idx), self.total_frames - 1))
+        if not capture.set(cv2.CAP_PROP_POS_FRAMES, target):
+            return False
+        success, frame = capture.read()
+        if not success or frame is None or frame.size == 0:
+            return False
+        position_ms = int(round(target * 1000.0 / max(self.fps, 1.0)))
+        self._seeking = True
+        try:
+            self.player.setPosition(position_ms)
+        finally:
+            self._seeking = False
+        self.current_frame_idx = target
+        self._last_position_ms = position_ms
+        self.progress_updated.emit(target, self.total_frames, self.fps)
+        self.frame_ready.emit(frame, target)
+        return True
 
     def seek(self, position_ms: int):
         """
@@ -132,7 +171,8 @@ class QtVideoReader(QObject):
     def _frame_from_ms(self, position_ms: int) -> int:
         if self.fps <= 0:
             return 0
-        return max(0, min(int(position_ms / 1000.0 * self.fps), self.total_frames))
+        last_index = max(0, self.total_frames - 1)
+        return max(0, min(int(position_ms / 1000.0 * self.fps), last_index))
 
     def _emit_progress(self):
         """Appelé par le timer : émet uniquement si la position a changé."""
@@ -173,11 +213,20 @@ class QtVideoReader(QObject):
     def _on_media_status(self, status: QMediaPlayer.MediaStatus):
         if status == QMediaPlayer.MediaStatus.LoadedMedia and not self._media_loaded:
             self._media_loaded     = True
-            duration_ms            = self.player.duration()
+            duration_ms = self.player.duration()
             capture = cv2.VideoCapture(self.video_path)
-            self.fps = capture.get(cv2.CAP_PROP_FPS) or 30.0
-            capture.release()
-            self.total_frames      = int(duration_ms / 1000.0 * self.fps) if duration_ms > 0 else 0
+            if capture.isOpened():
+                self._frame_capture = capture
+                self.fps = capture.get(cv2.CAP_PROP_FPS) or 30.0
+                detected_count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+            else:
+                capture.release()
+                self._frame_capture = None
+                self.fps = 30.0
+                detected_count = 0
+            self.total_frames = detected_count if detected_count > 0 else (
+                int(round(duration_ms / 1000.0 * self.fps)) if duration_ms > 0 else 0
+            )
             self.current_frame_idx = 0
             self._last_position_ms = -1
 

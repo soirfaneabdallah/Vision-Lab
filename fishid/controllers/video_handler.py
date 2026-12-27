@@ -537,6 +537,26 @@ class VideoHandler(QObject):
             _LOG.warning("Seek impossible : %s", exc)
             return False
 
+    def seek_frame(self, frame_idx: int):
+        """Navigue vers une frame exacte du fichier vidéo lorsque OpenCV le permet."""
+        if self.current_reader is not self.video_reader_file:
+            return False
+        try:
+            total = int(getattr(self.video_reader_file, "total_frames", 0) or 0)
+            target = max(0, int(frame_idx))
+            if total > 0:
+                target = min(target, total - 1)
+            self._tracker, self._segment = None, self._segment + 1
+            if self.video_reader_file.seek_frame(target):
+                self.current_frame_idx = target
+                return True
+            # Repli temporel si le backend OpenCV ne peut pas décoder cette source.
+            position_ms = int(round(target * 1000.0 / max(self.fps, 1.0)))
+            return self.seek_position_ms(position_ms, reset_tracking=False)
+        except (TypeError, ValueError, RuntimeError) as exc:
+            _LOG.warning("Navigation image par image impossible : %s", exc)
+            return False
+
     def seek_position_ms(self, position_ms: int, reset_tracking: bool = True):
         """Seek direct en millisecondes pour le lecteur de fichiers vidéo."""
         if self.current_reader is not self.video_reader_file:
