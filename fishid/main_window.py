@@ -195,6 +195,7 @@ class FishIDApp(QMainWindow):
         self.viewer.annotation_mode_changed.connect(self._on_annotation_mode_changed)
         self.viewer.annotation_created.connect(self._save_live_annotation)
         self.viewer.annotation_updated.connect(self._save_live_annotation)
+        self.viewer.annotation_history_requested.connect(self._show_annotation_history)
         self.viewer.analytics_requested.connect(self._show_analytics_dashboard)
         self._analytics_dialog = None
 
@@ -1109,6 +1110,65 @@ class FishIDApp(QMainWindow):
                 self, "Annotation non enregistrée",
                 "La boîte reste affichée, mais son image ou ses coordonnées n'ont pas pu être archivées. "
                 "Vérifiez le dossier de sortie et réessayez.",
+            )
+
+    def _show_annotation_history(self, annotation_id: str):
+        """Affiche les révisions d'une annotation et restaure celle choisie."""
+        try:
+            history = self.annotation_store.load_history(str(annotation_id))
+        except (OSError, ValueError):
+            logger.exception("Impossible de charger l'historique de l'annotation %s.", annotation_id)
+            QMessageBox.warning(self, "Historique indisponible",
+                                "Le journal de cette annotation est illisible.")
+            return
+        revisions = [event for event in history
+                     if isinstance(event, dict) and isinstance(event.get("after"), dict)]
+        if not revisions:
+            QMessageBox.information(self, "Historique",
+                                    "Aucune révision enregistrée pour cette annotation.")
+            return
+        revisions.sort(key=lambda event: int(event.get("revision", 0)), reverse=True)
+        choices = []
+        for event in revisions:
+            snapshot = event["after"]
+            human = snapshot.get("human_annotation") or {}
+            label = str(human.get("class_name") or "Sans classe")
+            bbox = human.get("bbox") or snapshot.get("bbox") or []
+            timestamp = str(event.get("timestamp") or "").replace("T", " ")[:19]
+            action = str(event.get("action") or "modification")
+            choices.append(
+                f"Révision {int(event.get('revision', 0))} · {label} · "
+                f"{action} · {timestamp} · boîte {bbox}"
+            )
+        selected, accepted = QInputDialog.getItem(
+            self, "Historique des annotations",
+            "Choisissez la révision à restaurer (une nouvelle révision sera créée) :",
+            choices, 0, False,
+        )
+        if not accepted or selected not in choices:
+            return
+        selected_event = revisions[choices.index(selected)]
+        revision = int(selected_event.get("revision", 0))
+        confirm = QMessageBox.question(
+            self, "Confirmer la restauration",
+            f"Restaurer la révision {revision} ?\n"
+            "La révision actuelle sera conservée dans l'historique.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if confirm != QMessageBox.Yes:
+            return
+        try:
+            record = self.annotation_store.restore_revision(str(annotation_id), revision)
+            self.viewer.apply_restored_annotation(record)
+            self._refresh_views()
+            self.app_status.set_ready(
+                f"Révision {revision} restaurée · nouvelle révision {record.get('revision')}"
+            )
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            logger.exception("Échec de restauration de la révision %s.", revision)
+            QMessageBox.warning(
+                self, "Restauration impossible",
+                f"La révision n'a pas pu être restaurée.\n{exc}",
             )
 
     def _on_import_image_for_annotation(self):

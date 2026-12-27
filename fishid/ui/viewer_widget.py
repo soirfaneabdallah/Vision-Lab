@@ -961,6 +961,7 @@ class ViewerWidget(QWidget):
     annotation_mode_changed = Signal(bool)
     annotation_created = Signal(dict)
     annotation_updated = Signal(dict)
+    annotation_history_requested = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1037,6 +1038,11 @@ class ViewerWidget(QWidget):
             "Retirer cette boîte de la frame et enregistrer sa suppression dans l'historique d'annotation",
         )
         self.btn_delete_annotation.setEnabled(False)
+        self.btn_annotation_history = self._button(
+            "Historique",
+            "Consulter et restaurer une ancienne révision de cette annotation",
+        )
+        self.btn_annotation_history.setEnabled(False)
         self.btn_reset_screen = self._button(
             "Réinitialiser",
             "Mettre la lecture en pause et vider l'écran sans fermer la source vidéo",
@@ -1078,6 +1084,7 @@ class ViewerWidget(QWidget):
         annotation_layout.addWidget(self.class_editor, 2)
         annotation_layout.addWidget(self.btn_apply_class)
         annotation_layout.addWidget(self.btn_delete_annotation)
+        annotation_layout.addWidget(self.btn_annotation_history)
 
         self.btn_clear_selection = self._button("Fermer", "Fermer le panneau de correction")
         annotation_layout.addWidget(self.btn_clear_selection)
@@ -1094,6 +1101,7 @@ class ViewerWidget(QWidget):
         self.btn_annotate.toggled.connect(self._set_annotation_mode)
         self.btn_apply_class.clicked.connect(self._apply_selected_class)
         self.btn_delete_annotation.clicked.connect(self._delete_selected_annotation)
+        self.btn_annotation_history.clicked.connect(self._request_annotation_history)
         self.class_editor.lineEdit().returnPressed.connect(self._apply_selected_class)
         self.btn_clear_selection.clicked.connect(self._clear_selected_annotation)
         self.btn_reset_screen.clicked.connect(self.reset_screen_requested.emit)
@@ -1265,6 +1273,7 @@ class ViewerWidget(QWidget):
             self.class_editor.setEnabled(False)
             self.btn_apply_class.setEnabled(False)
             self.btn_delete_annotation.setEnabled(False)
+            self.btn_annotation_history.setEnabled(False)
             self.annotation_panel.hide()
             self.class_editor.setToolTip("Cliquez sur une boîte de prédiction pour la corriger.")
             return
@@ -1275,6 +1284,7 @@ class ViewerWidget(QWidget):
         self.class_editor.setEnabled(True)
         self.btn_apply_class.setEnabled(True)
         self.btn_delete_annotation.setEnabled(True)
+        self.btn_annotation_history.setEnabled(bool(item.get("id") or item.get("prediction_id")))
         model = item.get("model_prediction") or {}
         source_label = str(model.get("class_name") or item.get("original_label") or item.get("label") or "")
         confidence = model.get("confidence", item.get("confidence"))
@@ -1283,6 +1293,52 @@ class ViewerWidget(QWidget):
         self.annotation_selection_label.setText(f"{source_kind} : {source_label}{confidence_text}")
         self.class_editor.setToolTip(f"{source_kind} : {source_label}. Choisissez une classe ou saisissez un libellé libre.")
         self.annotation_panel.show()
+
+    def _request_annotation_history(self):
+        index = self._selected_annotation_index
+        if not (0 <= index < len(self.canvas._annotation_boxes)):
+            return
+        item = self.canvas._annotation_boxes[index]
+        annotation_id = str(item.get("id") or item.get("prediction_id") or "")
+        if annotation_id:
+            self.annotation_history_requested.emit(annotation_id)
+
+    def apply_restored_annotation(self, record: dict):
+        """Répercute dans le canvas la dernière révision restaurée."""
+        if not isinstance(record, dict):
+            return False
+        annotation_id = str(record.get("annotation_id") or record.get("prediction_id") or "")
+        human = record.get("human_annotation") or {}
+        restored = {
+            "id": annotation_id,
+            "prediction_id": str(record.get("prediction_id") or annotation_id),
+            "bbox": list(human.get("bbox") or record.get("bbox") or []),
+            "label": str(human.get("class_name") or "Objet"),
+            "human_label": str(human.get("class_name") or "Objet"),
+            "class_origin": str(human.get("class_origin") or "free_text"),
+            "status": str(human.get("status") or "correct"),
+            "source": "prediction" if record.get("model_prediction") is not None else "human",
+            "model_prediction": record.get("model_prediction"),
+            "frame_idx": int(record.get("frame_idx", 0)),
+            "timestamp_ms": int(record.get("timestamp_ms", 0)),
+            "frame_width": int(record.get("frame_width", 0)),
+            "frame_height": int(record.get("frame_height", 0)),
+            "source_image_path": str(record.get("source_image_path") or ""),
+        }
+        if len(restored["bbox"]) != 4:
+            return False
+        boxes = self.canvas._annotation_boxes
+        index = next((i for i, box in enumerate(boxes)
+                      if str(box.get("id") or box.get("prediction_id") or "") == annotation_id), -1)
+        if index >= 0:
+            boxes[index].update(restored)
+        else:
+            boxes.append(restored)
+            index = len(boxes) - 1
+        self.canvas._selected_annotation = index
+        self.canvas.update()
+        self._select_annotation(index)
+        return True
 
     def _apply_selected_class(self):
         """Applique la classe saisie sans altérer la prédiction originale."""
