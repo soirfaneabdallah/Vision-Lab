@@ -1149,6 +1149,13 @@ class ViewerWidget(QWidget):
             QShortcut(QKeySequence("Ctrl+0"), self, activated=self.canvas.reset_view),
             QShortcut(QKeySequence("F11"), self, activated=self._toggle_fullscreen),
         ]
+        undo_shortcut = QShortcut(QKeySequence("Ctrl+Alt+Z"), self)
+        undo_shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+        undo_shortcut.activated.connect(self._request_annotation_undo)
+        redo_shortcut = QShortcut(QKeySequence("Ctrl+Alt+Y"), self)
+        redo_shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+        redo_shortcut.activated.connect(self._request_annotation_redo)
+        self._shortcuts.extend([undo_shortcut, redo_shortcut])
 
         self.set_source_status("EN ATTENTE")
         self._sync_zoom_controls(self.canvas.zoom)
