@@ -14,6 +14,8 @@ from PySide6.QtCore import QThread, Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
+    QAbstractButton,
+    QAbstractSlider,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -325,9 +327,7 @@ class FishIDApp(QMainWindow):
             def invoke():
                 if protect_text_input:
                     focus = QApplication.focusWidget()
-                    if isinstance(focus, (QLineEdit, QTextEdit, QPlainTextEdit)):
-                        return
-                    if isinstance(focus, QComboBox) and focus.isEditable():
+                    if isinstance(focus, (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractButton, QAbstractSlider, QComboBox)):
                         return
                 callback()
 
