@@ -31,7 +31,21 @@ class SessionHistory:
 
     def save(self, entry: dict):
         history = self.load()
-        history.append(entry)
+        source_session_id = str(entry.get("source_session_id") or "")
+        replaced = False
+        if source_session_id:
+            for index, existing in enumerate(history):
+                if (
+                    isinstance(existing, dict)
+                    and str(existing.get("source_session_id") or "") == source_session_id
+                ):
+                    entry["session_id"] = existing.get("session_id", entry.get("session_id"))
+                    entry["images_dir"] = existing.get("images_dir", entry.get("images_dir"))
+                    history[index] = entry
+                    replaced = True
+                    break
+        if not replaced:
+            history.append(entry)
         directory = os.path.dirname(self.history_path)
         fd, temp_path = tempfile.mkstemp(prefix="fishid_history_", suffix=".tmp", dir=directory)
         try:
@@ -60,8 +74,26 @@ class SessionHistory:
 
     def add_session(self, video_name, stats, best_images: dict, source_session_id: str | None = None):
         now = datetime.datetime.now()
-        session_id = now.strftime("%Y%m%d_%H%M%S_%f")
-        images_dir = os.path.join(self.base_path, HISTORY_DIR, "images", session_id)
+        existing = None
+        if source_session_id:
+            existing = next(
+                (
+                    item for item in self.load()
+                    if isinstance(item, dict)
+                    and str(item.get("source_session_id") or "") == str(source_session_id)
+                ),
+                None,
+            )
+        session_id = (
+            str(existing.get("session_id"))
+            if existing and existing.get("session_id")
+            else now.strftime("%Y%m%d_%H%M%S_%f")
+        )
+        images_dir = (
+            str(existing.get("images_dir"))
+            if existing and existing.get("images_dir")
+            else os.path.join(self.base_path, HISTORY_DIR, "images", session_id)
+        )
         os.makedirs(images_dir, exist_ok=True)
         for class_name, img_path in (best_images or {}).items():
             if os.path.exists(img_path):
