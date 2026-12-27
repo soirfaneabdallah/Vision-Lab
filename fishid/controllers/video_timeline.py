@@ -76,6 +76,17 @@ class VideoTimeline(QObject):
         """Avance ou recule d'une frame, uniquement sur un fichier vidéo."""
         if not self._is_file() or not self.slider.isEnabled():
             return
+        # Une inspection image par image doit être stable : suspendre d'abord
+        # le pipeline et conserver la session afin que la lecture ne reparte
+        # pas automatiquement après le déplacement.
+        if bool(getattr(self.handler, "is_playing", False)):
+            pause = getattr(self.handler, "pause_processing", None)
+            if not callable(pause) or not pause():
+                return
+            window = self.slider.window()
+            controls = getattr(window, "player_controls", None)
+            if controls is not None:
+                controls.update_play_pause_icon()
         fps = float(self.handler.fps or 0.0)
         if fps <= 0:
             return
