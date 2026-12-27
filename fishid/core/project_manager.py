@@ -69,6 +69,19 @@ class ProjectManager:
             raise ValueError("Version ou structure du manifeste non prise en charge.")
         if str(data.get("project_id", "")) != project_path.name:
             raise ValueError("L'identifiant du manifeste ne correspond pas au dossier.")
+        if not isinstance(data.get("name"), str) or not data["name"].strip():
+            raise ValueError("Le nom du projet est absent ou invalide.")
+        resources = data.setdefault("resources", {})
+        if not isinstance(resources, dict):
+            raise ValueError("La structure des ressources du projet est invalide.")
+        for category, entries in resources.items():
+            if not isinstance(category, str) or not isinstance(entries, list):
+                raise ValueError("Une catégorie de ressources du projet est invalide.")
+            if any(not isinstance(entry, dict) for entry in entries):
+                raise ValueError(f"Les ressources de la catégorie {category!r} sont invalides.")
+        metadata = data.setdefault("research_metadata", {})
+        if not isinstance(metadata, dict):
+            raise ValueError("Les métadonnées scientifiques du projet sont invalides.")
         return data
 
     @staticmethod

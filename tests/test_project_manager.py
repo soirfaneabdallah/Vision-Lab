@@ -111,6 +111,16 @@ class ProjectManagerTests(unittest.TestCase):
             self.manager.restore_project_archive(archive_path)
 
 
+
+    def test_open_project_rejects_malformed_resource_manifest(self):
+        project = self.manager.create_project("Projet invalide")
+        manifest_path = Path(project["path"]) / "project.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["resources"] = ["not-a-resource-map"]
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "ressources du projet"):
+            self.manager.open_project(project["project_id"])
+
     def test_inspect_resources_distinguishes_missing_files_from_session_references(self):
         project = self.manager.create_project("Projet ressources")
         existing = Path(self.temporary.name) / "dataset.zip"
