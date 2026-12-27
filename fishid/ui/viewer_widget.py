@@ -1026,10 +1026,8 @@ class ViewerWidget(QWidget):
 
     capture_requested = Signal()
     reset_screen_requested = Signal()
-    mode_change_requested = Signal(str)
     toggle_tracking_requested = Signal()
     toggle_annotations_requested = Signal()
-    analytics_requested = Signal()
     fullscreen_requested = Signal(bool)
     zoom_changed = Signal(float)
     annotation_mode_changed = Signal(bool)
@@ -1659,29 +1657,10 @@ class ViewerWidget(QWidget):
 
     def _show_context_menu(self, pos):
         menu = QMenu(self)
-        # Aucun jeu de couleurs local : le menu hérite du thème global Qt.
-        analytics_action = menu.addAction("Ouvrir le tableau de bord scientifique")
-        analytics_action.triggered.connect(self.analytics_requested.emit)
-        menu.addSeparator()
-        capture_action = menu.addAction("Capturer cette frame")
-        capture_action.triggered.connect(self.capture_requested.emit)
-        menu.addSeparator()
-
-        zoom_in_action = menu.addAction("Zoom avant")
-        zoom_in_action.triggered.connect(self.canvas.zoom_in)
-        zoom_out_action = menu.addAction("Zoom arrière")
-        zoom_out_action.triggered.connect(self.canvas.zoom_out)
-        reset_action = menu.addAction("Réinitialiser le zoom")
-        reset_action.triggered.connect(self.canvas.reset_view)
-        menu.addSeparator()
-
-        mode_menu = menu.addMenu("Mode d'analyse")
-        fish_action = mode_menu.addAction("Poissons")
-        fish_action.triggered.connect(lambda: self.mode_change_requested.emit("fish"))
-        waste_action = mode_menu.addAction("Déchets")
-        waste_action.triggered.connect(lambda: self.mode_change_requested.emit("waste"))
-        menu.addSeparator()
-
+        # Les commandes de capture et de zoom sont déjà présentes dans la
+        # barre du visualiseur. Le choix du mode est centralisé dans le menu
+        # principal ; on évite donc de répéter ces actions dans le menu contextuel.
+        # Ce menu conserve uniquement les bascules d'affichage sans bouton dédié.
         tracking_action = menu.addAction("Activer / désactiver le suivi")
         tracking_action.triggered.connect(self.toggle_tracking_requested.emit)
         annotations_action = menu.addAction("Afficher / masquer les annotations")
