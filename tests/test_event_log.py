@@ -36,6 +36,17 @@ class EventLogStoreTests(unittest.TestCase):
                 {"ERROR", "CRITICAL"},
             )
 
+
+    def test_search_can_find_video_event_types_in_context(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            store = EventLogStore(temporary)
+            store.append("INFO", "visionlab.video", "Objet suivi apparu", {
+                "event_type": "track_entered", "track_id": 17,
+            })
+            results = store.read(search="track_entered")
+            self.assertEqual(len(results), 1)
+            self.assertEqual(results[0]["context"]["track_id"], 17)
+
     def test_malformed_lines_are_ignored(self):
         with tempfile.TemporaryDirectory() as temporary:
             store = EventLogStore(temporary)

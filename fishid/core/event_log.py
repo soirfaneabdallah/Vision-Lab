@@ -107,9 +107,12 @@ class EventLogStore:
                             continue
                     elif target_level and event_level != target_level:
                         continue
-                    if query and query not in (
-                        str(event.get("message", "")) + " " + str(event.get("logger", ""))
-                    ).casefold():
+                    searchable = " ".join((
+                        str(event.get("message", "")),
+                        str(event.get("logger", "")),
+                        json.dumps(event.get("context") or {}, ensure_ascii=False, default=str),
+                    )).casefold()
+                    if query and query not in searchable:
                         continue
                     events.append(event)
                     if len(events) >= count:

@@ -963,7 +963,7 @@ class FishIDApp(QMainWindow):
         }
         self._log_event(
             "INFO",
-            labels.get(event_type, f"Événement vidéo : {event_type}"),
+            f"{labels.get(event_type, 'Événement vidéo')} [{event_type}]",
             event,
         )
 
