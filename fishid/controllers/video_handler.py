@@ -1366,10 +1366,18 @@ class VideoHandler(QObject):
         if not callable(guard):
             return True
         try:
-            return guard() is not False
+            allowed = guard() is not False
         except Exception:
             _LOG.exception("Impossible de sauvegarder la session avant réinitialisation.")
-            return False
+            allowed = False
+        if not allowed:
+            signal = getattr(self, "error_occurred", None)
+            emit = getattr(signal, "emit", None)
+            if callable(emit):
+                emit(
+                    "Changement de source annulé : la session actuelle n'a pas pu être sauvegardée."
+                )
+        return allowed
 
     def _reset_session(self, check_save: bool = True):
         if check_save and not self._session_save_allowed():
