@@ -1746,6 +1746,7 @@ class FishIDApp(QMainWindow):
                 active_project=self.active_project,
                 project_manager=self.project_manager,
                 stats_builder=lambda summary: to_history_stats(analyse(summary)),
+                mode=self.video_handler.current_mode,
             )
             self._saved_signature = signature
             self._log_event("INFO", "Session sauvegardée", {
