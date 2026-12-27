@@ -506,6 +506,89 @@ QListWidget#settingsMenu::item:selected {
 }
 
 
+/* Centre d'aide : couleurs exclusivement issues du thème actif */
+QDialog#helpDialog {
+    background: $bg;
+    color: $text;
+}
+QFrame#helpHeader {
+    background: $banner;
+    border: 1px solid $line;
+    border-radius: 12px;
+}
+QLabel#helpTitle {
+    color: $banner_text;
+    font-size: 21px;
+    font-weight: 750;
+}
+QLabel#helpSubtitle {
+    color: $banner_muted;
+}
+QLabel#helpMuted, QLabel#helpSearchLabel, QLabel#helpPanelCaption {
+    color: $muted;
+}
+QFrame#helpNavigationPanel, QFrame#helpContentPanel {
+    background: $card;
+    border: 1px solid $line;
+    border-radius: 10px;
+}
+QLabel#helpSectionHeading {
+    color: $text;
+    font-size: 16px;
+    font-weight: 750;
+    padding: 2px 2px 6px 2px;
+}
+QListWidget#helpSectionList, QTextBrowser#helpTextBrowser {
+    background: $card;
+    color: $text;
+    border: 0;
+    selection-background-color: $selection;
+    selection-color: $text;
+}
+QListWidget#helpSectionList { outline: 0; }
+QListWidget#helpSectionList::item {
+    color: $muted;
+    padding: 8px 9px;
+    margin: 2px 0;
+    border-radius: 6px;
+}
+QListWidget#helpSectionList::item:hover {
+    background: $hover;
+    color: $text;
+}
+QListWidget#helpSectionList::item:selected {
+    background: $selection;
+    color: $accent;
+    border-left: 3px solid $accent;
+    font-weight: 700;
+}
+QTextBrowser#helpTextBrowser {
+    padding: 7px;
+    selection-background-color: $selection;
+    selection-color: $text;
+}
+QTextBrowser#helpTextBrowser a { color: $accent; }
+QLineEdit#helpSearchEdit {
+    min-height: 36px;
+    padding: 4px 10px;
+}
+QPushButton#helpSearchButton {
+    min-height: 36px;
+    padding: 4px 13px;
+    background: $button;
+    color: $text;
+    border: 1px solid $line;
+    border-radius: 8px;
+}
+QPushButton#helpSearchButton:hover {
+    background: $hover;
+    border-color: $accent;
+}
+QDialogButtonBox QPushButton {
+    min-width: 92px;
+    min-height: 34px;
+}
+
 /* Tables et arbres */
 QTableWidget, QTreeWidget, QListWidget {
     background: $card;
