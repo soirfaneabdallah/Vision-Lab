@@ -120,6 +120,11 @@ class AnalysisDataManager:
             human = record.get("human_annotation") or {}
             if not isinstance(human, dict):
                 continue
+            # Un faux positif est une prédiction rejetée, pas une référence
+            # humaine positive. Une annotation supprimée ne doit plus compter.
+            record_status = str(human.get("status") or "")
+            if record_status in {"false_positive", "deleted"}:
+                continue
             true_class = str(human.get("class_name") or "").strip()
             box = self._valid_box(human.get("bbox") or record.get("bbox"))
             if not true_class or box is None:

@@ -78,6 +78,36 @@ class AnnotationAnalysisTests(unittest.TestCase):
         self.assertEqual(int(manager.df_temporal_agg["count"].sum()), 2)
 
 
+    def test_false_positive_does_not_become_a_human_positive(self):
+        manager = AnalysisDataManager()
+        record = {
+            "annotation_id": "pred-1", "prediction_id": "pred-1",
+            "frame_idx": 4, "timestamp_ms": 4000, "frame_width": 100, "frame_height": 100,
+            "model_prediction": {"class_name": "Poisson", "class_id": 0,
+                                "confidence": 0.91, "bbox": [10, 10, 40, 40]},
+            "human_annotation": {"class_name": "Poisson", "bbox": [10, 10, 40, 40],
+                                 "status": "false_positive"},
+        }
+        manager.load_detections([self._prediction()], {"pred-1": record})
+        self.assertEqual(len(manager.df_detections), 1)
+        self.assertEqual(manager.df_detections.iloc[0]["source"], "model")
+        self.assertEqual(manager.df_detections.iloc[0]["class_name"], "Poisson")
+        self.assertTrue(manager.df_evaluation.empty)
+        self.assertTrue(manager.confusion_matrix.empty)
+
+    def test_deleted_manual_annotation_is_excluded_from_analysis(self):
+        manager = AnalysisDataManager()
+        record = {
+            "annotation_id": "manual-deleted", "prediction_id": "manual-deleted",
+            "frame_idx": 4, "timestamp_ms": 4000, "frame_width": 100, "frame_height": 100,
+            "human_annotation": {"class_name": "Poisson", "bbox": [10, 10, 40, 40],
+                                 "status": "deleted"},
+        }
+        manager.load_detections([], {"manual-deleted": record})
+        self.assertTrue(manager.df_detections.empty)
+        self.assertTrue(manager.df_evaluation.empty)
+
+
 if __name__ == "__main__":
     unittest.main()
 
