@@ -41,7 +41,11 @@ class VideoHandlerSessionIdentityTests(unittest.TestCase):
 
     def test_reset_session_does_not_mutate_state_when_save_guard_fails(self):
         handler_stub = type(
-            "HandlerStub", (), {"session_save_guard": staticmethod(lambda: False)}
+            "HandlerStub", (),
+            {
+                "session_save_guard": staticmethod(lambda: False),
+                "_session_save_allowed": lambda self: False,
+            },
         )()
         self.assertFalse(VideoHandler._reset_session(handler_stub))
 
