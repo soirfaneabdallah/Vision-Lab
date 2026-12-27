@@ -552,6 +552,13 @@ class FishIDApp(QMainWindow):
         )
         dialog.exec()
 
+
+    def _get_active_learning_predictor(self, task="classification"):
+        """Évite une inférence concurrente sur le même modèle pendant la revue."""
+        if self.video_handler.is_processing:
+            self._stop_processing()
+        return self._get_benchmark_predictor(task)
+
     def _get_benchmark_predictor(self, task="classification"):
         """Construit le détecteur ou classifieur actuellement chargé pour le benchmark."""
         if task == "detection_coco":
@@ -668,7 +675,7 @@ class FishIDApp(QMainWindow):
                 "protocol": self.app_settings.get("research_protocol", ""),
             },
             on_dataset_created=self._register_project_dataset,
-            get_predictor=self._get_benchmark_predictor,
+            get_predictor=self._get_active_learning_predictor,
             on_review_image_requested=self._open_image_for_annotation,
         )
         dialog.exec()
