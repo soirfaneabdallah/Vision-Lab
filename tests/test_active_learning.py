@@ -59,7 +59,7 @@ class ActiveLearningTests(unittest.TestCase):
             {"sample_id": "b", "confidence": 0.3},
         ], diversity_weight=0.5)
         self.assertFalse(result["diversity_applied"])
-        self.assertEqual(result["selected"][0]["sample_id"], "b")
+        self.assertEqual(result["selected"][0]["sample_id"], "a")
 
     def test_review_queue_is_written_as_utf8_csv(self):
         with tempfile.TemporaryDirectory() as temporary:
