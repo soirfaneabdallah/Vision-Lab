@@ -18,10 +18,20 @@ def create_control_bar(parent, icon_color):
     """Crée la barre de contrôle en bas de la fenêtre."""
     control_bar = QWidget()
     control_bar.setObjectName("controlBar")
-    control_bar.setFixedHeight(64)
-    layout = QHBoxLayout(control_bar)
-    layout.setContentsMargins(20, 10, 20, 10)
-    layout.setSpacing(12)
+    # Deux rangées évitent que les commandes fixes se chevauchent sur les écrans
+    # où la fenêtre est réduite (la barre latérale consomme déjà une partie de la largeur).
+    control_bar.setFixedHeight(108)
+    root_layout = QVBoxLayout(control_bar)
+    root_layout.setContentsMargins(12, 6, 12, 6)
+    root_layout.setSpacing(4)
+
+    actions_layout = QHBoxLayout()
+    actions_layout.setContentsMargins(0, 0, 0, 0)
+    actions_layout.setSpacing(8)
+    timeline_layout = QHBoxLayout()
+    timeline_layout.setContentsMargins(0, 0, 0, 0)
+    timeline_layout.setSpacing(8)
+    layout = actions_layout
 
     # ========== BOUTONS EXISTANTS ==========
     # Bouton Load (charger vidéo)
@@ -122,7 +132,8 @@ def create_control_bar(parent, icon_color):
     layout.addWidget(parent.btn_next_frame)
 
     # ========== CONTROLE VOLUME ==========
-    _add_separator(layout)
+    # Les contrôles de son et de progression disposent de leur propre rangée.
+    layout = timeline_layout
     parent.btn_volume_icon = QPushButton()
     parent.btn_volume_icon.setIcon(load_svg_icon("volume_up.svg", icon_color, 24))
     parent.btn_volume_icon.setToolTip("Couper le son")
@@ -144,13 +155,14 @@ def create_control_bar(parent, icon_color):
     parent.position_slider.setRange(0, 100)
     parent.position_slider.setEnabled(False)
     parent.position_slider.setObjectName("positionSlider")
+    parent.position_slider.setMinimumWidth(100)
     layout.addWidget(parent.position_slider, 1)
 
     # ========== LABEL TEMPS ==========
     parent.lbl_time = QLabel("00:00:00")
     parent.lbl_time.setObjectName("timeLabel")
     parent.lbl_time.setEnabled(False)
-    parent.lbl_time.setMinimumWidth(140)
+    parent.lbl_time.setMinimumWidth(120)
     parent.lbl_time.setAlignment(Qt.AlignCenter)
     layout.addWidget(parent.lbl_time)
 
@@ -174,6 +186,7 @@ def create_control_bar(parent, icon_color):
     layout.addWidget(parent.playback_speed_combo)
 
     # ========== BOUTONS OUTILS ==========
+    layout = actions_layout
     _add_separator(layout)
     parent.btn_settings = QPushButton()
     parent.btn_settings.setIcon(load_svg_icon("settings.svg", icon_color, 24))
@@ -215,6 +228,9 @@ def create_control_bar(parent, icon_color):
     
     parent.btn_analysis.setMenu(analysis_menu)
     layout.addWidget(parent.btn_analysis)
+
+    root_layout.addLayout(actions_layout)
+    root_layout.addLayout(timeline_layout)
 
     # ========== STOCKER LES RÉFÉRENCES ==========
     parent.mosaic_single_action = action_single
