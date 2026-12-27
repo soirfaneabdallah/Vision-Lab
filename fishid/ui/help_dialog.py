@@ -324,6 +324,14 @@ class HelpDialog(QDialog):
                 cursor = self.browser.textCursor()
                 cursor.movePosition(QTextCursor.MoveOperation.End)
                 self.browser.setTextCursor(cursor)
+            else:
+                # Le changement de rubrique sélectionne déjà sa première occurrence.
+                selected = self.browser.textCursor().selectedText()
+                if query.casefold() in selected.casefold():
+                    self.status_label.setText(
+                        f"Occurrence trouvée dans « {self.section_heading.text()} »."
+                    )
+                    return
 
             if self.browser.find(query, find_flags):
                 self.status_label.setText(
