@@ -129,7 +129,14 @@ def evaluate_detection_dataset(dataset_dir, predictor, progress_callback=None, c
                 bbox = getattr(detection, "bbox", [])
                 confidence = getattr(detection, "confidence", 0.0)
             if not class_name and class_id is not None:
-                class_name = categories.get(int(class_id), categories.get(int(class_id) + 1, ""))
+                try:
+                    # Les détecteurs YOLO exposent des identifiants de classes
+                    # indexés à partir de zéro ; COCO utilise des IDs à partir de 1.
+                    numeric_class_id = int(class_id)
+                except (TypeError, ValueError, OverflowError):
+                    numeric_class_id = None
+                if numeric_class_id is not None:
+                    class_name = categories.get(numeric_class_id + 1, categories.get(numeric_class_id, ""))
             try:
                 box = [float(value) for value in bbox]
                 score = float(confidence)

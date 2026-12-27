@@ -150,6 +150,48 @@ class ModelBenchmarkTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ne protège pas l'image de test COCO"):
                 evaluate_visionlab_dataset(root, lambda frame: [])
 
+    def test_detection_maps_zero_based_second_class_id_to_second_coco_category(self):
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        import numpy as np
+        from PIL import Image
+        from fishid.core.model_benchmark import evaluate_visionlab_dataset
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            image_dir = root / "images" / "test"
+            image_dir.mkdir(parents=True)
+            image_path = image_dir / "fish.png"
+            Image.fromarray(np.full((20, 20, 3), 100, dtype=np.uint8)).save(image_path)
+            annotation_dir = root / "annotations"
+            annotation_dir.mkdir()
+            annotation_path = annotation_dir / "instances_test.json"
+            annotation_path.write_text(json.dumps({
+                "images": [{"id": 1, "file_name": "images/test/fish.png", "width": 20, "height": 20}],
+                "annotations": [{"id": 1, "image_id": 1, "category_id": 2, "bbox": [2, 2, 8, 8]}],
+                "categories": [
+                    {"id": 1, "name": "Poisson"},
+                    {"id": 2, "name": "Corail"},
+                ],
+            }), encoding="utf-8")
+            manifest = {
+                "format": "vision-lab-dataset", "format_version": 1,
+                "task": "detection_coco",
+                "files_sha256": {
+                    "images/test/fish.png": hashlib.sha256(image_path.read_bytes()).hexdigest(),
+                    "annotations/instances_test.json": hashlib.sha256(annotation_path.read_bytes()).hexdigest(),
+                },
+            }
+            (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            detection = SimpleNamespace(class_name="", class_id=1, confidence=0.95, bbox=[2, 2, 10, 10])
+            result = evaluate_visionlab_dataset(root, lambda frame: [detection])
+            self.assertEqual(result["analysis"].evaluation_summary["map50"], 1.0)
+            self.assertEqual(
+                result["analysis"].classification_metrics.iloc[0]["class_name"], "Corail"
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
