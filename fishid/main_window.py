@@ -177,6 +177,9 @@ class FishIDApp(QMainWindow):
             spinner=self.spinner,
             video_viewer=self.viewer,
         )
+        self.video_handler.event_detector.max_missing_observations = max(
+            1, int(self.app_settings.get("event_gap_frames", 5))
+        )
 
         self.video_handler.set_buffer_settings(
             self.app_settings.get("buffer_enabled", True),
@@ -678,6 +681,7 @@ class FishIDApp(QMainWindow):
                 "frame_interval": self.app_settings.get("frame_interval", 1),
                 "confidence_threshold": self.app_settings.get("conf_threshold", 0.25),
                 "anomaly_threshold": self.app_settings.get("anomaly_threshold", 0.9),
+                "event_gap_frames": self.app_settings.get("event_gap_frames", 5),
                 "use_gpu": self.app_settings.get("use_gpu", False),
                 "save_mode": self.app_settings.get("save_mode", "best"),
             },
@@ -744,6 +748,9 @@ class FishIDApp(QMainWindow):
         self.app_settings["buffer_enabled"] = buffer_enabled
         self.app_settings["buffer_frames"] = buffer_frames
         self.video_handler.set_buffer_settings(buffer_enabled, buffer_frames)
+        self.video_handler.event_detector.max_missing_observations = max(
+            1, int(self.app_settings.get("event_gap_frames", 5))
+        )
         self.video_handler.set_settings(
             mode=self.app_settings.get("mode", "fish"),
             frame_interval=self.app_settings.get("frame_interval", 10),
@@ -933,6 +940,7 @@ class FishIDApp(QMainWindow):
             "model": model_name,
             "confidence_threshold": self.app_settings.get("conf_threshold", ""),
             "frame_interval": self.app_settings.get("frame_interval", ""),
+            "event_gap_frames": self.app_settings.get("event_gap_frames", 5),
             "gpu_enabled": self.app_settings.get("use_gpu", False),
             "inference_latency": f"{float(latency):.2f} ms" if latency is not None else "",
             "inference_fps": f"{float(fps):.2f} FPS" if fps is not None else "",

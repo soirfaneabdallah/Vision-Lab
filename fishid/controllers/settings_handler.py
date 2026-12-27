@@ -200,6 +200,7 @@ class SettingsHandler:
         dialog.frame_spin.setValue(
             int(settings.get("frame_interval", 10))
         )
+        dialog.event_gap_spin.setValue(int(settings.get("event_gap_frames", 5)))
         dialog.review_each_prediction_checkbox.setChecked(
             bool(settings.get("review_each_prediction", False))
         )
@@ -264,6 +265,7 @@ class SettingsHandler:
         self.app_settings["frame_interval"] = (
             dialog.frame_spin.value()
         )
+        self.app_settings["event_gap_frames"] = dialog.event_gap_spin.value()
         self.app_settings["review_each_prediction"] = (
             dialog.review_each_prediction_checkbox.isChecked()
         )

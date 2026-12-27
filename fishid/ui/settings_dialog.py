@@ -281,6 +281,19 @@ class SettingsDialog(QDialog):
         interval_layout.addStretch()
         analysis_layout.addLayout(interval_layout)
 
+        event_gap_layout = QHBoxLayout()
+        event_gap_layout.addWidget(QLabel("Confirmer une disparition après :"))
+        self.event_gap_spin = QSpinBox()
+        self.event_gap_spin.setRange(1, 60)
+        self.event_gap_spin.setSuffix(" frames analysées")
+        self.event_gap_spin.setToolTip(
+            "Nombre de frames analysées consécutives sans retrouver une piste avant de signaler sa disparition. "
+            "Une valeur élevée évite les événements dus aux occultations, mais retarde leur signalement."
+        )
+        event_gap_layout.addWidget(self.event_gap_spin)
+        event_gap_layout.addStretch()
+        analysis_layout.addLayout(event_gap_layout)
+
         conf_layout = QHBoxLayout()
         conf_layout.addWidget(
             QLabel("Seuil minimal de confiance de détection :")
@@ -1465,6 +1478,7 @@ class SettingsDialog(QDialog):
             "save_mode": self.get_save_mode(),
             "output_dir": self.folder_edit.text().strip(),
             "frame_interval": self.frame_spin.value(),
+            "event_gap_frames": self.event_gap_spin.value(),
             "conf_threshold": self.conf_slider.value() / 100.0,
             "anomaly_threshold": self.anom_slider.value() / 100.0,
             "buffer_enabled": self.get_buffer_enabled(),
@@ -1547,6 +1561,8 @@ class SettingsDialog(QDialog):
                 self.folder_edit.setText(str(payload["output_dir"]))
             if "frame_interval" in payload:
                 self.frame_spin.setValue(int(payload["frame_interval"]))
+            if "event_gap_frames" in payload:
+                self.event_gap_spin.setValue(int(payload["event_gap_frames"]))
             if "conf_threshold" in payload:
                 self.conf_slider.setValue(round(float(payload["conf_threshold"]) * 100))
             if "anomaly_threshold" in payload:
@@ -1597,6 +1613,7 @@ class SettingsDialog(QDialog):
         self.save_mode_combo.setCurrentIndex(0)
         self.folder_edit.setText("output")
         self.frame_spin.setValue(10)
+        self.event_gap_spin.setValue(5)
         self.conf_slider.setValue(40)
         self.anom_slider.setValue(90)
         self.buffer_enabled_checkbox.setChecked(True)
@@ -1647,6 +1664,7 @@ class SettingsDialog(QDialog):
             self.set_mode("fish")
             self.set_theme("dark")
             self.frame_spin.setValue(10)
+            self.event_gap_spin.setValue(5)
             self.conf_slider.setValue(40)
             self.anom_slider.setValue(90)
             self.buffer_enabled_checkbox.setChecked(True)
@@ -1659,6 +1677,7 @@ class SettingsDialog(QDialog):
         self.frame_spin.setValue(
             int(settings.get("frame_interval", 10))
         )
+        self.event_gap_spin.setValue(int(settings.get("event_gap_frames", 5)))
         self.conf_slider.setValue(
             int(settings.get("conf_threshold", 0.4) * 100)
         )

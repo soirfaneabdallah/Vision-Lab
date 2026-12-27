@@ -80,6 +80,7 @@ class ReportGenerator:
             ("Modèle actif", self.research_metadata.get("model")),
             ("Seuil de confiance", self.research_metadata.get("confidence_threshold")),
             ("Intervalle d'analyse (frames)", self.research_metadata.get("frame_interval")),
+            ("Frames absentes avant événement", self.research_metadata.get("event_gap_frames")),
             ("GPU demandé", self.research_metadata.get("gpu_enabled")),
             ("Latence moyenne d'inférence", self.research_metadata.get("inference_latency")),
             ("Débit moyen d'inférence", self.research_metadata.get("inference_fps")),
