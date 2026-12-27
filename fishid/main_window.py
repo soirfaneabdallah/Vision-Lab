@@ -61,7 +61,9 @@ from fishid.core.image_stitcher import StitcherWorker
 from fishid.core.analysis_manager import AnalysisDataManager
 from fishid.core.annotation_store import AnnotationStore
 from fishid.core.project_manager import ProjectManager
+from fishid.core.experiment_store import ExperimentStore
 from fishid.ui.project_manager_dialog import ProjectManagerDialog
+from fishid.ui.experiment_dialog import ExperimentDialog
 
 
 os.environ["OPENCV_LOG_LEVEL"] = "OFF"
@@ -103,6 +105,7 @@ class FishIDApp(QMainWindow):
             configured_output_dir = default_output
         project_library_dir = self.app_settings.get("project_library_dir") or configured_output_dir
         self.project_manager = ProjectManager(project_library_dir)
+        self.experiment_store = ExperimentStore(output_dir)
         self.app_settings.setdefault("project_library_dir", project_library_dir)
         self.active_project = None
         active_project_id = str(self.app_settings.get("active_project_id", "") or "")
@@ -365,6 +368,7 @@ class FishIDApp(QMainWindow):
                 "Historique détaillé": lambda: self._show_history(),
                 "Atelier de datasets": lambda: self._show_dataset_studio(),
                 "Projets": lambda: self._show_projects(),
+                "Laboratoire de modèles": lambda: self._show_model_lab(),
                 "Paramètres": lambda: self._show_settings(),
             },
         )
@@ -482,6 +486,7 @@ class FishIDApp(QMainWindow):
         self.history_handler = HistoryHandler(self.session_history)
         self.shell.history = self.session_history
         self.active_project = project
+        self.experiment_store = ExperimentStore(project_path)
         self.app_settings["active_project_id"] = project["project_id"]
         self.app_settings["project_library_dir"] = str(self.project_manager.base_dir)
         self.app_settings["output_dir"] = project_path
@@ -493,6 +498,56 @@ class FishIDApp(QMainWindow):
         if self._analytics_dialog is not None:
             self._analytics_dialog.refresh()
         self.app_status.set_ready(f"Projet actif : {project.get('name', 'Sans nom')}")
+
+    def _show_model_lab(self):
+        """Ouvre le journal des expériences et leur comparaison."""
+        dialog = ExperimentDialog(
+            self, self.experiment_store,
+            get_analysis=lambda: self.analysis_manager,
+            get_context=self._experiment_context,
+        )
+        dialog.exec()
+
+    def _experiment_context(self):
+        """Capture les conditions connues de l'évaluation courante."""
+        detector_path = self.model_manager.get_active_detector_path()
+        detector = {
+            "name": self.model_manager.get_active_detector_name(),
+            "path": detector_path,
+            "states": self.model_manager.get_model_states(),
+        }
+        if detector_path and os.path.isfile(detector_path):
+            try:
+                stat = os.stat(detector_path)
+                detector["file_size_bytes"] = int(stat.st_size)
+                detector["modified_at"] = datetime.datetime.fromtimestamp(stat.st_mtime).astimezone().isoformat()
+            except OSError:
+                pass
+        return {
+            "dataset": {
+                "id": self.app_settings.get("research_dataset", ""),
+                "name": self.app_settings.get("research_dataset", "") or "Non renseigné",
+            },
+            "model": {
+                "name": detector["name"],
+                "detector": detector,
+                "pipeline": self.app_settings.get("mode", "fish"),
+            },
+            "configuration": {
+                "frame_interval": self.app_settings.get("frame_interval", 1),
+                "confidence_threshold": self.app_settings.get("conf_threshold", 0.25),
+                "anomaly_threshold": self.app_settings.get("anomaly_threshold", 0.9),
+                "use_gpu": self.app_settings.get("use_gpu", False),
+                "save_mode": self.app_settings.get("save_mode", "best"),
+            },
+            "source": {
+                "video": self.video_handler.get_current_source_name(),
+                "session_prefix": self.video_handler.session_prefix,
+                "project": (self.active_project or {}).get("name", ""),
+                "inference_latency_ms": self.video_handler.average_inference_ms,
+                "inference_fps": self.video_handler.inference_fps,
+            },
+        }
 
     def _show_dataset_studio(self):
         """Ouvre l'espace de construction et d'échange des datasets validés."""
@@ -562,6 +617,7 @@ class FishIDApp(QMainWindow):
         if path:
             self.video_handler.new_session()
             self.duplicate_checker.set_output_dir(path)
+            self.experiment_store = ExperimentStore(path)
             self.annotation_store = AnnotationStore(path)
             self.session_history = SessionHistory(base_path=path)
             self.video_handler.session_history = self.session_history
