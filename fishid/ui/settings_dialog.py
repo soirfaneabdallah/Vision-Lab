@@ -611,20 +611,23 @@ class SettingsDialog(QDialog):
 
         model_actions = QHBoxLayout()
 
-        self.refresh_models_button = QPushButton("Actualiser")
+        self.refresh_models_button = QPushButton("Actualiser les modèles")
         self.refresh_models_button.setProperty("class", "controlButton")
+        self.refresh_models_button.setToolTip("Recharger la liste des modèles locaux et disponibles.")
         model_actions.addWidget(self.refresh_models_button)
 
-        self.validate_model_button = QPushButton("Vérifier")
+        self.validate_model_button = QPushButton("Vérifier le modèle")
         self.validate_model_button.setProperty("class", "controlButton")
+        self.validate_model_button.setToolTip("Contrôler l'intégrité et la compatibilité du modèle sélectionné.")
         model_actions.addWidget(self.validate_model_button)
 
-        self.install_model_button = QPushButton("Installer")
+        self.install_model_button = QPushButton("Installer le modèle")
         self.install_model_button.setObjectName("primary")
         model_actions.addWidget(self.install_model_button)
 
-        self.cancel_install_button = QPushButton("Annuler")
+        self.cancel_install_button = QPushButton("Arrêter l'installation")
         self.cancel_install_button.setProperty("class", "controlButton")
+        self.cancel_install_button.setToolTip("Interrompre uniquement le téléchargement ou l'installation en cours.")
         self.cancel_install_button.setEnabled(False)
         model_actions.addWidget(self.cancel_install_button)
 
