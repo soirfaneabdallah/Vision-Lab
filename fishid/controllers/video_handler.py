@@ -597,9 +597,14 @@ class VideoHandler(QObject):
         self.is_paused = False
 
         self._progress_timer.stop()
-        timestamp_ms = int(getattr(self.video_reader_file, "position_ms", 0) or 0)
+        if self.current_reader is self.video_reader_file:
+            timestamp_ms = int(getattr(self.video_reader_file, "position_ms", 0) or 0)
+            end_reason = "video_end"
+        else:
+            timestamp_ms = int((time.monotonic() - self._clock) * 1000)
+            end_reason = "stream_ended"
         for detected_event in self.event_detector.flush(
-            self.current_frame_idx, timestamp_ms, reason="video_end",
+            self.current_frame_idx, timestamp_ms, reason=end_reason,
         ):
             self.video_event_detected.emit(detected_event)
 
