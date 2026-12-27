@@ -286,7 +286,11 @@ class DatasetStudioDialog(QDialog):
     def _on_active_learning_completed(self, result):
         self._active_learning_samples = list(result.get("samples") or [])
         self._active_learning_source_dir = str(result.get("source_dir") or "")
-        ranked = rank_uncertain_samples(self._active_learning_samples, strategy="least_confidence")
+        ranked = rank_uncertain_samples(
+            self._active_learning_samples,
+            strategy="least_confidence",
+            diversity_weight=0.25,
+        )
         self._active_learning_ranked = ranked["selected"]
         visible = self._active_learning_ranked[:200]
         self.review_table.setRowCount(len(visible))

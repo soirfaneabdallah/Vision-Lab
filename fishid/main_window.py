@@ -586,7 +586,20 @@ class FishIDApp(QMainWindow):
             raise RuntimeError("Le classifieur chargé ne prend pas en charge les représentations latentes.")
         def predict(image):
             features = extractor.extract_features(image)
-            return classify_features(features)
+            result = classify_features(features)
+            if isinstance(result, dict):
+                result = dict(result)
+                try:
+                    if hasattr(features, "detach"):
+                        embedding = features.detach().cpu().reshape(-1).tolist()
+                    elif hasattr(features, "reshape"):
+                        embedding = features.reshape(-1).tolist()
+                    else:
+                        embedding = list(features)
+                    result.setdefault("embedding", embedding)
+                except (TypeError, ValueError, AttributeError):
+                    pass
+            return result
         return predict
 
     def _experiment_context(self):
