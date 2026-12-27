@@ -283,6 +283,8 @@ class ProjectManager:
                 allowed_roots = {PROJECT_MANIFEST, *PROJECT_DIRECTORIES}
                 for info in members:
                     raw_name = str(info.filename)
+                    if info.flag_bits & 0x1:
+                        raise ValueError("Les archives chiffrées ne sont pas prises en charge.")
                     if not raw_name or "\\" in raw_name:
                         raise ValueError("L'archive contient un chemin invalide.")
                     member = PurePosixPath(raw_name)
@@ -311,6 +313,8 @@ class ProjectManager:
 
                 if manifest_member is None:
                     raise ValueError("Le manifeste project.json est absent de l'archive.")
+                if manifest_member.file_size > 5 * 1024 * 1024:
+                    raise ValueError("Le manifeste du projet dépasse la taille maximale autorisée (5 Mio).")
                 try:
                     manifest = json.loads(archive.read(manifest_member).decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError) as exc:
