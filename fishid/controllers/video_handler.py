@@ -521,13 +521,19 @@ class VideoHandler(QObject):
             return self.resume_processing()
         return self.start_processing()
 
+    def _advance_tracking_segment(self):
+        """Réinitialise le suivi et les événements lors d'un changement de segment."""
+        self._tracker = None
+        self._segment += 1
+        self.event_detector.reset(segment=self._segment)
+
     def seek(self, frame_idx):
         """Positionne la source sur un numéro de frame (API historique)."""
         if self.current_reader is None:
             return False
         try:
             frame_idx = max(0, int(frame_idx))
-            self._tracker, self._segment = None, self._segment + 1
+            self._advance_tracking_segment()
             if self.current_reader is self.video_reader_file:
                 position_ms = int(round(frame_idx * 1000.0 / max(self.fps, 1.0)))
                 return self.seek_position_ms(position_ms, reset_tracking=False)
@@ -546,7 +552,7 @@ class VideoHandler(QObject):
             target = max(0, int(frame_idx))
             if total > 0:
                 target = min(target, total - 1)
-            self._tracker, self._segment = None, self._segment + 1
+            self._advance_tracking_segment()
             if self.video_reader_file.seek_frame(target):
                 self.current_frame_idx = target
                 return True
@@ -567,7 +573,7 @@ class VideoHandler(QObject):
             if duration > 0:
                 position_ms = min(position_ms, duration)
             if reset_tracking:
-                self._tracker, self._segment = None, self._segment + 1
+                self._advance_tracking_segment()
             fps = max(float(self.fps or 1.0), 1.0)
             frame_idx = max(0, int(round(position_ms * fps / 1000.0)))
             total_frames = int(getattr(self.current_reader, "total_frames", 0) or 0)
@@ -1215,7 +1221,7 @@ class VideoHandler(QObject):
 
         # Pas de remise à zéro : un dossier d'images forme une seule session.
         previous, self.current_reader = self.current_reader, None
-        self._tracker, self._segment = None, self._segment + 1
+        self._advance_tracking_segment()
         self._frame_counter += 1
         frame_idx = self._frame_counter
         self.current_frame_idx = int(frame_idx)
