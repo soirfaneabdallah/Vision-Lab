@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from fishid.main_window import MainWindow
+from fishid.main_window import FishIDApp
 
 
 class MainWindowModeSwitchTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class MainWindowModeSwitchTests(unittest.TestCase):
         window.video_handler.new_session.side_effect = close_old_session
 
         with patch("fishid.main_window.save_settings") as save_settings:
-            MainWindow._set_mode(window, "Déchets")
+            FishIDApp._set_mode(window, "Déchets")
 
         self.assertEqual(window.app_settings["mode"], "waste")
         self.assertEqual(window.video_handler.current_mode, "waste")
@@ -46,7 +46,7 @@ class MainWindowModeSwitchTests(unittest.TestCase):
         window.video_handler.new_session.return_value = False
 
         with patch("fishid.main_window.save_settings") as save_settings:
-            MainWindow._set_mode(window, "waste")
+            FishIDApp._set_mode(window, "waste")
 
         self.assertEqual(window.app_settings["mode"], "fish")
         self.assertEqual(window.video_handler.current_mode, "fish")
