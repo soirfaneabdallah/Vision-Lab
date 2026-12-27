@@ -1123,7 +1123,7 @@ class ViewerWidget(QWidget):
         )
         self.btn_delete_annotation.setEnabled(False)
         self.btn_annotation_history = self._button(
-            "Historique",
+            "Révisions",
             "Consulter et restaurer une ancienne révision de cette annotation",
         )
         self.btn_annotation_history.setEnabled(False)
