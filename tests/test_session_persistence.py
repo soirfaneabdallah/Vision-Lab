@@ -24,7 +24,9 @@ class SessionPersistenceTests(unittest.TestCase):
 
         self.assertTrue(saved)
         stats_builder.assert_called_once_with({"track_count": 1})
-        history.add_session.assert_called_once_with("capture.mp4", {"count": 1}, {})
+        history.add_session.assert_called_once_with(
+            "capture.mp4", {"count": 1}, {}, source_session_id="session-123"
+        )
         projects.register_resource.assert_called_once_with(
             "project-123", "sessions", "session-123", label="capture.mp4"
         )
