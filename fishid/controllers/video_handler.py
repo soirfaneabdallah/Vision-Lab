@@ -335,29 +335,26 @@ class VideoHandler(QObject):
     # ==================================================================
 
     def load_video(self, path: str) -> bool:
-        self.stop_processing()
+        candidate = os.path.abspath(os.path.expanduser(str(path or "")))
+        if not os.path.isfile(candidate):
+            self.error_occurred.emit(f"Fichier vidéo introuvable : {candidate or path}")
+            return False
 
+        self.stop_processing()
         self.video_reader_cam.pause()
         self.video_reader_file.close()
-
         self.current_reader = self.video_reader_file
-        self.current_source_name = os.path.basename(path)
-
-        self._reset_session()
+        self.current_source_name = os.path.basename(candidate)
 
         try:
-            self.video_reader_file.open_media(
-                os.path.abspath(path)
-            )
+            if not self.video_reader_file.open_media(candidate):
+                self.current_reader = None
+                return False
+            self._reset_session()
             return True
-
         except Exception as exc:
             self.current_reader = None
-
-            self.error_occurred.emit(
-                f"Impossible de charger la vidéo : {exc}"
-            )
-
+            self.error_occurred.emit(f"Impossible de charger la vidéo : {exc}")
             return False
 
     def load_webcam(self, camera_id=0) -> bool:

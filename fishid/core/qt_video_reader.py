@@ -1,4 +1,6 @@
 # fishid/core/qt_video_reader.py
+import os
+
 import numpy as np
 from PySide6.QtCore import QUrl, QObject, Signal, Slot, QTimer
 from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput, QVideoSink
@@ -65,13 +67,17 @@ class QtVideoReader(QObject):
     # ──────────────────────────────────────────────────────────────────
 
     def open_media(self, file_path: str) -> bool:
+        candidate = os.path.abspath(os.path.expanduser(str(file_path or "")))
+        if not os.path.isfile(candidate):
+            self.error_occurred.emit(f"Fichier vidéo introuvable : {candidate or file_path}")
+            return False
         self.stop()
         self._release_frame_capture()
-        self.video_path        = file_path
+        self.video_path        = candidate
         self._media_loaded     = False
         self.current_frame_idx = 0
         self._last_position_ms = -1
-        self.player.setSource(QUrl.fromLocalFile(file_path))
+        self.player.setSource(QUrl.fromLocalFile(candidate))
         return True
 
     def play(self):
