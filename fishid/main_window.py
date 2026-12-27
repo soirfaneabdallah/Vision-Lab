@@ -836,34 +836,78 @@ class FishIDApp(QMainWindow):
         self._update_icons(QColor(icon_color(self.current_theme)))
         self.app_status.set_ready("⚙️ Paramètres appliqués")
 
-    def _change_output_dir(self):
-        path = QFileDialog.getExistingDirectory(self, "Choisir le dossier de sortie")
-        if path:
-            if not self._save_session():
-                QMessageBox.warning(
-                    self, "Changement de dossier annulé",
-                    "La session actuelle n'a pas pu être sauvegardée. "
-                    "Le dossier de sortie n'a pas été modifié.",
-                )
-                return
-            self.video_handler.new_session()
-            self.duplicate_checker.set_output_dir(path)
-            self.experiment_store = ExperimentStore(path)
-            self.annotation_store = AnnotationStore(path)
-            self.session_history = SessionHistory(base_path=path)
-            self.video_handler.session_history = self.session_history
-            self.history_handler = HistoryHandler(self.session_history)
-            self.shell.history = self.session_history
-            self.active_project = None
-            self._configure_event_log(path)
-            self._log_event("INFO", "Dossier de sortie modifié", {"output_dir": path})
-            self.app_settings.pop("active_project_id", None)
-            self.app_settings["output_dir"] = path
-            save_settings(self.app_settings)
-            self.analysis_manager.load_detections([], annotation_records={})
-            self._refresh_views()
-            self.shell.refresh()
-            self.app_status.set_ready(f"📁 Dossier de sortie modifié : {path}")
+    def _apply_output_dir(self, path: str) -> bool:
+        """Bascule tous les stockages vers un dossier de sortie unique."""
+        raw_path = str(path or "").strip()
+        if not raw_path:
+            return False
+
+        target = os.path.abspath(os.path.expanduser(raw_path))
+        current = os.path.abspath(
+            os.path.expanduser(str(self.app_settings.get("output_dir", "output") or "output"))
+        )
+        if os.path.normcase(target) == os.path.normcase(current):
+            return True
+
+        try:
+            os.makedirs(target, exist_ok=True)
+            next_experiment_store = ExperimentStore(target)
+            next_annotation_store = AnnotationStore(target)
+            next_session_history = SessionHistory(base_path=target)
+        except (OSError, ValueError, TypeError) as exc:
+            QMessageBox.warning(
+                self,
+                "Dossier de sortie indisponible",
+                f"Impossible de préparer le dossier choisi :\\n{exc}",
+            )
+            return False
+
+        if not self._save_session():
+            QMessageBox.warning(
+                self,
+                "Changement de dossier annulé",
+                "La session actuelle n'a pas pu être sauvegardée. "
+                "Le dossier de sortie n'a pas été modifié.",
+            )
+            return False
+
+        if not self.video_handler.new_session():
+            QMessageBox.warning(
+                self,
+                "Changement de dossier annulé",
+                "La session actuelle n'a pas pu être clôturée correctement.",
+            )
+            return False
+
+        try:
+            self.duplicate_checker.set_output_dir(target)
+        except Exception as exc:
+            logger.exception("Impossible de basculer le gestionnaire de doublons.")
+            QMessageBox.warning(
+                self,
+                "Changement de dossier annulé",
+                f"Le gestionnaire de doublons n'a pas pu être reconfiguré :\\n{exc}",
+            )
+            return False
+
+        self.experiment_store = next_experiment_store
+        self.annotation_store = next_annotation_store
+        self.session_history = next_session_history
+        self.video_handler.session_history = next_session_history
+        self.history_handler = HistoryHandler(next_session_history)
+        self.shell.history = next_session_history
+        self.active_project = None
+        self._configure_event_log(target)
+
+        self.app_settings.pop("active_project_id", None)
+        self.app_settings["output_dir"] = target
+        save_settings(self.app_settings)
+        self.analysis_manager.load_detections([], annotation_records={})
+        self._refresh_views()
+        self.shell.refresh()
+        self.app_status.set_ready(f"📁 Dossier de sortie modifié : {target}")
+        self._log_event("INFO", "Dossier de sortie modifié", {"output_dir": target})
+        return True
 
     def _on_load_image_folder(self):
         self.camera_handler.stop_remote_camera()
