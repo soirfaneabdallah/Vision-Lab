@@ -1068,13 +1068,10 @@ class ViewerWidget(QWidget):
         self.toolbar.setAutoFillBackground(True)
         self.toolbar.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
-        toolbar_layout = QVBoxLayout(self.toolbar)
-        toolbar_layout.setContentsMargins(8, 6, 8, 6)
-        toolbar_layout.setSpacing(4)
-        zoom_bar = QHBoxLayout()
-        zoom_bar.setSpacing(5)
-        action_bar = QHBoxLayout()
-        action_bar.setSpacing(5)
+        # Barre unique : toutes les commandes restent visibles et alignées.
+        bar = QHBoxLayout(self.toolbar)
+        bar.setContentsMargins(8, 5, 8, 5)
+        bar.setSpacing(5)
 
         self.btn_zoom_out = self._button("−", "Réduire le zoom")
         self.btn_zoom_in = self._button("+", "Augmenter le zoom")
@@ -1085,8 +1082,9 @@ class ViewerWidget(QWidget):
         )
         self.zoom_label = QLabel("100 %")
         self.zoom_label.setObjectName("viewerZoomLabel")
-        self.zoom_label.setFixedWidth(56)
+        self.zoom_label.setFixedWidth(50)
         self.zoom_label.setAlignment(Qt.AlignCenter)
+        self.zoom_label.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
 
         self.zoom_slider = QSlider(Qt.Horizontal)
         self.zoom_slider.setObjectName("viewerZoomSlider")
@@ -1095,9 +1093,9 @@ class ViewerWidget(QWidget):
             int(round(_VideoCanvas.MAX_ZOOM * 100)),
         )
         self.zoom_slider.setValue(100)
-        # Largeur maîtrisée pour éviter le chevauchement avec le pourcentage.
-        self.zoom_slider.setMinimumWidth(80)
-        self.zoom_slider.setFixedWidth(100)
+        # Le curseur absorbe l'espace disponible au lieu d'imposer une largeur fixe.
+        self.zoom_slider.setMinimumWidth(64)
+        self.zoom_slider.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.zoom_slider.setToolTip("Zoom de 10 % à 500 % par rapport à l'ajustement")
 
         self.btn_annotate = self._button("Dessiner", "Créer une nouvelle annotation en dessinant un rectangle")
@@ -1138,23 +1136,27 @@ class ViewerWidget(QWidget):
         self.btn_capture = self._button("Capture", "Capturer la frame courante")
         self.btn_fullscreen = self._button("Plein écran", "Basculer en plein écran")
 
-        # Première rangée : réglage du zoom, avec un curseur extensible.
-        zoom_bar.addWidget(self.btn_zoom_out)
-        zoom_bar.addWidget(self.btn_zoom_in)
-        zoom_bar.addWidget(self.zoom_slider, 1)
-        zoom_bar.addWidget(self.zoom_label)
-        zoom_bar.addWidget(self.btn_fit)
-        zoom_bar.addWidget(self.btn_one_to_one)
+        # Ordre de lecture : zoom, annotation, historique et actions d'écran.
+        for control in (
+            self.btn_zoom_out, self.btn_zoom_in, self.btn_fit,
+            self.btn_one_to_one, self.btn_annotate, self.btn_session_history,
+            self.btn_reset_screen, self.btn_capture, self.btn_fullscreen,
+        ):
+            control.setMinimumHeight(32)
+            control.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
 
-        # Deuxième rangée : actions du visualiseur, sans chevauchement.
-        action_bar.addStretch(1)
-        action_bar.addWidget(self.btn_annotate)
-        action_bar.addWidget(self.btn_session_history)
-        action_bar.addWidget(self.btn_reset_screen)
-        action_bar.addWidget(self.btn_capture)
-        action_bar.addWidget(self.btn_fullscreen)
-        toolbar_layout.addLayout(zoom_bar)
-        toolbar_layout.addLayout(action_bar)
+        bar.addWidget(self.btn_zoom_out)
+        bar.addWidget(self.btn_zoom_in)
+        bar.addWidget(self.zoom_slider, 1)
+        bar.addWidget(self.zoom_label)
+        bar.addWidget(self.btn_fit)
+        bar.addWidget(self.btn_one_to_one)
+        bar.addSpacing(3)
+        bar.addWidget(self.btn_annotate)
+        bar.addWidget(self.btn_session_history)
+        bar.addWidget(self.btn_reset_screen)
+        bar.addWidget(self.btn_capture)
+        bar.addWidget(self.btn_fullscreen)
         root.addWidget(self.toolbar)
 
         # L'éditeur de classe est séparé de la barre principale : il n'apparaît
