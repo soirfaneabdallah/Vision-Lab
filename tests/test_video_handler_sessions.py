@@ -49,6 +49,46 @@ class VideoHandlerSessionIdentityTests(unittest.TestCase):
         )()
         self.assertFalse(VideoHandler._reset_session(handler_stub))
 
+    def test_session_reset_preserves_active_playback_state(self):
+        registry = Mock()
+        duplicate_checker = Mock()
+        event_detector = Mock()
+        handler_stub = SimpleNamespace(
+            _session_save_allowed=lambda: True,
+            session_ending=Mock(),
+            registry=registry,
+            _labels={"old": object()},
+            _trails={"old": []},
+            _overlay=[("old",)],
+            _tracker=object(),
+            _segment=4,
+            event_detector=event_detector,
+            _clock=0.0,
+            detections_history=[object()],
+            _last_detection_objects=[object()],
+            _frame_counter=12,
+            _session_started_at=None,
+            session_prefix="old-session",
+            duplicate_checker=duplicate_checker,
+            save_mode="best",
+            is_processing=True,
+            is_playing=True,
+        )
+
+        self.assertTrue(VideoHandler._reset_session(handler_stub))
+
+        registry.reset.assert_called_once()
+        handler_stub.session_ending.emit.assert_called_once()
+        event_detector.reset.assert_called_once_with(segment=0)
+        self.assertEqual(handler_stub._labels, {})
+        self.assertEqual(handler_stub._trails, {})
+        self.assertEqual(handler_stub._overlay, [])
+        self.assertIsNone(handler_stub._tracker)
+        self.assertEqual(handler_stub._frame_counter, 0)
+        self.assertNotEqual(handler_stub.session_prefix, "old-session")
+        self.assertTrue(handler_stub.is_processing)
+        self.assertTrue(handler_stub.is_playing)
+
     def test_load_video_does_not_close_current_source_when_session_save_fails(self):
         with tempfile.NamedTemporaryFile(suffix=".mp4") as candidate:
             file_reader = Mock()
