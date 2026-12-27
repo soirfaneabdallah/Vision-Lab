@@ -7,9 +7,12 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
+import cv2
+from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout,
-    QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout,
+    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QProgressBar,
+    QPushButton, QVBoxLayout,
 )
 
 from fishid.ui.dataset_share_dialog import DatasetShareDialog
@@ -20,12 +23,80 @@ from fishid.core.dataset_builder import (
     inspect_dataset_archive,
 )
 from fishid.core.dataset_quality import inspect_annotation_dataset
+from fishid.core.active_learning import export_review_queue, rank_uncertain_samples
+
+
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
+
+
+class ActiveLearningWorker(QThread):
+    progress = Signal(int, int)
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, image_dir, predictor, parent=None):
+        super().__init__(parent)
+        self.image_dir = Path(image_dir).expanduser().resolve()
+        self.predictor = predictor
+        self._cancel_requested = False
+
+    def cancel(self):
+        self._cancel_requested = True
+
+    def run(self):
+        try:
+            paths = sorted(
+                path for path in self.image_dir.rglob("*")
+                if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
+            )
+            if not paths:
+                raise ValueError("Aucune image prise en charge dans le dossier sélectionné.")
+            predictions, errors = [], []
+            for index, path in enumerate(paths, start=1):
+                if self._cancel_requested:
+                    raise InterruptedError("Analyse Active Learning annulée.")
+                image = cv2.imread(str(path), cv2.IMREAD_COLOR)
+                if image is None or image.size == 0:
+                    errors.append({"image": str(path), "error": "Image illisible"})
+                    self.progress.emit(index, len(paths))
+                    continue
+                try:
+                    result = self.predictor(image)
+                    if isinstance(result, dict):
+                        get_value = result.get
+                    else:
+                        get_value = lambda key, default=None: getattr(result, key, default)
+                    predicted = str(get_value("class_name", "") or "__abstain__")
+                    row = {
+                        "sample_id": path.relative_to(self.image_dir).as_posix(),
+                        "image": str(path),
+                        "predicted_class": predicted,
+                        "confidence": get_value("confidence"),
+                    }
+                    probabilities = get_value("probabilities")
+                    embedding = get_value("embedding")
+                    if probabilities is not None:
+                        row["probabilities"] = probabilities
+                    if embedding is not None:
+                        row["embedding"] = embedding
+                    predictions.append(row)
+                except Exception as exc:
+                    errors.append({"image": str(path), "error": str(exc)})
+                self.progress.emit(index, len(paths))
+            if not predictions:
+                raise RuntimeError("Aucune image n'a pu être évaluée par le modèle chargé.")
+            self.completed.emit({
+                "samples": predictions, "total_images": len(paths),
+                "skipped_images": errors, "source_dir": str(self.image_dir),
+            })
+        except Exception as exc:
+            self.failed.emit(str(exc))
 
 
 class DatasetStudioDialog(QDialog):
     """Build local training datasets and exchange validated ZIP packages."""
 
-    def __init__(self, parent, output_dir: str, session_prefix: str, project: str = "", research_metadata=None, on_dataset_created=None):
+    def __init__(self, parent, output_dir: str, session_prefix: str, project: str = "", research_metadata=None, on_dataset_created=None, get_predictor=None):
         super().__init__(parent)
         self.setWindowTitle("Atelier de datasets — Vision Lab")
         self.resize(760, 590)
@@ -35,6 +106,9 @@ class DatasetStudioDialog(QDialog):
         self.project = str(project or "")
         self.research_metadata = dict(research_metadata or {})
         self.on_dataset_created = on_dataset_created
+        self.get_predictor = get_predictor
+        self._active_learning_worker = None
+        self._active_learning_samples = []
         self.review_path = Path(self.output_dir) / "annotations" / "annotations.json"
 
         layout = QVBoxLayout(self)
@@ -109,11 +183,28 @@ class DatasetStudioDialog(QDialog):
         self.status = QLabel("")
         self.status.setWordWrap(True)
         layout.addWidget(self.status, 1)
+        self.active_learning_progress = QProgressBar()
+        self.active_learning_progress.setRange(0, 100)
+        self.active_learning_progress.hide()
+        layout.addWidget(self.active_learning_progress)
 
         actions = QHBoxLayout()
         self.quality_button = QPushButton("Vérifier la qualité")
         self.quality_button.clicked.connect(self._inspect_quality)
         actions.addWidget(self.quality_button)
+
+        self.active_learning_button = QPushButton("Analyser des images non annotées")
+        self.active_learning_button.setToolTip(
+            "Évalue un dossier d'images avec le classifieur chargé et prépare une file des exemples les plus incertains."
+        )
+        self.active_learning_button.setEnabled(callable(self.get_predictor))
+        self.active_learning_button.clicked.connect(self._run_active_learning)
+        actions.addWidget(self.active_learning_button)
+
+        self.export_review_button = QPushButton("Exporter la file de revue")
+        self.export_review_button.setEnabled(False)
+        self.export_review_button.clicked.connect(self._export_active_learning_queue)
+        actions.addWidget(self.export_review_button)
 
         self.build_button = QPushButton("Construire et exporter le dataset")
         self.build_button.setObjectName("primary")
@@ -130,6 +221,120 @@ class DatasetStudioDialog(QDialog):
         actions.addWidget(close_button)
         layout.addLayout(actions)
         self._refresh_source_status()
+
+
+    def _run_active_learning(self):
+        """Évalue un dossier non annoté et prépare les candidats à revoir."""
+        if not callable(self.get_predictor):
+            QMessageBox.warning(self, "Active Learning indisponible", "Aucun classifieur chargé.")
+            return
+        folder = QFileDialog.getExistingDirectory(
+            self, "Choisir un dossier d'images non annotées", "",
+        )
+        if not folder:
+            return
+        try:
+            predictor = self.get_predictor("classification")
+        except Exception as exc:
+            QMessageBox.warning(self, "Modèle indisponible", str(exc))
+            return
+        self._active_learning_samples = []
+        self.export_review_button.setEnabled(False)
+        self.active_learning_button.setEnabled(False)
+        self.build_button.setEnabled(False)
+        self.active_learning_progress.setRange(0, 0)
+        self.active_learning_progress.show()
+        self.status.setText("Évaluation des images avec le modèle chargé…")
+        self._active_learning_worker = ActiveLearningWorker(folder, predictor, self)
+        self._active_learning_worker.progress.connect(self._on_active_learning_progress)
+        self._active_learning_worker.completed.connect(self._on_active_learning_completed)
+        self._active_learning_worker.failed.connect(self._on_active_learning_failed)
+        self._active_learning_worker.finished.connect(self._on_active_learning_finished)
+        self._active_learning_worker.start()
+
+    def _on_active_learning_progress(self, current, total):
+        self.active_learning_progress.setRange(0, max(1, int(total)))
+        self.active_learning_progress.setValue(int(current))
+
+    def _on_active_learning_completed(self, result):
+        self._active_learning_samples = list(result.get("samples") or [])
+        self._active_learning_source_dir = str(result.get("source_dir") or "")
+        self.export_review_button.setEnabled(bool(self._active_learning_samples))
+        self.status.setText(
+            f"Analyse terminée : {len(self._active_learning_samples)} image(s) évaluée(s), "
+            f"{len(result.get('skipped_images') or [])} ignorée(s). "
+            "Les images restent inchangées ; exportez une file de revue pour les annoter."
+        )
+
+    def _on_active_learning_failed(self, message):
+        self.status.setText(f"Active Learning non terminé : {message}")
+        QMessageBox.warning(self, "Analyse Active Learning impossible", message)
+
+    def _on_active_learning_finished(self):
+        self.active_learning_progress.hide()
+        self.active_learning_button.setEnabled(callable(self.get_predictor))
+        self.build_button.setEnabled(self.review_path.is_file())
+        self._active_learning_worker = None
+
+    def _export_active_learning_queue(self):
+        if not self._active_learning_samples:
+            QMessageBox.information(self, "File de revue", "Aucun échantillon incertain disponible.")
+            return
+        ranked = rank_uncertain_samples(
+            self._active_learning_samples,
+            strategy="least_confidence",
+            diversity_weight=0.0,
+        )
+        if not ranked["selected"]:
+            QMessageBox.information(
+                self, "File de revue",
+                "Le modèle n'a fourni aucune confiance exploitable pour classer les images.",
+            )
+            return
+        default_count = min(50, len(ranked["selected"]))
+        count, accepted = QInputDialog.getInt(
+            self, "Taille de la file de revue",
+            f"{len(ranked['selected'])} candidat(s) classé(s). Combien d'images souhaitez-vous revoir ?",
+            default_count, 1, len(ranked["selected"]), 1,
+        )
+        if not accepted:
+            return
+        selected = ranked_uncertain_samples = ranked["selected"][:count]
+        default_path = str(
+            Path(self.output_dir) / "datasets" /
+            f"active_learning_review_{datetime.now():%Y%m%d_%H%M%S}.csv"
+        )
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Enregistrer la file de revue", default_path, "Fichier CSV (*.csv)",
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".csv"):
+            path += ".csv"
+        try:
+            saved = export_review_queue(path, selected)
+        except OSError as exc:
+            QMessageBox.critical(self, "Export impossible", str(exc))
+            return
+        QMessageBox.information(
+            self, "File de revue créée",
+            f"{len(selected)} image(s) prioritaire(s) exportée(s) :\n{saved}\n\n"
+            "Le CSV contient le chemin de chaque image, la classe prédite, la confiance "
+            "et le score d'incertitude. Les corrections humaines restent à effectuer dans le lecteur.",
+        )
+
+    def closeEvent(self, event):
+        worker = self._active_learning_worker
+        if worker is not None and worker.isRunning():
+            worker.cancel()
+            if not worker.wait(3000):
+                QMessageBox.warning(
+                    self, "Analyse en cours",
+                    "Attendez la fin de l'image en cours avant de fermer l'atelier.",
+                )
+                event.ignore()
+                return
+        super().closeEvent(event)
 
     def _refresh_source_status(self):
         if not self.review_path.is_file():

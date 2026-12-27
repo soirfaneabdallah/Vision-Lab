@@ -625,6 +625,7 @@ class FishIDApp(QMainWindow):
                 "protocol": self.app_settings.get("research_protocol", ""),
             },
             on_dataset_created=self._register_project_dataset,
+            get_predictor=self._get_benchmark_predictor,
         )
         dialog.exec()
 

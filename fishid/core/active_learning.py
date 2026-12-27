@@ -42,6 +42,8 @@ def _confidence(record: dict[str, Any], probabilities: list[float] | None) -> fl
     raw = record.get("confidence")
     if raw is None and probabilities:
         return max(probabilities)
+    if raw is None and str(record.get("predicted_class") or record.get("y_pred") or "") == "__abstain__":
+        return 0.0
     try:
         value = float(raw)
     except (TypeError, ValueError):

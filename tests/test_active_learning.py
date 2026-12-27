@@ -27,6 +27,15 @@ class ActiveLearningTests(unittest.TestCase):
         self.assertEqual(result["selected"][0]["sample_id"], "uncertain")
         self.assertAlmostEqual(result["selected"][0]["uncertainty_score"], 1.0)
 
+
+    def test_abstentions_are_ranked_as_maximally_uncertain(self):
+        result = rank_uncertain_samples([
+            {"sample_id": "known", "confidence": 0.5, "y_pred": "fish"},
+            {"sample_id": "abstain", "y_pred": "__abstain__"},
+        ])
+        self.assertEqual(result["selected"][0]["sample_id"], "abstain")
+        self.assertEqual(result["selected"][0]["uncertainty_score"], 1.0)
+
     def test_duplicate_samples_are_selected_only_once(self):
         result = rank_uncertain_samples([
             {"sample_id": "same", "confidence": 0.3},
