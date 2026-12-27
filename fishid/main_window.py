@@ -377,7 +377,7 @@ class FishIDApp(QMainWindow):
             self.session_history,
             {
                 "Analyse temporelle": lambda: self._show_temporal_analysis(),
-                "Historique détaillé": lambda: self._show_history(),
+                "Historique avancé": lambda: self._show_history(),
                 "Atelier de datasets": lambda: self._show_dataset_studio(),
                 "Projets": lambda: self._show_projects(),
                 "Laboratoire de modèles": lambda: self._show_model_lab(),
