@@ -315,7 +315,14 @@ class SettingsHandler:
         new_mode = dialog.get_mode()
 
         if new_mode != self.app_settings.get("mode"):
-            self.app_settings["mode"] = new_mode
+            # Ne pas modifier uniquement le dictionnaire des préférences :
+            # le pipeline vidéo et le panneau « Analyse en cours » doivent
+            # recevoir le même changement immédiatement.
+            apply_mode = getattr(self.parent, "_set_mode", None)
+            if callable(apply_mode):
+                apply_mode(new_mode)
+            else:
+                self.app_settings["mode"] = new_mode
 
         new_theme = dialog.get_theme()
 
