@@ -4,6 +4,7 @@ from PySide6.QtCore import QSettings
 DEFAULT_SETTINGS = {
     "mode": "fish",
     "frame_interval": 10,
+    "review_each_prediction": False,
     "conf_threshold": 0.4,
     "anomaly_threshold": 0.9,
     "save_predictions": False,

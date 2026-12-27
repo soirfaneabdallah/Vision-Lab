@@ -215,10 +215,18 @@ class AnalyticsDashboard(QDialog):
                 labels[1].setStyleSheet(
                     f"color:{t['accent']};font-size:24px;font-weight:750;"
                 )
-        self._style_figure(self.overview_page.figure)
-        self._style_figure(self.confusion_page.figure)
-        self._style_figure(self.morphometry_page.figure)
-        self._style_figure(self.calibration_page.figure)
+        pages = (
+            self.overview_page,
+            self.confusion_page,
+            self.morphometry_page,
+            self.calibration_page,
+        )
+        for page in pages:
+            self._style_figure(page.figure)
+            page.canvas.setStyleSheet(
+                f"background-color: {t['background']}; border: 0;"
+            )
+            page.canvas.draw()
 
     def _style_figure(self, figure):
         """Applique une palette d'écran lisible sans altérer les exports publication."""
@@ -226,6 +234,7 @@ class AnalyticsDashboard(QDialog):
             return
         t = self._theme
         figure.set_facecolor(t["background"])
+        figure.patch.set_facecolor(t["background"])
         for axis in figure.axes:
             axis.set_facecolor(t["surface"])
             axis.title.set_color(t["text"])
@@ -235,7 +244,17 @@ class AnalyticsDashboard(QDialog):
             for spine in axis.spines.values():
                 spine.set_color(t["line"])
             for grid_line in axis.get_xgridlines() + axis.get_ygridlines():
-                grid_line.set_color(t["grid"]) 
+                grid_line.set_color(t["grid"])
+            for label in axis.get_xticklabels() + axis.get_yticklabels():
+                label.set_color(t["muted"])
+            for text_item in axis.texts:
+                text_item.set_color(t["text"])
+            legend = axis.get_legend()
+            if legend is not None:
+                legend.get_frame().set_facecolor(t["surface_alt"])
+                legend.get_frame().set_edgecolor(t["line"])
+                for legend_text in legend.get_texts():
+                    legend_text.set_color(t["text"])
             for image_artist in axis.images:
                 image_artist.set_cmap("magma" if self._dark_theme else "Blues")
         for item in figure.texts:
@@ -318,8 +337,9 @@ class AnalyticsDashboard(QDialog):
         self._refresh_quality(df)
 
         self.overview_page.figure.clear()
+        self.overview_page.figure.set_facecolor(self._theme.get("background", "#F3F6FA"))
         ax = self.overview_page.figure.add_subplot(111)
-        palette = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#333333"]
+        palette = ["#56B4E9", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#0072B2", "#8C8C8C"]
         ax.bar(grouped.class_name.astype(str), grouped["count"], color=[palette[i % len(palette)] for i in range(len(grouped))])
         ax.set_title("Nombre d'observations par classe", loc="left", fontweight="semibold")
         ax.set_xlabel("Classe")
@@ -327,6 +347,7 @@ class AnalyticsDashboard(QDialog):
         ax.tick_params(axis="x", rotation=25)
         ax.grid(axis="y", linestyle="--", linewidth=.5, alpha=.5)
         ax.set_axisbelow(True)
+        ax.set_facecolor(self._theme.get("surface", "#FFFFFF"))
         self.overview_page.figure.tight_layout()
         self.overview_page.canvas.draw()
 

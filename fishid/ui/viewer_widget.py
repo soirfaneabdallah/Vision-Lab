@@ -793,9 +793,9 @@ class ViewerWidget(QWidget):
         self.class_editor.setEditable(True)
         self.class_editor.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.class_editor.setPlaceholderText("Corriger la classe…")
-        self.class_editor.setMinimumWidth(150)
+        self.class_editor.setMinimumWidth(190)
         self.class_editor.setEnabled(False)
-        self.class_editor.setToolTip("Cliquez sur une prédiction, puis choisissez ou saisissez sa classe corrigée.")
+        self.class_editor.setToolTip("Sélectionnez une prédiction, puis choisissez ou saisissez sa classe corrigée.")
         self.btn_apply_class = self._button("Appliquer", "Enregistrer la correction de classe de l'objet sélectionné")
         self.btn_apply_class.setEnabled(False)
         self.btn_reset_screen = self._button(
@@ -813,12 +813,36 @@ class ViewerWidget(QWidget):
         bar.addWidget(self.btn_one_to_one)
         bar.addStretch(1)
         bar.addWidget(self.btn_annotate)
-        bar.addWidget(self.class_editor)
-        bar.addWidget(self.btn_apply_class)
         bar.addWidget(self.btn_reset_screen)
         bar.addWidget(self.btn_capture)
         bar.addWidget(self.btn_fullscreen)
         root.addWidget(self.toolbar)
+
+        # L'éditeur de classe est séparé de la barre principale : il n'apparaît
+        # que lorsqu'une boîte est sélectionnée et ne comprime plus le lecteur.
+        self.annotation_panel = QFrame(self)
+        self.annotation_panel.setObjectName("annotationCorrectionPanel")
+        self.annotation_panel.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        annotation_layout = QHBoxLayout(self.annotation_panel)
+        annotation_layout.setContentsMargins(12, 7, 12, 7)
+        annotation_layout.setSpacing(9)
+
+        self.annotation_selection_label = QLabel("Aucune prédiction sélectionnée")
+        self.annotation_selection_label.setObjectName("annotationSelectionInfo")
+        self.annotation_selection_label.setMinimumWidth(210)
+        self.annotation_selection_label.setWordWrap(True)
+        annotation_layout.addWidget(self.annotation_selection_label, 1)
+
+        class_label = QLabel("Classe corrigée")
+        class_label.setObjectName("annotationEditorLabel")
+        annotation_layout.addWidget(class_label)
+        annotation_layout.addWidget(self.class_editor, 2)
+        annotation_layout.addWidget(self.btn_apply_class)
+
+        self.btn_clear_selection = self._button("Fermer", "Fermer le panneau de correction")
+        annotation_layout.addWidget(self.btn_clear_selection)
+        self.annotation_panel.hide()
+        root.addWidget(self.annotation_panel)
 
         self.btn_zoom_in.clicked.connect(self.canvas.zoom_in)
         self.btn_zoom_out.clicked.connect(self.canvas.zoom_out)
@@ -830,6 +854,7 @@ class ViewerWidget(QWidget):
         self.btn_annotate.toggled.connect(self._set_annotation_mode)
         self.btn_apply_class.clicked.connect(self._apply_selected_class)
         self.class_editor.lineEdit().returnPressed.connect(self._apply_selected_class)
+        self.btn_clear_selection.clicked.connect(self._clear_selected_annotation)
         self.btn_reset_screen.clicked.connect(self.reset_screen_requested.emit)
         self.btn_capture.clicked.connect(self.capture_requested.emit)
         self.btn_fullscreen.clicked.connect(self._toggle_fullscreen)
@@ -966,7 +991,7 @@ class ViewerWidget(QWidget):
 
     def _set_annotation_mode(self, enabled: bool):
         self.canvas.set_annotation_mode(enabled)
-        self.btn_annotate.setText("Quitter annotation" if enabled else "Annoter")
+        self.btn_annotate.setText("Terminer dessin" if enabled else "Dessiner")
         self.annotation_mode_changed.emit(bool(enabled))
 
     def set_class_names(self, names):
@@ -975,6 +1000,10 @@ class ViewerWidget(QWidget):
             values = list(names.keys())
         elif isinstance(names, (list, tuple, set)):
             values = list(names)
+        elif isinstance(getattr(names, "class_names", None), (list, tuple, set)):
+            values = list(names.class_names)
+        elif isinstance(getattr(names, "maxn", None), dict):
+            values = list(names.maxn.keys())
         else:
             values = []
         self._known_class_names = sorted({
@@ -994,6 +1023,7 @@ class ViewerWidget(QWidget):
             self._selected_annotation_index = -1
             self.class_editor.setEnabled(False)
             self.btn_apply_class.setEnabled(False)
+            self.annotation_panel.hide()
             self.class_editor.setToolTip("Cliquez sur une boîte de prédiction pour la corriger.")
             return
         self._selected_annotation_index = index
@@ -1004,7 +1034,12 @@ class ViewerWidget(QWidget):
         self.btn_apply_class.setEnabled(True)
         model = item.get("model_prediction") or {}
         source_label = str(model.get("class_name") or item.get("original_label") or item.get("label") or "")
-        self.class_editor.setToolTip(f"Prédiction initiale : {source_label}. Choisissez une classe ou saisissez un libellé libre.")
+        confidence = model.get("confidence", item.get("confidence"))
+        source_kind = "Annotation manuelle" if item.get("source") == "human" else "Prédiction initiale"
+        confidence_text = f" · confiance {float(confidence):.0%}" if confidence is not None and item.get("source") != "human" else ""
+        self.annotation_selection_label.setText(f"{source_kind} : {source_label}{confidence_text}")
+        self.class_editor.setToolTip(f"{source_kind} : {source_label}. Choisissez une classe ou saisissez un libellé libre.")
+        self.annotation_panel.show()
 
     def _apply_selected_class(self):
         """Applique la classe saisie sans altérer la prédiction originale."""
@@ -1029,6 +1064,15 @@ class ViewerWidget(QWidget):
         )
         self.annotation_updated.emit(dict(updated))
         self.class_editor.setCurrentText(label)
+        self._select_annotation(index)
+
+    def _clear_selected_annotation(self):
+        self._selected_annotation_index = -1
+        self.canvas._selected_annotation = -1
+        self.canvas.update()
+        self.class_editor.setEnabled(False)
+        self.btn_apply_class.setEnabled(False)
+        self.annotation_panel.hide()
 
     def _ask_annotation_class(self, title: str, current: str = ""):
         """Choix assisté parmi les classes connues, avec saisie libre toujours possible."""

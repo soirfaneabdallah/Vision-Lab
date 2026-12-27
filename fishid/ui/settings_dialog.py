@@ -323,6 +323,25 @@ class SettingsDialog(QDialog):
         anom_layout.addWidget(self.anom_label)
         analysis_layout.addLayout(anom_layout)
 
+        self.review_each_prediction_checkbox = QCheckBox(
+            "Mettre en pause après chaque frame contenant une prédiction"
+        )
+        self.review_each_prediction_checkbox.setToolTip(
+            "Après une frame analysée contenant au moins une détection, "
+            "la lecture se met en pause pour examiner et corriger les objets "
+            "détectés. Si plusieurs objets sont présents dans la même frame, "
+            "ils peuvent être corrigés avant de reprendre la lecture."
+        )
+        analysis_layout.addWidget(self.review_each_prediction_checkbox)
+
+        review_info = QLabel(
+            "Mode de révision manuelle : la lecture reprend uniquement lorsque "
+            "vous cliquez sur Lecture. Désactivé par défaut."
+        )
+        review_info.setObjectName("muted")
+        review_info.setWordWrap(True)
+        analysis_layout.addWidget(review_info)
+
         # ================================================================
         # SECTION 4 : Buffer
         # ================================================================

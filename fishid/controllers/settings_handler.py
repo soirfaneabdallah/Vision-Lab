@@ -200,6 +200,9 @@ class SettingsHandler:
         dialog.frame_spin.setValue(
             int(settings.get("frame_interval", 10))
         )
+        dialog.review_each_prediction_checkbox.setChecked(
+            bool(settings.get("review_each_prediction", False))
+        )
         dialog.conf_slider.setValue(
             int(settings.get("conf_threshold", 0.4) * 100)
         )
@@ -260,6 +263,9 @@ class SettingsHandler:
 
         self.app_settings["frame_interval"] = (
             dialog.frame_spin.value()
+        )
+        self.app_settings["review_each_prediction"] = (
+            dialog.review_each_prediction_checkbox.isChecked()
         )
         self.app_settings["conf_threshold"] = (
             dialog.conf_slider.value() / 100.0

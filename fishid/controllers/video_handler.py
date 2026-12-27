@@ -50,6 +50,7 @@ class VideoHandler(QObject):
     buffering_started = Signal()
     buffering_finished = Signal()
     detections_updated = Signal(object)
+    review_pause_requested = Signal(int, int)
     tracks_changed = Signal(object, str)
     session_ending = Signal()
 
@@ -103,6 +104,8 @@ class VideoHandler(QObject):
         self.is_playing = False
         self.is_processing = False
         self.is_paused = False
+        self.review_each_prediction = False
+        self._review_pause_pending = False
 
         self.tracking_enabled = True
         self.annotations_enabled = True
@@ -259,6 +262,7 @@ class VideoHandler(QObject):
         save_predictions=True,
         save_mode="best",
         use_gpu=False,
+        review_each_prediction=False,
         **kwargs,
     ):
         self.current_mode = str(mode or "fish").strip().lower()
@@ -271,6 +275,9 @@ class VideoHandler(QObject):
         self.save_mode = save_mode
 
         self.use_gpu = bool(use_gpu)
+        self.review_each_prediction = bool(review_each_prediction)
+        if not self.review_each_prediction:
+            self._review_pause_pending = False
 
         try:
             self.duplicate_checker.set_save_mode(save_mode)
@@ -414,6 +421,7 @@ class VideoHandler(QObject):
         if self.current_reader is None:
             return
 
+        self._review_pause_pending = False
         try:
             if self.current_reader is self.video_reader_file:
                 player = getattr(self.current_reader, "player", None)
@@ -440,6 +448,7 @@ class VideoHandler(QObject):
         self.is_processing = False
         self.is_playing = False
         self.is_paused = False
+        self._review_pause_pending = False
 
         self._progress_timer.stop()
 
@@ -538,6 +547,11 @@ class VideoHandler(QObject):
 
     def _handle_frame(self, frame, frame_idx):
 
+        # Une revue est en attente : ignorer les frames déjà émises par la
+        # source avant que la pause ne soit totalement effective.
+        if self._review_pause_pending:
+            return
+
         if (
             frame is None
             or not isinstance(frame, np.ndarray)
@@ -595,6 +609,15 @@ class VideoHandler(QObject):
 
         if analysed:
             self._record(observations)
+            if self.review_each_prediction and observations and self.is_playing:
+                self._review_pause_pending = True
+                if self.pause_processing():
+                    self.review_pause_requested.emit(
+                        int(frame_idx),
+                        len(observations),
+                    )
+                else:
+                    self._review_pause_pending = False
 
     # ==================================================================
     # CLASSIFICATION

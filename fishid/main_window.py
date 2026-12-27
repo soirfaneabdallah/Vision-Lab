@@ -170,6 +170,7 @@ class FishIDApp(QMainWindow):
             save_predictions=self.app_settings["save_predictions"],
             save_mode=self.app_settings["save_mode"],
             use_gpu=self.app_settings["use_gpu"],
+            review_each_prediction=self.app_settings.get("review_each_prediction", False),
         )
 
         self.video_handler.buffering_started.connect(self._on_buffering_started)
@@ -189,6 +190,7 @@ class FishIDApp(QMainWindow):
         self.temporal_analysis_widget = TemporalAnalysisWidget(self.analysis_manager)
 
         self.video_handler.detections_updated.connect(self._on_detections_updated)
+        self.video_handler.review_pause_requested.connect(self._on_review_pause_requested)
         self.viewer.annotation_mode_changed.connect(self._on_annotation_mode_changed)
         self.viewer.annotation_created.connect(self._save_live_annotation)
         self.viewer.annotation_updated.connect(self._save_live_annotation)
@@ -469,6 +471,7 @@ class FishIDApp(QMainWindow):
             save_predictions=self.app_settings.get("save_predictions", False),
             save_mode=self.app_settings.get("save_mode", "best"),
             use_gpu=self.app_settings.get("use_gpu", False),
+            review_each_prediction=self.app_settings.get("review_each_prediction", False),
         )
         if hasattr(self, "app_status") and hasattr(self.app_status, "performance_monitor"):
             self.app_status.performance_monitor.apply(
@@ -987,6 +990,31 @@ class FishIDApp(QMainWindow):
                 f"Erreur lors de l'affichage de la heatmap : {exc}",
             )
 
+    def _on_review_pause_requested(self, frame_idx: int, prediction_count: int):
+        """Informe l'utilisateur qu'une frame est arrêtée pour révision."""
+        if hasattr(self, "player_controls"):
+            self.player_controls.update_play_pause_icon()
+        if hasattr(self, "app_status"):
+            self.app_status.set_ready(
+                f"Révision en pause — frame {int(frame_idx)} : "
+                f"{int(prediction_count)} prédiction(s). Corrigez les boîtes "
+                "souhaitées, puis cliquez sur Lecture pour continuer."
+            )
+
+    def _current_model_class_names(self):
+        """Retourne les classes du classifieur actif, pas le registre des pistes."""
+        mode = str(self.app_settings.get("mode", "fish")).strip().lower()
+        if mode == "waste":
+            classifier = self.model_manager.get_waste_direct_classifier()
+            if classifier is None:
+                classifier = self.model_manager.get_classifier("waste")
+        else:
+            classifier = self.model_manager.get_classifier("fish")
+        names = getattr(classifier, "class_names", None)
+        if isinstance(names, (list, tuple, set)):
+            return [str(name) for name in names if str(name).strip()]
+        return []
+
     def _schedule_refresh(self, *_):
         if not self._refresh_timer.isActive():
             self._refresh_timer.start()
@@ -994,7 +1022,7 @@ class FishIDApp(QMainWindow):
     def _refresh_views(self):
         """Synchronise les analyses avec les prédictions et annotations persistées."""
         self.detections_panel.set_registry(self.video_handler.registry)
-        self.viewer.set_class_names(self.video_handler.registry)
+        self.viewer.set_class_names(self._current_model_class_names())
         try:
             all_annotations = self.annotation_store.load_records()
             current_session = str(self.video_handler.session_prefix or "")
