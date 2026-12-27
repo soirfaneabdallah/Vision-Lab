@@ -77,8 +77,10 @@ class ReportGeneratorScientificTests(unittest.TestCase):
         pdf = FishIDPDF(logo_path=None, author="Équipe scientifique")
         pdf.alias_nb_pages()
         pdf.add_page()
-        with patch.object(pdf, "cell", wraps=pdf.cell) as cell:
+        with patch.object(pdf, "set_x", wraps=pdf.set_x) as set_x, \
+             patch.object(pdf, "cell", wraps=pdf.cell) as cell:
             pdf.footer()
+        self.assertEqual(set_x.call_args_list[0].args[0], pdf.l_margin)
         footer_cells = [
             call for call in cell.call_args_list
             if len(call.args) >= 3

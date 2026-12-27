@@ -31,6 +31,7 @@ class FishIDPDF(FPDF):
 
     def footer(self):
         self.set_y(-15)
+        self.set_x(self.l_margin)
         self.set_font("Helvetica", "I", 8)
         self.set_text_color(100, 100, 100)
         usable_width = self.w - self.l_margin - self.r_margin
