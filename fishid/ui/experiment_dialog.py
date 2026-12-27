@@ -65,8 +65,10 @@ class ExperimentDialog(QDialog):
         )
         note.setWordWrap(True)
         layout.addWidget(note)
-        self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels(["Expérience", "Date", "Modèle", "Dataset", "Échantillons", "F1 macro"])
+        self.table = QTableWidget(0, 7)
+        self.table.setHorizontalHeaderLabels([
+            "Expérience", "Date", "Modèle", "Dataset", "Échantillons", "F1 macro", "mAP50",
+        ])
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QTableWidget.SelectionMode.MultiSelection)
@@ -115,6 +117,7 @@ class ExperimentDialog(QDialog):
                 dataset.get("name", dataset.get("id", "—")),
                 str(metrics.get("n_samples", 0)),
                 f"{float(metrics.get('macro_f1_score', 0.0)):.3f}",
+                f"{float(metrics['map50']):.3f}" if metrics.get("map50") is not None else "—",
             )
             for column, value in enumerate(values):
                 self.table.setItem(row, column, QTableWidgetItem(str(value)))
