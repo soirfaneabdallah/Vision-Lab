@@ -12,9 +12,10 @@ from PySide6.QtWidgets import (
 
 
 class EventLogDialog(QDialog):
-    def __init__(self, parent, store):
+    def __init__(self, parent, store, on_event_activated=None):
         super().__init__(parent)
         self.store = store
+        self.on_event_activated = on_event_activated
         self.events = []
         self.setWindowTitle("Journal des événements — Vision Lab")
         self.resize(1100, 620)
@@ -58,6 +59,8 @@ class EventLogDialog(QDialog):
         self.table.verticalHeader().hide()
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.cellDoubleClicked.connect(self._activate_event)
+        self.table.setToolTip("Double-cliquez sur un événement de la session vidéo active pour rejoindre sa frame.")
         layout.addWidget(self.table, 1)
 
         actions = QHBoxLayout()
@@ -93,6 +96,12 @@ class EventLogDialog(QDialog):
                     item.setToolTip(json.dumps(event.get("context") or {}, ensure_ascii=False, indent=2))
                 self.table.setItem(row, column, item)
         self.count_label.setText(f"{len(self.events)} événement(s) affiché(s)")
+
+
+    def _activate_event(self, row, _column):
+        if not callable(self.on_event_activated) or not (0 <= row < len(self.events)):
+            return
+        self.on_event_activated(self.events[row])
 
     def export_csv(self):
         if not self.events:

@@ -476,8 +476,36 @@ class FishIDApp(QMainWindow):
             return
 
     def _show_event_log(self):
-        dialog = EventLogDialog(self, self.event_log_store)
+        dialog = EventLogDialog(self, self.event_log_store, self._navigate_to_video_event)
         dialog.exec()
+
+    def _navigate_to_video_event(self, event: dict):
+        context = event.get("context") or {}
+        event_session = str(context.get("session_prefix") or "")
+        current_session = str(self.video_handler.session_prefix or "")
+        if not event_session or event_session != current_session:
+            QMessageBox.information(
+                self, "Navigation vers l'événement",
+                "Cet événement appartient à une autre session. Ouvrez d'abord sa vidéo et sa session.",
+            )
+            return
+        if self.video_handler.current_reader is not self.video_handler.video_reader_file:
+            QMessageBox.information(
+                self, "Navigation vers l'événement",
+                "La navigation par frame est disponible lorsque la vidéo correspondante est ouverte.",
+            )
+            return
+        try:
+            frame_idx = int(context.get("frame_idx"))
+        except (TypeError, ValueError):
+            QMessageBox.warning(self, "Événement", "Le numéro de frame de cet événement est invalide.")
+            return
+        if not self.video_handler.seek_frame(frame_idx):
+            timestamp_ms = int(context.get("timestamp_ms") or 0)
+            if not self.video_handler.seek_position_ms(timestamp_ms):
+                QMessageBox.warning(self, "Navigation impossible", "Impossible de rejoindre la frame de l'événement.")
+                return
+        self.app_status.set_ready(f"Événement rejoint · frame {frame_idx}")
 
     def _set_mode(self, mode):
         previous_mode = self.app_settings["mode"]
@@ -964,7 +992,11 @@ class FishIDApp(QMainWindow):
         self._log_event(
             "INFO",
             f"{labels.get(event_type, 'Événement vidéo')} [{event_type}]",
-            event,
+            {
+                **event,
+                "session_prefix": self.video_handler.session_prefix,
+                "source": self.video_handler.get_current_source_name(),
+            },
         )
 
     def _on_processing_started(self):
