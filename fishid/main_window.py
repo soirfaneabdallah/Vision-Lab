@@ -858,7 +858,7 @@ class FishIDApp(QMainWindow):
             QMessageBox.warning(
                 self,
                 "Dossier de sortie indisponible",
-                f"Impossible de préparer le dossier choisi :\\n{exc}",
+                f"Impossible de préparer le dossier choisi :\n{exc}",
             )
             return False
 
@@ -886,7 +886,7 @@ class FishIDApp(QMainWindow):
             QMessageBox.warning(
                 self,
                 "Changement de dossier annulé",
-                f"Le gestionnaire de doublons n'a pas pu être reconfiguré :\\n{exc}",
+                f"Le gestionnaire de doublons n'a pas pu être reconfiguré :\n{exc}",
             )
             return False
 
