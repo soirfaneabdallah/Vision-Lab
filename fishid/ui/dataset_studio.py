@@ -19,6 +19,7 @@ from fishid.core.dataset_builder import (
     extract_dataset_archive,
     inspect_dataset_archive,
 )
+from fishid.core.dataset_quality import inspect_annotation_dataset
 
 
 class DatasetStudioDialog(QDialog):
@@ -108,6 +109,10 @@ class DatasetStudioDialog(QDialog):
         layout.addWidget(self.status, 1)
 
         actions = QHBoxLayout()
+        self.quality_button = QPushButton("Vérifier la qualité")
+        self.quality_button.clicked.connect(self._inspect_quality)
+        actions.addWidget(self.quality_button)
+
         self.build_button = QPushButton("Construire et exporter le dataset")
         self.build_button.setObjectName("primary")
         self.build_button.clicked.connect(self._build_dataset)
@@ -131,6 +136,7 @@ class DatasetStudioDialog(QDialog):
                 "Importez une image ou annotez une frame depuis le lecteur vidéo."
             )
             self.build_button.setEnabled(False)
+            self.quality_button.setEnabled(False)
             return
         try:
             data = json.loads(self.review_path.read_text(encoding="utf-8"))
@@ -140,9 +146,45 @@ class DatasetStudioDialog(QDialog):
                 "(les annotations incertaines seront exclues)."
             )
             self.build_button.setEnabled(count > 0)
+            self.quality_button.setEnabled(count > 0)
         except (OSError, json.JSONDecodeError):
             self.source_label.setText("Le fichier d'annotations est illisible.")
             self.build_button.setEnabled(False)
+            self.quality_button.setEnabled(False)
+
+    def _inspect_quality(self):
+        """Affiche un audit des images et annotations avant export du dataset."""
+        try:
+            review_data = json.loads(self.review_path.read_text(encoding="utf-8"))
+            result = inspect_annotation_dataset(review_data)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            QMessageBox.critical(self, "Contrôle qualité impossible", str(exc))
+            return
+        summary = result["summary"]
+        lines = [
+            f"Annotations enregistrées : {summary['total_annotations']}",
+            f"Annotations exploitables : {summary['eligible_annotations']}",
+            f"Annotations exclues : {summary['excluded_annotations']}",
+            f"Images sources : {summary['source_images']}",
+            f"Classes : {summary['classes']}",
+            f"Images manquantes/illisibles : {summary['missing_images']}",
+            f"Boîtes invalides : {summary['invalid_boxes']}",
+            f"Recadrages manquants : {summary['missing_crops']}",
+            f"Images dupliquées : {summary['duplicate_images']}",
+            f"Annotations dupliquées : {summary['duplicate_annotations']}",
+            f"Problèmes détectés : {summary['issue_count']}",
+        ]
+        if result["issues"]:
+            lines.extend(["", "Détails (15 premiers) :"])
+            lines.extend(
+                f"[{item['severity'].upper()}] {item['annotation_id']}: {item['message']}"
+                for item in result["issues"][:15]
+            )
+        self.status.setText("\n".join(lines))
+        if result["is_valid"]:
+            QMessageBox.information(self, "Contrôle qualité terminé", "Aucune erreur bloquante détectée. Consultez le détail dans l'atelier.")
+        else:
+            QMessageBox.warning(self, "Qualité à corriger", "Des erreurs bloquantes ont été détectées. Corrigez les images ou boîtes indiquées avant l'export.")
 
     def _build_dataset(self):
         if not self.consent.isChecked():
