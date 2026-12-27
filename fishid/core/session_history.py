@@ -72,8 +72,22 @@ class SessionHistory:
             if os.path.exists(temp_path): os.remove(temp_path)
         return True
 
-    def add_session(self, video_name, stats, best_images: dict, source_session_id: str | None = None):
+    def add_session(
+        self,
+        video_name,
+        stats,
+        best_images: dict,
+        source_session_id: str | None = None,
+        mode: str | None = None,
+    ):
         now = datetime.datetime.now()
+        raw_mode = mode if mode is not None else getattr(self, "mode", "fish")
+        normalized_mode = str(raw_mode or "fish").strip().lower()
+        normalized_mode = (
+            "waste"
+            if normalized_mode in {"waste", "dechet", "dechets", "déchet", "déchets"}
+            else "fish"
+        )
         existing = None
         if source_session_id:
             existing = next(
@@ -103,7 +117,7 @@ class SessionHistory:
                 except OSError: pass
         entry = {
             "session_id": session_id, "date": now.isoformat(),
-            "video_name": str(video_name), "mode": getattr(self, "mode", "fish"),
+            "video_name": str(video_name), "mode": normalized_mode,
             "stats": {
                 "total_detections": int(stats.get("total", 0)),
                 "species_count": int(stats.get("species", 0)),
