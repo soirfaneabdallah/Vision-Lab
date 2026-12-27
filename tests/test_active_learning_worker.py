@@ -32,6 +32,46 @@ class ActiveLearningWorkerTests(unittest.TestCase):
             self.assertEqual(completed[0]["samples"][0]["predicted_class"], "Poisson")
             self.assertEqual(len(completed[0]["skipped_images"]), 1)
 
+    def test_worker_accepts_external_predicted_class_field(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            cv2.imwrite(str(root / "external.jpg"), np.zeros((24, 24, 3), dtype=np.uint8))
+            worker = ActiveLearningWorker(
+                root,
+                lambda image: {
+                    "predicted_class": "Thon",
+                    "confidence": 0.81,
+                    "probabilities": [0.81, 0.19],
+                },
+            )
+            completed, failed = [], []
+            worker.completed.connect(completed.append)
+            worker.failed.connect(failed.append)
+
+            worker.run()
+
+            self.assertFalse(failed)
+            sample = completed[0]["samples"][0]
+            self.assertEqual(sample["predicted_class"], "Thon")
+            self.assertEqual(sample["confidence"], 0.81)
+            self.assertEqual(sample["probabilities"], [0.81, 0.19])
+
+    def test_worker_accepts_y_pred_field(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            cv2.imwrite(str(root / "external.jpg"), np.zeros((24, 24, 3), dtype=np.uint8))
+            worker = ActiveLearningWorker(
+                root, lambda image: {"y_pred": "Corail", "confidence": 0.73}
+            )
+            completed, failed = [], []
+            worker.completed.connect(completed.append)
+            worker.failed.connect(failed.append)
+
+            worker.run()
+
+            self.assertFalse(failed)
+            self.assertEqual(completed[0]["samples"][0]["predicted_class"], "Corail")
+
     def test_worker_reports_empty_or_unreadable_directory(self):
         with tempfile.TemporaryDirectory() as temporary:
             (Path(temporary) / "broken.png").write_text("invalid", encoding="utf-8")

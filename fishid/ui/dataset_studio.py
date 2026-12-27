@@ -66,7 +66,15 @@ class ActiveLearningWorker(QThread):
                         get_value = result.get
                     else:
                         get_value = lambda key, default=None: getattr(result, key, default)
-                    predicted = str(get_value("class_name", "") or "__abstain__")
+                    # Les prédicteurs Vision Lab et les prédicteurs externes
+                    # n'utilisent pas toujours le même nom de champ.
+                    predicted_value = (
+                        get_value("class_name")
+                        or get_value("predicted_class")
+                        or get_value("y_pred")
+                        or get_value("label")
+                    )
+                    predicted = str(predicted_value or "__abstain__")
                     row = {
                         "sample_id": path.relative_to(self.image_dir).as_posix(),
                         "image": str(path),
