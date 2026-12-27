@@ -2,11 +2,38 @@
 from __future__ import annotations
 
 import logging
+import math
+import shutil
+import subprocess
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QLabel
 
 logger = logging.getLogger(__name__)
+
+
+def _parse_nvidia_smi_metrics(output: str) -> dict | None:
+    """Parse utilization and VRAM from one nvidia-smi CSV row."""
+    for line in str(output or "").splitlines():
+        fields = [field.strip().replace("%", "") for field in line.split(",")]
+        if len(fields) < 3:
+            continue
+        try:
+            utilization, used_mb, total_mb = (float(value) for value in fields[:3])
+        except (TypeError, ValueError):
+            continue
+        if not all(math.isfinite(value) for value in (utilization, used_mb, total_mb)):
+            continue
+        if total_mb <= 0 or used_mb < 0 or used_mb > total_mb:
+            continue
+        if not 0 <= utilization <= 100:
+            continue
+        return {
+            "utilization_percent": utilization,
+            "used_vram_gb": used_mb / 1024.0,
+            "total_vram_gb": total_mb / 1024.0,
+        }
+    return None
 
 
 class PerformanceMonitor(QLabel):
@@ -16,6 +43,7 @@ class PerformanceMonitor(QLabel):
         super().__init__(parent)
         self._psutil = None
         self._torch = None
+        self._nvidia_smi_path = None
         self._enabled = False
         self._inference_latency_ms = None
         self._inference_fps = None
@@ -39,6 +67,7 @@ class PerformanceMonitor(QLabel):
         if consent is not True:
             self.stop_monitoring()
             return False
+        self._nvidia_smi_path = shutil.which("nvidia-smi")
         try:
             import psutil
             self._psutil = psutil
@@ -93,6 +122,7 @@ class PerformanceMonitor(QLabel):
             except Exception:
                 logger.exception("Lecture CPU/RAM impossible")
                 parts.append("CPU/RAM indisponibles")
+        gpu_vram_reported = False
         try:
             if self._torch is not None and self._torch.cuda.is_available():
                 try:
@@ -102,10 +132,35 @@ class PerformanceMonitor(QLabel):
                 except Exception:
                     allocated = self._torch.cuda.memory_allocated(0)
                     total = self._torch.cuda.get_device_properties(0).total_memory
-                    parts.append(f"GPU {allocated / 1024 ** 3:.1f}/{total / 1024 ** 3:.1f} Go")
-                details.append("VRAM : mémoire utilisée par le périphérique CUDA ; les allocations ONNX peuvent varier selon le fournisseur.")
+                    parts.append(f"VRAM {allocated / 1024 ** 3:.1f}/{total / 1024 ** 3:.1f} Go (PyTorch)")
+                gpu_vram_reported = True
+                details.append("VRAM : mémoire CUDA rapportée par PyTorch ; les allocations ONNX peuvent varier selon le fournisseur.")
         except Exception:
             logger.exception("Lecture GPU impossible")
+
+        # Le fournisseur ONNX peut utiliser le GPU même si PyTorch est CPU-only.
+        # nvidia-smi permet alors de conserver un indicateur matériel indépendant.
+        if self._nvidia_smi_path:
+            try:
+                completed = subprocess.run(
+                    [
+                        self._nvidia_smi_path,
+                        "--query-gpu=utilization.gpu,memory.used,memory.total",
+                        "--format=csv,noheader,nounits",
+                    ],
+                    capture_output=True, text=True, timeout=2, check=False,
+                )
+                if completed.returncode == 0:
+                    metrics = _parse_nvidia_smi_metrics(completed.stdout)
+                    if metrics is not None:
+                        parts.append(f"GPU {metrics['utilization_percent']:.0f} %")
+                        if not gpu_vram_reported:
+                            parts.append(
+                                f"VRAM {metrics['used_vram_gb']:.1f}/{metrics['total_vram_gb']:.1f} Go"
+                            )
+                        details.append("GPU/VRAM : mesures du pilote NVIDIA via nvidia-smi.")
+            except (OSError, subprocess.SubprocessError, ValueError):
+                logger.debug("nvidia-smi indisponible pour le monitoring", exc_info=True)
         if self._inference_latency_ms is not None:
             parts.append(f"Inférence {self._inference_latency_ms:.1f} ms")
             details.append(f"Débit moyen d'inférence : {self._inference_fps:.1f} FPS (fenêtre glissante de 30 frames)")
