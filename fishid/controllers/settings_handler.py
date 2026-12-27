@@ -305,12 +305,17 @@ class SettingsHandler:
         self.app_settings.pop("model_center_candidate", None)
 
         new_folder = dialog.folder_edit.text().strip()
+        current_folder = str(self.app_settings.get("output_dir", "") or "")
 
-        if new_folder:
-            self.app_settings["output_dir"] = new_folder
-
-            if self.duplicate_checker is not None:
-                self.duplicate_checker.set_output_dir(new_folder)
+        if new_folder and new_folder != current_folder:
+            apply_output_dir = getattr(self.parent, "_apply_output_dir", None)
+            if callable(apply_output_dir):
+                if not apply_output_dir(new_folder):
+                    dialog.folder_edit.setText(current_folder)
+            else:
+                self.app_settings["output_dir"] = new_folder
+                if self.duplicate_checker is not None:
+                    self.duplicate_checker.set_output_dir(new_folder)
 
         new_mode = dialog.get_mode()
 
