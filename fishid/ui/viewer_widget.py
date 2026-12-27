@@ -749,7 +749,7 @@ class _VideoCanvas(QWidget):
 
         if event.button() == Qt.LeftButton:
             index = self._annotation_at(event.position())
-                if self._annotation_mode:
+            if self._annotation_mode:
                 # Une poignée de la boîte sélectionnée est prioritaire, même
                 # si une autre boîte passe visuellement au-dessus.
                 selected_handle = self._handle_at(event.position())
