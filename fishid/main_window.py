@@ -459,7 +459,9 @@ class FishIDApp(QMainWindow):
         try:
             store.append(level, "visionlab.application", message, context or {})
         except OSError:
-            logger.exception("Impossible d'écrire dans le journal local des événements.")
+            # Ne pas réémettre via logging : le handler courant est précisément
+            # celui qui écrit dans ce journal et provoquerait une récursion.
+            return
 
     def _show_event_log(self):
         dialog = EventLogDialog(self, self.event_log_store)
