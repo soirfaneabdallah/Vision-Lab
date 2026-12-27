@@ -681,8 +681,12 @@ class FishIDApp(QMainWindow):
                 pass
         return {
             "dataset": {
-                "id": dataset_name or None,
+                # Un nom saisi par l’utilisateur est une étiquette, pas une preuve
+                # d’identité du dataset. Les benchmarks utilisent l’empreinte SHA-256
+                # du manifeste et remplacent ce contexte avec une identité vérifiée.
+                "id": None,
                 "name": dataset_name or "Non renseigné",
+                "identity_source": "label_only" if dataset_name else "unknown",
             },
             "model": {
                 "name": classifier_info["name"],
