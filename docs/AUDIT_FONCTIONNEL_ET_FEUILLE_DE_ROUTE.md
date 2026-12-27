@@ -97,3 +97,32 @@ La CI GitHub Actions du commit audité `267d8e0358b3a29a397963be1744a78e5d4a3185
 ## 6. Limites de cet audit
 
 Cet audit est basé sur l'arborescence et les sources du dépôt à la date indiquée. Les états fonctionnels qui nécessitent une caméra, un GPU, de longues vidéos ou une validation visuelle restent à confirmer dans l'application Windows. Les nouvelles fonctions seront livrées progressivement ; ce document ne prétend pas qu'elles sont déjà implémentées.
+
+---
+
+## 7. Suivi d'implémentation — mise à jour du 27 décembre 2026
+
+Cette section complète l'état initial ci-dessus. Elle distingue les fonctions ajoutées, les tests automatisés passés et les validations qui nécessitent encore l'application Windows.
+
+| Domaine | Travaux ajoutés depuis l'audit initial | Vérification |
+|---|---|---|
+| Annotation | Journal append-only des révisions, restauration, annulation/rétablissement persistants, maintien des annotations supprimées comme éléments non affichés mais sélectionnables pour pouvoir les rétablir. Double-clic et clic droit ouvrent l'édition du libellé. | Tests du stockage et des séquences undo/redo passés ; intégration de l'interface passée en CI. Le déplacement est confirmé par l'utilisateur ; le redimensionnement doit encore être confirmé après le dernier correctif. |
+| Lecteur vidéo | Navigation image par image, raccourcis et timeline en millisecondes déjà présents dans le dépôt ; les conversions frame/temps sont testées. | Tests de conversion passés. Le parcours complet avec vidéos réelles et synchronisation des annotations reste à valider sur Windows. |
+| Projets | Restauration d'archives ZIP, validation des chemins, liens symboliques, types de fichiers, chiffrement et taille du manifeste ; inspection des ressources locales manquantes. | Tests de création/restauration, de sécurité et d'inspection des ressources passés sur plusieurs commits. Dernier durcissement ZIP en attente de sa CI. |
+| Model Lab | Gestionnaire d'expériences et benchmark classification/détection COCO déjà présents ; conservation du contexte et comparaison de deux expériences. | CI précédente passée. Comparaison sur deux modèles/datasets réels à vérifier sur l'installation Windows. |
+| Active Learning | Sélection least-confidence, entropie, marge et diversité par embeddings ; analyse d'un dossier non annoté, classement dans l'atelier, ouverture directe d'une image sélectionnée dans l'éditeur et export CSV. | CI passée pour le cœur et l'intégration de l'interface ; tests du worker d'inférence passés. Essai avec le modèle réellement chargé encore nécessaire. |
+| Analyse et rapports | Traçabilité du modèle, du mode, des seuils, de la session et des performances ; ajout des métriques mAP@0.50 et AP50 par classe pour les rapports de détection. | Tests de génération PDF classification/détection passés. Vérification visuelle du PDF sur un vrai rapport à effectuer. |
+| Diagnostic / journaux | Journal JSONL local avec rotation, capture des avertissements/erreurs, consultation dans l'interface et export CSV. Les journaux sont conservés dans le dossier du projet et inclus dans ses archives. | Tests du stockage, de la rotation, des filtres, de l'export et du handler logging passés ; intégration de l'interface passée en CI. |
+| Démarrage / projet actif | Initialisation du gestionnaire d'expériences après résolution du dossier du projet actif, afin d'éviter une référence à un dossier non encore défini. | Vérification de syntaxe et CI Windows passées après le correctif. |
+
+### Validations qui restent explicitement ouvertes
+
+- Confirmer sur le poste utilisateur que les poignées de redimensionnement fonctionnent sur des boîtes petites, proches des bords et avec zoom.
+- Tester annulation/rétablissement dans le lecteur après création, correction, déplacement, suppression et rejet d'un faux positif.
+- Exécuter un parcours Active Learning complet avec un vrai classifieur : dossier d'images, classement, ouverture d'une image, annotation, sauvegarde et réouverture.
+- Tester l'archivage puis la restauration d'un projet contenant réellement des datasets, annotations, sessions et journaux.
+- Générer et inspecter visuellement des rapports PDF de classification et de détection.
+- Vérifier les mesures GPU/VRAM/latence sur la machine équipée et sur un flux vidéo prolongé.
+- Définir puis implémenter les critères mesurables de détection d'événements vidéo ; cette fonction n'est pas déclarée terminée.
+
+**Règle de statut :** une CI réussie valide les tests automatisés exécutés, pas le fonctionnement de tous les parcours matériels ou visuels. Les validations utilisateur et les essais de bout en bout restent nécessaires avant de clore les domaines concernés.
