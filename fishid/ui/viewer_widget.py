@@ -88,6 +88,10 @@ class _VideoCanvas(QWidget):
         self._drag_handle: str | None = None
         self._drag_origin: QPointF | None = None
         self._drag_original_bbox: list[float] | None = None
+        # Cycle de sélection pour accéder aux objets superposés.
+        self._overlap_cycle_point: QPointF | None = None
+        self._overlap_cycle_signature: tuple | None = None
+        self._overlap_cycle_index = -1
 
     @property
     def zoom(self) -> float:
@@ -349,39 +353,81 @@ class _VideoCanvas(QWidget):
             return None
         return image_point
 
-    def _annotation_at(self, point: QPointF) -> int:
+    def _widget_to_image_unbounded(self, point: QPointF) -> QPointF | None:
+        """Convertit même hors de l'image : indispensable pendant un glissement."""
+        if not self.has_frame:
+            return None
+        scale = self._fit_scale() * self._zoom
+        if scale <= 0:
+            return None
+        return (point - self._image_origin(scale)) / scale
+
+    def _annotation_indices_at(self, point: QPointF) -> list[int]:
+        """Toutes les boîtes sous le pointeur, de la plus haute à la plus basse."""
         image_point = self._widget_to_image(point)
         if image_point is None:
-            return -1
+            return []
+        hits = []
         for index in range(len(self._annotation_boxes) - 1, -1, -1):
-            x1, y1, x2, y2 = self._annotation_boxes[index]["bbox"]
+            bbox = self._annotation_boxes[index].get("bbox", [])
+            if len(bbox) != 4:
+                continue
+            x1, y1, x2, y2 = map(float, bbox)
             if min(x1, x2) <= image_point.x() <= max(x1, x2) and min(y1, y2) <= image_point.y() <= max(y1, y2):
-                return index
-        return -1
+                hits.append(index)
+        return hits
+
+    def _annotation_at(self, point: QPointF) -> int:
+        hits = self._annotation_indices_at(point)
+        return hits[0] if hits else -1
+
+    def _choose_overlapping_annotation(self, point: QPointF, hits: list[int]) -> int:
+        """Un clic sélectionne la boîte du dessus ; les clics suivants parcourent les couches."""
+        signature = tuple(
+            str(self._annotation_boxes[i].get("id") or
+                self._annotation_boxes[i].get("prediction_id") or i)
+            for i in hits
+        )
+        same_spot = (
+            self._overlap_cycle_point is not None
+            and (point - self._overlap_cycle_point).manhattanLength() <= 6.0
+            and signature == self._overlap_cycle_signature
+        )
+        if same_spot and len(hits) > 1:
+            self._overlap_cycle_index = (self._overlap_cycle_index + 1) % len(hits)
+        else:
+            self._overlap_cycle_index = 0
+        self._overlap_cycle_point = QPointF(point)
+        self._overlap_cycle_signature = signature
+        return hits[self._overlap_cycle_index]
 
     def _handle_at(self, point: QPointF, index: int | None = None) -> str | None:
-        """Retourne la poignée de redimensionnement la plus proche du rectangle sélectionné."""
+        """Détecte les poignées en pixels écran, y compris sur les bords de l'image."""
         index = self._selected_annotation if index is None else index
         if not (0 <= index < len(self._annotation_boxes)):
             return None
-        image_point = self._widget_to_image(point)
-        if image_point is None:
-            return None
         scale = self._fit_scale() * self._zoom
-        tolerance = 9.0 / max(scale, 0.001)
+        if scale <= 0:
+            return None
         x1, y1, x2, y2 = map(float, self._annotation_boxes[index]["bbox"])
         left, right = sorted((x1, x2))
         top, bottom = sorted((y1, y2))
+        origin = self._image_origin(scale)
         handles = {
             "nw": (left, top), "n": ((left + right) / 2, top),
             "ne": (right, top), "e": (right, (top + bottom) / 2),
             "se": (right, bottom), "s": ((left + right) / 2, bottom),
             "sw": (left, bottom), "w": (left, (top + bottom) / 2),
         }
+        # Distance euclidienne dans le repère écran : la zone de clic reste
+        # confortable quelle que soit la résolution ou le niveau de zoom.
+        candidates = []
         for name, (hx, hy) in handles.items():
-            if abs(image_point.x() - hx) <= tolerance and abs(image_point.y() - hy) <= tolerance:
-                return name
-        return None
+            screen = QPointF(origin.x() + hx * scale, origin.y() + hy * scale)
+            distance = (point - screen).manhattanLength()
+            if abs(point.x() - screen.x()) <= 12.0 and abs(point.y() - screen.y()) <= 12.0:
+                candidates.append((distance, name))
+        return min(candidates)[1] if candidates else None
 
     def _set_bbox_from_drag(self, point: QPointF):
         """Applique un déplacement ou un redimensionnement en coordonnées image."""
@@ -703,16 +749,26 @@ class _VideoCanvas(QWidget):
 
         if event.button() == Qt.LeftButton:
             index = self._annotation_at(event.position())
-            if self._annotation_mode:
-                if index >= 0:
+                if self._annotation_mode:
+                # Une poignée de la boîte sélectionnée est prioritaire, même
+                # si une autre boîte passe visuellement au-dessus.
+                selected_handle = self._handle_at(event.position())
+                if selected_handle:
+                    index = self._selected_annotation
+                    self._drag_action = "resize"
+                    self._drag_handle = selected_handle
+                    self._drag_origin = self._widget_to_image_unbounded(event.position())
+                    self._drag_original_bbox = list(self._annotation_boxes[index]["bbox"])
+                elif index >= 0:
+                    hits = self._annotation_indices_at(event.position())
+                    index = self._choose_overlapping_annotation(event.position(), hits)
                     self._selected_annotation = index
                     self.annotation_selected.emit(index)
                     handle = self._handle_at(event.position(), index)
                     self._drag_action = "resize" if handle else "move"
                     self._drag_handle = handle
-                    self._drag_origin = self._widget_to_image(event.position())
+                    self._drag_origin = self._widget_to_image_unbounded(event.position())
                     self._drag_original_bbox = list(self._annotation_boxes[index]["bbox"])
-                    self.update()
                 else:
                     point = self._widget_to_image(event.position())
                     if point is not None:
@@ -720,7 +776,7 @@ class _VideoCanvas(QWidget):
                         self._drawing_current = point
                         self._selected_annotation = -1
                         self.annotation_selected.emit(-1)
-                        self.update()
+                self.update()
                 event.accept()
                 return
 
@@ -744,14 +800,17 @@ class _VideoCanvas(QWidget):
 
     def mouseMoveEvent(self, event: QMouseEvent):
         if self._annotation_mode and self._drawing_start is not None:
-            point = self._widget_to_image(event.position())
+            point = self._widget_to_image_unbounded(event.position())
             if point is not None:
-                self._drawing_current = point
+                self._drawing_current = QPointF(
+                    min(max(0.0, point.x()), float(self._pixmap.width())),
+                    min(max(0.0, point.y()), float(self._pixmap.height())),
+                )
                 self.update()
             event.accept()
             return
         if self._annotation_mode and self._drag_action in ("move", "resize"):
-            point = self._widget_to_image(event.position())
+            point = self._widget_to_image_unbounded(event.position())
             if point is not None:
                 self._set_bbox_from_drag(point)
                 self.update()
@@ -794,7 +853,12 @@ class _VideoCanvas(QWidget):
     def mouseReleaseEvent(self, event: QMouseEvent):
         if event.button() == Qt.LeftButton and self._annotation_mode:
             if self._drawing_start is not None:
-                point = self._widget_to_image(event.position()) or self._drawing_current
+                point = self._widget_to_image_unbounded(event.position()) or self._drawing_current
+                if point is not None:
+                    point = QPointF(
+                        min(max(0.0, point.x()), float(self._pixmap.width())),
+                        min(max(0.0, point.y()), float(self._pixmap.height())),
+                    )
                 start = self._drawing_start
                 self._drawing_start = None
                 self._drawing_current = None
