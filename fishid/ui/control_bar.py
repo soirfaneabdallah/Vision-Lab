@@ -1,5 +1,5 @@
 # fishid/ui/control_bar.py
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QSlider, QLabel, QMenu, QToolButton, QComboBox
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QSlider, QLabel, QMenu, QToolButton, QComboBox
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from fishid.utils import load_svg_icon
