@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeySequence, QShortcut, QTextCursor, QTextDocument
+from PySide6.QtGui import QKeySequence, QPalette, QShortcut, QTextCursor, QTextDocument
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -174,10 +174,96 @@ class HelpDialog(QDialog):
         footer.addWidget(close_box)
         root.addLayout(footer)
 
+        self._apply_help_style()
         self._load_guide()
-        QShortcut(QKeySequence("F3"), self, activated=self._find_next)
-        QShortcut(QKeySequence("Shift+F3"), self, activated=self._find_previous)
-        QShortcut(QKeySequence("Escape"), self, activated=self.reject)
+
+        self._next_shortcut = QShortcut(QKeySequence("F3"), self)
+        self._next_shortcut.activated.connect(self._find_next)
+        self._previous_shortcut = QShortcut(QKeySequence("Shift+F3"), self)
+        self._previous_shortcut.activated.connect(self._find_previous)
+        self._escape_shortcut = QShortcut(QKeySequence("Escape"), self)
+        self._escape_shortcut.activated.connect(self.reject)
+
+    def _apply_help_style(self) -> None:
+        """Applique un style soigné en respectant la palette claire ou sombre."""
+        palette = self.palette()
+        window = palette.color(QPalette.ColorRole.Window).name()
+        base = palette.color(QPalette.ColorRole.Base).name()
+        alternate = palette.color(QPalette.ColorRole.AlternateBase).name()
+        text = palette.color(QPalette.ColorRole.Text).name()
+        muted = palette.color(QPalette.ColorRole.PlaceholderText).name()
+        border = palette.color(QPalette.ColorRole.Mid).name()
+        accent = palette.color(QPalette.ColorRole.Highlight).name()
+        highlighted_text = palette.color(QPalette.ColorRole.HighlightedText).name()
+
+        self.setStyleSheet(f"""
+            QFrame#helpHeader {{
+                background: {alternate};
+                border: 1px solid {border};
+                border-radius: 12px;
+            }}
+            QLabel#helpTitle {{
+                color: {text};
+                font-size: 21px;
+                font-weight: 700;
+            }}
+            QLabel#helpSubtitle, QLabel#helpMuted {{
+                color: {muted};
+            }}
+            QLabel#helpSearchLabel, QLabel#helpPanelCaption {{
+                color: {muted};
+                font-weight: 700;
+            }}
+            QFrame#helpNavigationPanel, QFrame#helpContentPanel {{
+                background: {base};
+                border: 1px solid {border};
+                border-radius: 10px;
+            }}
+            QLabel#helpSectionHeading {{
+                color: {text};
+                font-size: 16px;
+                font-weight: 700;
+                padding: 2px 2px 6px 2px;
+            }}
+            QListWidget#helpSectionList, QTextBrowser#helpTextBrowser {{
+                background: {base};
+                color: {text};
+                border: none;
+                selection-background-color: {accent};
+                selection-color: {highlighted_text};
+            }}
+            QListWidget#helpSectionList {{
+                outline: none;
+            }}
+            QListWidget#helpSectionList::item {{
+                padding: 8px 9px;
+                margin: 2px 0;
+                border-radius: 6px;
+            }}
+            QLineEdit {{
+                min-height: 34px;
+                padding: 3px 9px;
+                border: 1px solid {border};
+                border-radius: 7px;
+                background: {base};
+                color: {text};
+            }}
+            QPushButton#helpSearchButton {{
+                min-height: 34px;
+                padding: 3px 12px;
+                border: 1px solid {border};
+                border-radius: 7px;
+                background: {alternate};
+                color: {text};
+            }}
+            QPushButton#helpSearchButton:hover {{
+                border-color: {accent};
+            }}
+            QDialogButtonBox QPushButton {{
+                min-width: 92px;
+                min-height: 32px;
+            }}
+        """)
 
     def _load_guide(self) -> None:
         guide_file = _guide_path()
