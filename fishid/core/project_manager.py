@@ -249,6 +249,8 @@ class ProjectManager:
                         raise ValueError("L'archive contient un chemin dangereux.")
                     if member.parts[0] not in allowed_roots:
                         raise ValueError(f"Élément non autorisé dans l'archive : {raw_name}")
+                    if member.parts[0] == PROJECT_MANIFEST and len(member.parts) != 1:
+                        raise ValueError("Le manifeste doit être placé à la racine de l'archive.")
                     normalized = member.as_posix().rstrip("/")
                     if normalized in seen:
                         raise ValueError(f"Élément dupliqué dans l'archive : {normalized}")
@@ -257,7 +259,8 @@ class ProjectManager:
                     mode = (info.external_attr >> 16) & 0xFFFF
                     if stat.S_ISLNK(mode):
                         raise ValueError("Les liens symboliques sont interdits dans une archive de projet.")
-                    if mode and not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                    file_type = stat.S_IFMT(mode)
+                    if file_type not in (0, stat.S_IFREG, stat.S_IFDIR):
                         raise ValueError("L'archive contient un type de fichier non pris en charge.")
                     if info.is_dir():
                         continue
