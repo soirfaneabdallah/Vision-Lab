@@ -1102,8 +1102,8 @@ class ViewerWidget(QWidget):
 
         self.btn_annotate = self._button("Dessiner", "Créer une nouvelle annotation en dessinant un rectangle")
         self.btn_session_history = self._button(
-            "Historique",
-            "Consulter les annotations de la session, y compris les boîtes supprimées",
+            "Annotations",
+            "Consulter l'historique des annotations de la session, y compris les boîtes supprimées",
         )
         self.btn_annotate.setCheckable(True)
         self.btn_annotate.setChecked(False)
