@@ -41,12 +41,13 @@ Le raccourci **F5** démarre le traitement. Il ne remplace pas la commande Lectu
 ### Actions disponibles par clic droit
 Dans le visualiseur ou directement sur l'image, le clic droit ouvre un menu contextuel. Selon le contexte, il propose :
 - agrandir, réduire, ajuster à la fenêtre et afficher à taille réelle ;
+- charger une vidéo et choisir le mode d'analyse (poissons ou déchets) ;
 - basculer en plein écran ;
 - activer ou désactiver le suivi ;
 - afficher ou masquer les annotations ;
 - démarrer ou terminer le dessin d'une annotation ;
 - ouvrir l'historique des annotations de la session ;
-- capturer l'image courante et vider l'écran ;
+- arrêter le traitement, capturer l'image courante et vider l'écran ;
 - lorsqu'une boîte est sélectionnée : modifier sa classe, consulter ses révisions, annuler/rétablir une correction ou supprimer la boîte.
 
 Un clic droit sur une boîte permet d'abord de sélectionner cette boîte afin d'afficher les actions qui lui sont propres.
@@ -100,7 +101,9 @@ Les intitulés et options disponibles peuvent dépendre du mode actif (poissons 
 | **Ctrl + −** | Réduire le zoom |
 | **Ctrl + 0** | Ajuster l'image à la fenêtre |
 | **F11** | Basculer en plein écran |
-| **Ctrl + Maj + C** | Capturer l'image courante |\n| **Ctrl + Maj + S** | Arrêter le traitement |\n| **Ctrl + Maj + R** | Vider l'écran sans fermer la source vidéo |
+| **Ctrl + Maj + C** | Capturer l'image courante |
+| **Ctrl + Maj + S** | Arrêter le traitement |
+| **Ctrl + Maj + R** | Vider l'écran sans fermer la source vidéo |
 | **Ctrl + Maj + T** | Activer / désactiver le suivi |
 | **Ctrl + Maj + A** | Afficher / masquer les annotations |
 | **Ctrl + Maj + D** | Afficher / masquer le panneau des détections |
