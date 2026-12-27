@@ -1,20 +1,26 @@
-"""Aide intégrée de Vision Lab, alimentée par le guide utilisateur Markdown."""
+"""Aide intégrée de Vision Lab, avec navigation par rubriques et recherche globale."""
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence, QShortcut, QTextCursor, QTextDocument
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMessageBox,
-    QTabWidget,
+    QPushButton,
+    QSplitter,
     QTextBrowser,
     QVBoxLayout,
+    QWidget,
 )
 
 
@@ -28,6 +34,7 @@ def _guide_path() -> Path:
 
 
 def _split_sections(markdown: str) -> list[tuple[str, str]]:
+    """Sépare le manuel selon ses titres de niveau 2."""
     sections: list[tuple[str, str]] = []
     current_title = "Présentation"
     current_lines: list[str] = []
@@ -45,39 +52,134 @@ def _split_sections(markdown: str) -> list[tuple[str, str]]:
 
 
 class HelpDialog(QDialog):
-    """Guide lisible, organisé par thèmes et consultable depuis le menu Aide."""
+    """Manuel intégré : recherche transversale, navigation et lecture confortable."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Guide d'utilisation — Vision Lab")
-        self.setMinimumSize(900, 620)
-        self.resize(1120, 760)
+        self.setWindowTitle("Centre d'aide — Vision Lab")
+        self.setMinimumSize(920, 640)
+        self.resize(1180, 780)
+        self.setObjectName("helpDialog")
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(12)
+        self._sections: list[tuple[str, str]] = []
+        self._visible_indices: list[int] = []
+        self._current_index = -1
 
-        intro = QLabel(
-            "Retrouvez les explications de l'interface, les gestes de la souris, "
-            "les menus du clic droit et les raccourcis clavier."
+        root = QVBoxLayout(self)
+        root.setContentsMargins(20, 18, 20, 16)
+        root.setSpacing(12)
+
+        header = QFrame(self)
+        header.setObjectName("helpHeader")
+        header_layout = QVBoxLayout(header)
+        header_layout.setContentsMargins(18, 15, 18, 15)
+        header_layout.setSpacing(5)
+
+        title = QLabel("Centre d'aide")
+        title.setObjectName("helpTitle")
+        subtitle = QLabel(
+            "Manuel de Vision Lab : prise en main, analyse, annotations, données et dépannage."
         )
-        intro.setWordWrap(True)
-        intro.setObjectName("helpIntro")
-        layout.addWidget(intro)
+        subtitle.setObjectName("helpSubtitle")
+        subtitle.setWordWrap(True)
+        header_layout.addWidget(title)
+        header_layout.addWidget(subtitle)
+        root.addWidget(header)
 
-        search_row = QHBoxLayout()
-        search_row.addWidget(QLabel("Rechercher dans la rubrique :"))
+        search_layout = QHBoxLayout()
+        search_label = QLabel("Rechercher")
+        search_label.setObjectName("helpSearchLabel")
+        search_layout.addWidget(search_label)
+
         self.search_edit = QLineEdit(self)
-        self.search_edit.setPlaceholderText("Saisir un mot ou une expression…")
+        self.search_edit.setPlaceholderText(
+            "Ex. : charger une vidéo, déplacer une boîte, exporter un dataset…"
+        )
         self.search_edit.setClearButtonEnabled(True)
-        self.search_edit.returnPressed.connect(self._find_text)
-        search_row.addWidget(self.search_edit, 1)
-        layout.addLayout(search_row)
+        self.search_edit.textChanged.connect(self._filter_sections)
+        self.search_edit.returnPressed.connect(self._find_next)
+        self.search_edit.setToolTip(
+            "La recherche filtre les rubriques et permet de retrouver un terme dans la rubrique ouverte."
+        )
+        search_layout.addWidget(self.search_edit, 1)
 
-        self.tabs = QTabWidget(self)
-        self.tabs.setDocumentMode(True)
-        layout.addWidget(self.tabs, 1)
+        self.previous_button = QPushButton("Précédent")
+        self.previous_button.setObjectName("helpSearchButton")
+        self.previous_button.setToolTip("Occurrence précédente (Maj + F3)")
+        self.previous_button.clicked.connect(self._find_previous)
+        search_layout.addWidget(self.previous_button)
 
+        self.next_button = QPushButton("Suivant")
+        self.next_button.setObjectName("helpSearchButton")
+        self.next_button.setToolTip("Occurrence suivante (Entrée / F3)")
+        self.next_button.clicked.connect(self._find_next)
+        search_layout.addWidget(self.next_button)
+        root.addLayout(search_layout)
+
+        splitter = QSplitter(Qt.Orientation.Horizontal, self)
+        splitter.setChildrenCollapsible(False)
+
+        navigation_panel = QFrame(splitter)
+        navigation_panel.setObjectName("helpNavigationPanel")
+        navigation_layout = QVBoxLayout(navigation_panel)
+        navigation_layout.setContentsMargins(10, 12, 10, 12)
+        navigation_layout.setSpacing(8)
+
+        navigation_title = QLabel("RUBRIQUES")
+        navigation_title.setObjectName("helpPanelCaption")
+        navigation_layout.addWidget(navigation_title)
+
+        self.section_list = QListWidget(navigation_panel)
+        self.section_list.setObjectName("helpSectionList")
+        self.section_list.setUniformItemSizes(False)
+        self.section_list.currentRowChanged.connect(self._on_section_changed)
+        navigation_layout.addWidget(self.section_list, 1)
+
+        self.section_count = QLabel("")
+        self.section_count.setObjectName("helpMuted")
+        navigation_layout.addWidget(self.section_count)
+        splitter.addWidget(navigation_panel)
+
+        content_panel = QFrame(splitter)
+        content_panel.setObjectName("helpContentPanel")
+        content_layout = QVBoxLayout(content_panel)
+        content_layout.setContentsMargins(16, 14, 16, 14)
+        content_layout.setSpacing(8)
+
+        self.section_heading = QLabel("Bienvenue")
+        self.section_heading.setObjectName("helpSectionHeading")
+        self.section_heading.setWordWrap(True)
+        content_layout.addWidget(self.section_heading)
+
+        self.browser = QTextBrowser(content_panel)
+        self.browser.setObjectName("helpTextBrowser")
+        self.browser.setOpenExternalLinks(True)
+        self.browser.setReadOnly(True)
+        self.browser.setLineWrapMode(QTextBrowser.LineWrapMode.WidgetWidth)
+        content_layout.addWidget(self.browser, 1)
+        splitter.addWidget(content_panel)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([265, 850])
+        root.addWidget(splitter, 1)
+
+        footer = QHBoxLayout()
+        self.status_label = QLabel("Sélectionnez une rubrique ou recherchez un sujet.")
+        self.status_label.setObjectName("helpMuted")
+        footer.addWidget(self.status_label, 1)
+
+        close_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, parent=self)
+        close_box.rejected.connect(self.reject)
+        close_box.accepted.connect(self.accept)
+        footer.addWidget(close_box)
+        root.addLayout(footer)
+
+        self._load_guide()
+        QShortcut(QKeySequence("F3"), self, activated=self._find_next)
+        QShortcut(QKeySequence("Shift+F3"), self, activated=self._find_previous)
+        QShortcut(QKeySequence("Escape"), self, activated=self.reject)
+
+    def _load_guide(self) -> None:
         guide_file = _guide_path()
         try:
             markdown = guide_file.read_text(encoding="utf-8")
@@ -90,34 +192,94 @@ class HelpDialog(QDialog):
             )
             markdown = (
                 "# Guide indisponible\n\n"
-                "Le guide utilisateur n'a pas pu être chargé depuis le dossier de l'application."
+                "Le manuel n'a pas pu être chargé depuis le dossier de l'application."
             )
 
-        for title, body in _split_sections(markdown):
-            browser = QTextBrowser(self.tabs)
-            browser.setOpenExternalLinks(True)
-            browser.setReadOnly(True)
-            browser.setMarkdown(body)
-            browser.setObjectName("helpTextBrowser")
-            self.tabs.addTab(browser, title)
+        self._sections = _split_sections(markdown)
+        self._populate_sections(list(range(len(self._sections))))
+        if self.section_list.count():
+            self.section_list.setCurrentRow(0)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, parent=self)
-        buttons.rejected.connect(self.reject)
-        buttons.accepted.connect(self.accept)
-        layout.addWidget(buttons)
+    def _populate_sections(self, indices: list[int]) -> None:
+        self._visible_indices = indices
+        self.section_list.blockSignals(True)
+        self.section_list.clear()
+        for index in indices:
+            title, _body = self._sections[index]
+            item = QListWidgetItem(title)
+            item.setData(Qt.ItemDataRole.UserRole, index)
+            item.setToolTip(title)
+            self.section_list.addItem(item)
+        self.section_list.blockSignals(False)
+        self.section_count.setText(
+            f"{len(indices)} rubrique(s) affichée(s) sur {len(self._sections)}"
+        )
 
-    def _find_text(self):
-        browser = self.tabs.currentWidget()
-        if not isinstance(browser, QTextBrowser):
+    def _filter_sections(self, query: str) -> None:
+        needle = query.strip().casefold()
+        if not needle:
+            indices = list(range(len(self._sections)))
+        else:
+            indices = [
+                index
+                for index, (title, body) in enumerate(self._sections)
+                if needle in title.casefold() or needle in body.casefold()
+            ]
+        self._populate_sections(indices)
+        if indices:
+            self.section_list.setCurrentRow(0)
+            self.status_label.setText(
+                f"{len(indices)} rubrique(s) correspondent à « {query.strip()} »."
+                if needle
+                else "Sélectionnez une rubrique ou recherchez un sujet."
+            )
+        else:
+            self._current_index = -1
+            self.section_heading.setText("Aucun résultat")
+            self.browser.clear()
+            self.status_label.setText(
+                f"Aucune rubrique ne contient « {query.strip()} »."
+            )
+
+    def _on_section_changed(self, row: int) -> None:
+        if row < 0 or row >= len(self._visible_indices):
             return
+        index = self._visible_indices[row]
+        self._current_index = index
+        title, body = self._sections[index]
+        self.section_heading.setText(title)
+        self.browser.setMarkdown(body)
         query = self.search_edit.text().strip()
-        if not query:
+        if query:
+            self._find_from_start(query)
+        else:
+            self.status_label.setText(title)
+
+    def _find_from_start(self, query: str) -> bool:
+        cursor = self.browser.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.Start)
+        self.browser.setTextCursor(cursor)
+        found = self.browser.find(query)
+        self.status_label.setText(
+            f"Terme trouvé dans « {self.section_heading.text()} »."
+            if found
+            else f"Rubrique correspondante ; terme non localisé dans le texte affiché."
+        )
+        return found
+
+    def _find_next(self) -> None:
+        query = self.search_edit.text().strip()
+        if not query or not isinstance(self.browser, QTextBrowser):
             return
-        if not browser.find(query):
-            cursor = browser.textCursor()
-            cursor.movePosition(cursor.Start)
-            browser.setTextCursor(cursor)
-            if not browser.find(query):
-                self.search_edit.setToolTip("Aucun résultat dans cette rubrique.")
-                return
-        self.search_edit.setToolTip("Résultat trouvé.")
+        if not self.browser.find(query):
+            self._find_from_start(query)
+
+    def _find_previous(self) -> None:
+        query = self.search_edit.text().strip()
+        if not query or not isinstance(self.browser, QTextBrowser):
+            return
+        if not self.browser.find(query, QTextDocument.FindFlag.FindBackward):
+            cursor = self.browser.textCursor()
+            cursor.movePosition(QTextCursor.MoveOperation.End)
+            self.browser.setTextCursor(cursor)
+            self.browser.find(query, QTextDocument.FindFlag.FindBackward)
