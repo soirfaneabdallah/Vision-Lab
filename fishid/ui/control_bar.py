@@ -181,7 +181,7 @@ def create_control_bar(parent, icon_color):
     # ========== NOUVEAU BOUTON ANALYSE AVEC MENU ==========
     parent.btn_analysis = QToolButton()
     parent.btn_analysis.setIcon(load_svg_icon("chart_line.svg", icon_color, 24))
-    parent.btn_analysis.setToolTip("Tableau de bord scientifique et carte de densité")
+    parent.btn_analysis.setToolTip("Indicateurs de session et carte de densité")
     parent.btn_analysis.setFixedSize(40, 40)
     parent.btn_analysis.setObjectName("controlButton")
     parent.btn_analysis.setPopupMode(QToolButton.InstantPopup)
@@ -189,8 +189,8 @@ def create_control_bar(parent, icon_color):
     # Créer le menu Analyse
     analysis_menu = QMenu(parent)
     
-    # Tableau de bord scientifique (annotations, métriques et exports)
-    action_scientific_dashboard = analysis_menu.addAction("  Tableau de bord scientifique")
+    # Indicateurs de session (annotations, métriques et exports)
+    action_scientific_dashboard = analysis_menu.addAction("  Indicateurs de session")
     action_scientific_dashboard.setToolTip("Consulter les analyses, corrections et exports de la session")
     action_scientific_dashboard.triggered.connect(parent._show_analytics_dashboard)
     analysis_menu.addSeparator()
