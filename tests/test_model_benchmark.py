@@ -1,0 +1,62 @@
+"""Tests du benchmark de classification sur une partition test isolée."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from fishid.core.model_benchmark import evaluate_classification_dataset
+
+
+class ModelBenchmarkTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        (self.root / "images" / "test" / "Poisson").mkdir(parents=True)
+        (self.root / "images" / "test" / "Corail").mkdir(parents=True)
+        (self.root / "manifest.json").write_text(json.dumps({
+            "format": "vision-lab-dataset", "format_version": 1,
+            "task": "classification", "dataset_name": "Dataset test",
+        }), encoding="utf-8")
+        Image.fromarray(np.full((16, 16, 3), 20, dtype=np.uint8)).save(self.root / "images" / "test" / "Poisson" / "a.png")
+        Image.fromarray(np.full((16, 16, 3), 200, dtype=np.uint8)).save(self.root / "images" / "test" / "Corail" / "b.png")
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def test_evaluates_test_split_and_returns_reproducible_metrics(self):
+        progress = []
+        def predictor(image):
+            label = "Poisson" if int(image.mean()) < 100 else "Corail"
+            return {"class_name": label, "confidence": 0.9}
+        result = evaluate_classification_dataset(
+            self.root, predictor,
+            progress_callback=lambda current, total: progress.append((current, total)),
+        )
+        self.assertEqual(result["analysis"].evaluation_summary["accuracy"], 1.0)
+        self.assertEqual(result["analysis"].evaluation_summary["n_samples"], 2)
+        self.assertEqual(result["dataset"]["split"], "test")
+        self.assertEqual(len(result["dataset"]["manifest_sha256"]), 64)
+        self.assertEqual(progress[-1], (2, 2))
+        self.assertGreater(result["latency"]["average_ms"], 0)
+
+    def test_rejects_detection_dataset_and_non_test_split(self):
+        predictor = lambda image: {"class_name": "Poisson", "confidence": 1.0}
+        with self.assertRaisesRegex(ValueError, "exclusivement la partition test"):
+            evaluate_classification_dataset(self.root, predictor, split="validation")
+        manifest = json.loads((self.root / "manifest.json").read_text(encoding="utf-8"))
+        manifest["task"] = "detection"
+        (self.root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "dataset de classification"):
+            evaluate_classification_dataset(self.root, predictor)
+
+    def test_rejects_missing_predictions(self):
+        result = evaluate_classification_dataset(self.root, lambda image: None)
+        self.assertEqual(result["analysis"].evaluation_summary["accuracy"], 0.0)
+        self.assertIn("__abstain__", result["dataset"]["class_names"])
+
+
+if __name__ == "__main__":
+    unittest.main()
