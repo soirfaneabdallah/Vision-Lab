@@ -78,20 +78,14 @@ class ReportGeneratorScientificTests(unittest.TestCase):
         pdf.alias_nb_pages()
         pdf.add_page()
         with patch.object(pdf, "set_x", wraps=pdf.set_x) as set_x, \
-             patch.object(pdf, "cell", wraps=pdf.cell) as cell:
+             patch.object(pdf, "cell") as cell:
             pdf.footer()
         self.assertEqual(set_x.call_args_list[0].args[0], pdf.l_margin)
-        footer_cells = [
-            call for call in cell.call_args_list
-            if len(call.args) >= 3
-            and isinstance(call.args[2], str)
-            and call.args[2].startswith(("Page ", "Créé par "))
-        ]
-        self.assertEqual(len(footer_cells), 2)
-        self.assertTrue(footer_cells[0].args[2].startswith("Page "))
-        self.assertTrue(footer_cells[1].args[2].startswith("Créé par "))
-        first_width = footer_cells[0].args[0]
-        second_width = footer_cells[1].args[0]
+        self.assertEqual(cell.call_count, 2)
+        first_width = cell.call_args_list[0].args[0]
+        second_width = cell.call_args_list[1].args[0]
+        self.assertTrue(cell.call_args_list[0].args[2].startswith("Page "))
+        self.assertTrue(cell.call_args_list[1].args[2].startswith("Créé par "))
         self.assertGreater(first_width, 0)
         self.assertGreater(second_width, 0)
         self.assertAlmostEqual(first_width + second_width, pdf.w - pdf.l_margin - pdf.r_margin)
