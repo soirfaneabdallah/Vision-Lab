@@ -33,8 +33,10 @@ class FishIDPDF(FPDF):
         self.set_y(-15)
         self.set_font("Helvetica", "I", 8)
         self.set_text_color(100, 100, 100)
-        self.cell(0, 10, f"Page {self.page_no()}/{{nb}}", align="C")
-        self.cell(0, 10, f"Créé par {self.author}", align="R")
+        usable_width = self.w - self.l_margin - self.r_margin
+        half_width = usable_width / 2
+        self.cell(half_width, 10, f"Page {self.page_no()}/{{nb}}", align="C")
+        self.cell(half_width, 10, f"Créé par {self.author}", align="R")
 
 
 class ReportGenerator:

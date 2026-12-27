@@ -70,6 +70,22 @@ class ReportGeneratorScientificTests(unittest.TestCase):
             self.assertTrue(Path(path).is_file())
             self.assertGreater(Path(path).stat().st_size, 1000)
 
+    def test_footer_allocates_space_for_page_and_author_without_overflow(self):
+        from unittest.mock import patch
+        from fishid.core.report_generator import FishIDPDF
+
+        pdf = FishIDPDF(logo_path=None, author="Équipe scientifique")
+        pdf.alias_nb_pages()
+        pdf.add_page()
+        with patch.object(pdf, "cell", wraps=pdf.cell) as cell:
+            pdf.footer()
+        self.assertEqual(len(cell.call_args_list), 2)
+        first_width = cell.call_args_list[0].args[0]
+        second_width = cell.call_args_list[1].args[0]
+        self.assertGreater(first_width, 0)
+        self.assertGreater(second_width, 0)
+        self.assertAlmostEqual(first_width + second_width, pdf.w - pdf.l_margin - pdf.r_margin)
+
     def test_report_without_analysis_remains_supported(self):
         with tempfile.TemporaryDirectory() as temporary:
             generator = ReportGenerator(output_dir=temporary, logo_path=None)
