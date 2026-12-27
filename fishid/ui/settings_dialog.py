@@ -889,7 +889,7 @@ class SettingsDialog(QDialog):
                 (
                     general_group,
                     "Général",
-                    "Mode Poissons / Déchets, thème et identité des rapports",
+                    "Mode courant, thème et identité des rapports",
                 ),
                 (
                     analysis_group,
