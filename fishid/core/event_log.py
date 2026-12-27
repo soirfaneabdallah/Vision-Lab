@@ -101,7 +101,11 @@ class EventLogStore:
                         continue
                     if not isinstance(event, dict):
                         continue
-                    if target_level and str(event.get("level", "")).upper() != target_level:
+                    event_level = str(event.get("level", "")).upper()
+                    if target_level == "ERROR":
+                        if event_level not in {"ERROR", "CRITICAL"}:
+                            continue
+                    elif target_level and event_level != target_level:
                         continue
                     if query and query not in (
                         str(event.get("message", "")) + " " + str(event.get("logger", ""))
