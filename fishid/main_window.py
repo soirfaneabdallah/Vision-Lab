@@ -1310,63 +1310,6 @@ class FishIDApp(QMainWindow):
         if reply == QMessageBox.StandardButton.Yes:
             self.video_handler.process_single_image(image, path)
 
-    def _show_temporal_graph(self):
-        """Affiche le graphique temporel des espèces."""
-        manager = self.analysis_manager
-        if manager is None or not hasattr(manager, "df_detections"):
-            QMessageBox.information(
-                self,
-                "Données insuffisantes",
-                "Aucune donnée d'analyse disponible.",
-            )
-            return
-
-        if manager.df_detections is None or manager.df_detections.empty:
-            QMessageBox.information(
-                self,
-                "Données insuffisantes",
-                "Aucune détection trouvée. Lancez d'abord une analyse sur une vidéo.",
-            )
-            return
-
-        try:
-            from fishid.ui.temporal_analysis_widget import TemporalAnalysisWidget
-
-            dialog = QDialog(self)
-            dialog.setWindowTitle("Analyse temporelle")
-            dialog.setMinimumSize(900, 600)
-            dialog.setModal(True)
-
-            layout = QVBoxLayout(dialog)
-            widget = TemporalAnalysisWidget(manager, dialog)
-            widget.set_theme(self.current_theme)
-            layout.addWidget(widget)
-
-            from PySide6.QtWidgets import QHBoxLayout
-
-            button_layout = QHBoxLayout()
-            close_button = QPushButton("Fermer")
-            close_button.clicked.connect(dialog.close)
-            button_layout.addStretch()
-            button_layout.addWidget(close_button)
-            layout.addLayout(button_layout)
-
-            dialog.exec()
-
-        except ImportError as exc:
-            QMessageBox.critical(
-                self,
-                "Erreur",
-                f"Impossible de charger le module d'analyse : {exc}",
-            )
-        except Exception as exc:
-            logger.exception("Erreur d'affichage du graphique temporel.")
-            QMessageBox.critical(
-                self,
-                "Erreur",
-                f"Erreur lors de l'affichage : {exc}",
-            )
-
     def _show_heatmap(self):
         """Affiche la carte de densité des détections."""
         manager = self.analysis_manager
