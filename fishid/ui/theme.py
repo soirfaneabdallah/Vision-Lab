@@ -349,21 +349,6 @@ QPushButton#modelNavButton:checked {
     color: $accent;
     font-weight: 750;
 }
-QPushButton#modelQuickActionButton {
-    background: $tile;
-    color: $text;
-    border: 1px solid $line;
-    border-radius: 8px;
-    padding: 9px 10px;
-    text-align: center;
-    font-size: 11px;
-    font-weight: 650;
-}
-QPushButton#modelQuickActionButton:hover {
-    background: $hover;
-    border-color: $accent;
-    color: $accent;
-}
 #modelMetricCard, #modelOverviewCard {
     background: $card;
     border: 1px solid $line;
