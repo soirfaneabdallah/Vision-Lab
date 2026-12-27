@@ -142,6 +142,7 @@ class VideoHandler(QObject):
         self._segment = 0
         self._clock = time.monotonic()
         self.session_prefix = ""
+        self.session_save_guard = None
 
         self.fps = 30.0
         self.frame_interval = 1
@@ -315,6 +316,8 @@ class VideoHandler(QObject):
         return self.current_source_name or "Source inconnue"
 
     def activate_camera_source(self, reader=None, source_name=None):
+        if not self._session_save_allowed():
+            return False
         self.stop_processing()
 
         self.current_reader = reader or self.video_reader_cam
@@ -329,8 +332,8 @@ class VideoHandler(QObject):
             getattr(self.current_reader, "fps", 0) or 30.0
         )
 
-        self._reset_session()
-
+        if not self._reset_session(check_save=False):
+            return False
         return True
 
     # ==================================================================
@@ -343,6 +346,8 @@ class VideoHandler(QObject):
             self.error_occurred.emit(f"Fichier vidéo introuvable : {candidate or path}")
             return False
 
+        if not self._session_save_allowed():
+            return False
         self.stop_processing()
         self.video_reader_cam.pause()
         self.video_reader_file.close()
@@ -353,8 +358,7 @@ class VideoHandler(QObject):
             if not self.video_reader_file.open_media(candidate):
                 self.current_reader = None
                 return False
-            self._reset_session()
-            return True
+            return self._reset_session(check_save=False)
         except Exception as exc:
             self.current_reader = None
             self.error_occurred.emit(f"Impossible de charger la vidéo : {exc}")
@@ -368,11 +372,12 @@ class VideoHandler(QObject):
         if not self.video_reader_cam.open_webcam(camera_id):
             return False
 
-        self.activate_camera_source(
+        if not self.activate_camera_source(
             self.video_reader_cam,
             f"Webcam {camera_id}",
-        )
-
+        ):
+            self.video_reader_cam.close()
+            return False
         return True
 
     # ==================================================================
@@ -386,9 +391,8 @@ class VideoHandler(QObject):
                 self.video_reader_cam.remote_server
                 or self.video_reader_cam.cap
             ):
-                self.activate_camera_source(
-                    self.video_reader_cam
-                )
+                if not self.activate_camera_source(self.video_reader_cam):
+                    return False
 
             else:
                 self.error_occurred.emit(
@@ -942,9 +946,11 @@ class VideoHandler(QObject):
 
     def new_session(self):
         """Démarre explicitement une nouvelle session de comptage."""
-        self._reset_session()
+        if not self._reset_session():
+            return False
         self.detections_updated.emit(self.detections_history)
         self.tracks_changed.emit(self.registry, self.current_source_name)
+        return True
 
     def _analyse_frame(self, frame, frame_idx):
 
@@ -1352,7 +1358,20 @@ class VideoHandler(QObject):
     # GESTION DES SESSIONS
     # ==================================================================
 
-    def _reset_session(self):
+    def _session_save_allowed(self) -> bool:
+        """Empêche une réinitialisation si la persistance de la session échoue."""
+        guard = self.session_save_guard
+        if not callable(guard):
+            return True
+        try:
+            return guard() is not False
+        except Exception:
+            _LOG.exception("Impossible de sauvegarder la session avant réinitialisation.")
+            return False
+
+    def _reset_session(self, check_save: bool = True):
+        if check_save and not self._session_save_allowed():
+            return False
         self.session_ending.emit()
         self.registry.reset()
         self._labels, self._trails = {}, {}
@@ -1385,6 +1404,7 @@ class VideoHandler(QObject):
             _LOG.exception(
                 "Impossible de réinitialiser le gestionnaire de doublons."
             )
+        return True
 
     # ==================================================================
     # FERMETURE

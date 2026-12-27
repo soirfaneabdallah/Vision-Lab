@@ -243,7 +243,9 @@ class FishIDApp(QMainWindow):
             """Enregistre le lecteur caméra puis démarre son traitement."""
             reader = self.video_handler.video_reader_cam
             source_name = getattr(reader, "video_path", "") or "Camera"
-            self.video_handler.activate_camera_source(reader, source_name)
+            if not self.video_handler.activate_camera_source(reader, source_name):
+                self.app_status.set_ready("Session précédente non sauvegardée : changement de source annulé.")
+                return
             self.video_handler.start_processing()
 
         # CameraHandler attend (processing_callback, stop_callback).
@@ -290,6 +292,7 @@ class FishIDApp(QMainWindow):
         self.video_handler.tracks_changed.connect(self._schedule_refresh)
         self.detections_panel.reset_requested.connect(self.video_handler.new_session)
         self._saved_signature = None
+        self.video_handler.session_save_guard = self._save_session
         self.video_handler.processing_stopped.connect(self._save_session)
         self.video_handler.playback_finished.connect(self._save_session)
         self.video_handler.session_ending.connect(self._save_session)
