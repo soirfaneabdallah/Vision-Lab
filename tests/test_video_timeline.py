@@ -29,5 +29,43 @@ class VideoTimelineConversionTests(unittest.TestCase):
         self.assertEqual(milliseconds_to_frame(-100, 25.0), 0)
 
 
+class FrameStepPauseTests(unittest.TestCase):
+    def test_frame_step_pauses_active_playback(self):
+        from fishid.controllers.video_timeline import _pause_playback_for_frame_step
+
+        class Handler:
+            is_playing = True
+
+            def pause_processing(self):
+                self.is_playing = False
+                return True
+
+        handler = Handler()
+        self.assertTrue(_pause_playback_for_frame_step(handler))
+        self.assertFalse(handler.is_playing)
+
+    def test_frame_step_does_not_pause_an_already_paused_handler(self):
+        from fishid.controllers.video_timeline import _pause_playback_for_frame_step
+
+        class Handler:
+            is_playing = False
+
+            def pause_processing(self):
+                raise AssertionError("pause_processing ne doit pas être appelé")
+
+        self.assertTrue(_pause_playback_for_frame_step(Handler()))
+
+    def test_frame_step_aborts_when_pause_fails(self):
+        from fishid.controllers.video_timeline import _pause_playback_for_frame_step
+
+        class Handler:
+            is_playing = True
+
+            def pause_processing(self):
+                return False
+
+        self.assertFalse(_pause_playback_for_frame_step(Handler()))
+
+
 if __name__ == "__main__":
     unittest.main()

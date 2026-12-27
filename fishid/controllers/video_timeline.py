@@ -27,6 +27,14 @@ def milliseconds_to_frame(position_ms: int, fps: float) -> int:
     return max(0, int(round(max(0, int(position_ms)) * rate / 1000.0)))
 
 
+def _pause_playback_for_frame_step(handler) -> bool:
+    """Suspend la lecture avant une inspection image par image."""
+    if not bool(getattr(handler, "is_playing", False)):
+        return True
+    pause = getattr(handler, "pause_processing", None)
+    return bool(callable(pause) and pause())
+
+
 class VideoTimeline(QObject):
     def __init__(self, slider, label, handler) -> None:
         super().__init__(slider)
@@ -79,10 +87,10 @@ class VideoTimeline(QObject):
         # Une inspection image par image doit être stable : suspendre d'abord
         # le pipeline et conserver la session afin que la lecture ne reparte
         # pas automatiquement après le déplacement.
-        if bool(getattr(self.handler, "is_playing", False)):
-            pause = getattr(self.handler, "pause_processing", None)
-            if not callable(pause) or not pause():
-                return
+        was_playing = bool(getattr(self.handler, "is_playing", False))
+        if not _pause_playback_for_frame_step(self.handler):
+            return
+        if was_playing:
             window = self.slider.window()
             controls = getattr(window, "player_controls", None)
             if controls is not None:
