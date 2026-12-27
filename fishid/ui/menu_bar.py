@@ -19,11 +19,6 @@ def create_menu_bar(parent):
     load_shortcut.triggered.connect(parent._on_load_video)
     parent.addAction(load_shortcut)
 
-    output_action = QAction("📁 Dossier de sortie...", parent)
-    output_action.triggered.connect(parent._change_output_dir)
-    file_menu.addAction(output_action)
-
-    file_menu.addSeparator()
     quit_action = QAction("❌ Quitter", parent)
     quit_action.triggered.connect(parent.close)
     file_menu.addAction(quit_action)
