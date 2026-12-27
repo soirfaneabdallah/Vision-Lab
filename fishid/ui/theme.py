@@ -570,6 +570,30 @@ QHeaderView::section {
     font-weight: 700;
 }
 
+/* Lecteur vidéo et correction des prédictions */
+#viewerToolbar {
+    background: $side;
+    border-top: 1px solid $line;
+}
+#annotationCorrectionPanel {
+    background: $card;
+    border-top: 1px solid $line;
+}
+#annotationSelectionInfo, #annotationEditorLabel {
+    color: $muted;
+    font-size: 11px;
+    font-weight: 650;
+}
+QToolButton#viewerControlButton {
+    min-height: 32px;
+    padding: 6px 10px;
+}
+QToolButton#viewerControlButton:checked {
+    background: $selection;
+    color: $accent;
+    border-color: $accent;
+}
+
 /* Lecture vidéo, curseurs et progression */
 QSlider { background: transparent; }
 QSlider::groove:horizontal {
