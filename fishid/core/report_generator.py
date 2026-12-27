@@ -270,27 +270,50 @@ class ReportGenerator:
             pdf.ln(3)
 
         if summary and int(summary.get("n_samples", 0) or 0) > 0:
+            is_detection = "map50" in summary
             if pdf.get_y() > pdf.h - pdf.b_margin - 48:
                 pdf.add_page()
             pdf.set_font("Helvetica", "B", 13)
             pdf.set_text_color(30, 60, 120)
-            pdf.cell(0, 9, "Évaluation de la classification", ln=True)
+            section_title = (
+                "Évaluation de la détection d'objets"
+                if is_detection else "Évaluation de la classification"
+            )
+            pdf.cell(0, 9, section_title, ln=True)
             pdf.set_font("Helvetica", "", 10)
             pdf.set_text_color(40, 40, 40)
             pdf.set_x(pdf.l_margin)
-            pdf.multi_cell(0, 6,
-                "Les métriques ci-dessous sont calculées uniquement sur les annotations "
-                "humaines appariées à une prédiction du modèle. Elles ne représentent "
-                "pas une mesure sur toutes les détections non vérifiées.")
+            if is_detection:
+                description = (
+                    "Les métriques sont calculées sur les boîtes humaines de référence. "
+                    "L'appariement utilise la classe et un seuil IoU de 0,50 ; les "
+                    "prédictions non appariées sont des faux positifs et les objets "
+                    "non détectés sont des faux négatifs."
+                )
+                values = (
+                    ("Boîtes de référence", str(int(summary.get("n_samples", 0)))),
+                    ("mAP@0.50", f"{float(summary.get('map50', 0.0)):.1%}"),
+                    ("Précision macro", f"{float(summary.get('macro_precision', 0.0)):.1%}"),
+                    ("Rappel macro", f"{float(summary.get('macro_recall', 0.0)):.1%}"),
+                    ("F1 macro", f"{float(summary.get('macro_f1_score', 0.0)):.1%}"),
+                    ("F1 pondéré", f"{float(summary.get('weighted_f1_score', 0.0)):.1%}"),
+                )
+            else:
+                description = (
+                    "Les métriques ci-dessous sont calculées uniquement sur les annotations "
+                    "humaines appariées à une prédiction du modèle. Elles ne représentent "
+                    "pas une mesure sur toutes les détections non vérifiées."
+                )
+                values = (
+                    ("Échantillons évalués", str(int(summary.get("n_samples", 0)))),
+                    ("Accuracy", f"{float(summary.get('accuracy', 0.0)):.1%}"),
+                    ("Précision macro", f"{float(summary.get('macro_precision', 0.0)):.1%}"),
+                    ("Rappel macro", f"{float(summary.get('macro_recall', 0.0)):.1%}"),
+                    ("F1 macro", f"{float(summary.get('macro_f1_score', 0.0)):.1%}"),
+                    ("F1 pondéré", f"{float(summary.get('weighted_f1_score', 0.0)):.1%}"),
+                )
+            pdf.multi_cell(0, 6, description)
             pdf.ln(2)
-            values = (
-                ("Échantillons évalués", str(int(summary.get("n_samples", 0)))),
-                ("Accuracy", f"{float(summary.get('accuracy', 0.0)):.1%}"),
-                ("Précision macro", f"{float(summary.get('macro_precision', 0.0)):.1%}"),
-                ("Rappel macro", f"{float(summary.get('macro_recall', 0.0)):.1%}"),
-                ("F1 macro", f"{float(summary.get('macro_f1_score', 0.0)):.1%}"),
-                ("F1 pondéré", f"{float(summary.get('weighted_f1_score', 0.0)):.1%}"),
-            )
             for label, value in values:
                 pdf.cell(65, 7, label, border=1)
                 pdf.cell(45, 7, value, border=1, align="C")
@@ -300,8 +323,13 @@ class ReportGenerator:
             if metrics is not None and not metrics.empty:
                 pdf.set_font("Helvetica", "B", 11)
                 pdf.cell(0, 8, "Métriques par classe", ln=True)
-                widths = (58, 27, 27, 27, 27)
-                headers = ("Classe", "Support", "Précision", "Rappel", "F1-score")
+                has_ap50 = "ap50" in metrics.columns
+                if has_ap50:
+                    widths = (48, 22, 24, 24, 24, 24)
+                    headers = ("Classe", "Support", "Précision", "Rappel", "F1-score", "AP50")
+                else:
+                    widths = (58, 27, 27, 27, 27)
+                    headers = ("Classe", "Support", "Précision", "Rappel", "F1-score")
                 pdf.set_font("Helvetica", "B", 8)
                 pdf.set_fill_color(230, 240, 250)
                 for width, label in zip(widths, headers):
@@ -316,6 +344,8 @@ class ReportGenerator:
                     pdf.cell(widths[2], 7, f"{float(row.precision):.1%}", border=1, align="C")
                     pdf.cell(widths[3], 7, f"{float(row.recall):.1%}", border=1, align="C")
                     pdf.cell(widths[4], 7, f"{float(row.f1_score):.1%}", border=1, align="C")
+                    if has_ap50:
+                        pdf.cell(widths[5], 7, f"{float(getattr(row, 'ap50', 0.0)):.1%}", border=1, align="C")
                     pdf.ln()
                 pdf.ln(4)
 

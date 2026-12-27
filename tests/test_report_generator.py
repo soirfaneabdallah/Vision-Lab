@@ -41,6 +41,35 @@ class ReportGeneratorScientificTests(unittest.TestCase):
             self.assertTrue(Path(path).is_file())
             self.assertGreater(Path(path).stat().st_size, 1000)
 
+    def test_report_supports_detection_map50_and_per_class_ap50(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            metrics = pd.DataFrame([{
+                "class_name": "Poisson", "support": 3,
+                "precision": 0.8, "recall": 0.7, "f1_score": 0.74, "ap50": 0.76,
+            }])
+            evaluation = pd.DataFrame([
+                {"y_true": "Poisson", "y_pred": "Poisson"},
+                {"y_true": "__background__", "y_pred": "Poisson"},
+                {"y_true": "Poisson", "y_pred": "__missed__"},
+            ])
+            analysis = SimpleNamespace(
+                evaluation_summary={
+                    "n_samples": 3, "map50": 0.76, "macro_ap50": 0.76,
+                    "macro_precision": 0.8, "macro_recall": 0.7,
+                    "macro_f1_score": 0.74, "weighted_f1_score": 0.74,
+                },
+                classification_metrics=metrics,
+                df_evaluation=evaluation,
+                df_detections=pd.DataFrame(),
+                confusion_matrix=pd.DataFrame(),
+                df_temporal_agg=pd.DataFrame(),
+            )
+            generator = ReportGenerator(output_dir=temporary, video_name="test.mp4", logo_path=None)
+            path = generator.generate({"total": 3, "species": 1, "species_list": []}, {},
+                                      filename="detection.pdf", analysis_data=analysis)
+            self.assertTrue(Path(path).is_file())
+            self.assertGreater(Path(path).stat().st_size, 1000)
+
     def test_report_without_analysis_remains_supported(self):
         with tempfile.TemporaryDirectory() as temporary:
             generator = ReportGenerator(output_dir=temporary, logo_path=None)
