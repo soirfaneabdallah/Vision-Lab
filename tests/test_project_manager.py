@@ -47,6 +47,14 @@ class ProjectManagerTests(unittest.TestCase):
         self.assertTrue(Path(project["path"]).is_dir())
 
 
+    def test_archiving_same_project_twice_keeps_both_snapshots(self):
+        project = self.manager.create_project("Archives multiples")
+        first = self.manager.archive_project(project["project_id"])
+        second = self.manager.archive_project(project["project_id"])
+        self.assertNotEqual(first, second)
+        self.assertTrue(Path(first).is_file())
+        self.assertTrue(Path(second).is_file())
+
     def test_restore_archive_recovers_project_and_files(self):
         project = self.manager.create_project("Projet à restaurer", "Sauvegarde")
         resource = Path(project["path"]) / "datasets" / "samples.txt"

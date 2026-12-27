@@ -286,7 +286,9 @@ class ProjectManager:
         if not project_path.is_dir():
             raise FileNotFoundError(f"Projet introuvable : {project_id}")
         manifest = self._read_manifest(project_path)
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        # Les microsecondes empêchent un archivage rapproché d'écraser
+        # silencieusement une sauvegarde précédente du même projet.
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         archive_name = f"{manifest['slug']}_{stamp}_{str(project_id)[:8]}.zip"
         archive_path = self.archives_dir / archive_name
         temporary = archive_path.with_suffix(".zip.tmp")
