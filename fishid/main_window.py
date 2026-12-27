@@ -105,7 +105,6 @@ class FishIDApp(QMainWindow):
             configured_output_dir = default_output
         project_library_dir = self.app_settings.get("project_library_dir") or configured_output_dir
         self.project_manager = ProjectManager(project_library_dir)
-        self.experiment_store = ExperimentStore(output_dir)
         self.app_settings.setdefault("project_library_dir", project_library_dir)
         self.active_project = None
         active_project_id = str(self.app_settings.get("active_project_id", "") or "")
@@ -117,6 +116,10 @@ class FishIDApp(QMainWindow):
             except (OSError, ValueError, FileNotFoundError):
                 self.app_settings.pop("active_project_id", None)
                 output_dir = project_library_dir
+
+        # Le stockage des expériences doit suivre le projet effectivement ouvert.
+        # output_dir n'est déterminé qu'après la résolution du projet actif.
+        self.experiment_store = ExperimentStore(output_dir)
 
         # Objets métier.
         self.duplicate_checker = DuplicateChecker(output_dir=output_dir)
