@@ -941,6 +941,11 @@ class ViewerWidget(QWidget):
         self.class_editor.setToolTip("Sélectionnez une prédiction, puis choisissez ou saisissez sa classe corrigée.")
         self.btn_apply_class = self._button("Appliquer", "Enregistrer la correction de classe de l'objet sélectionné")
         self.btn_apply_class.setEnabled(False)
+        self.btn_delete_annotation = self._button(
+            "Supprimer la boîte",
+            "Retirer cette boîte de la frame et enregistrer sa suppression dans l'historique d'annotation",
+        )
+        self.btn_delete_annotation.setEnabled(False)
         self.btn_reset_screen = self._button(
             "Réinitialiser",
             "Mettre la lecture en pause et vider l'écran sans fermer la source vidéo",
@@ -981,6 +986,7 @@ class ViewerWidget(QWidget):
         annotation_layout.addWidget(class_label)
         annotation_layout.addWidget(self.class_editor, 2)
         annotation_layout.addWidget(self.btn_apply_class)
+        annotation_layout.addWidget(self.btn_delete_annotation)
 
         self.btn_clear_selection = self._button("Fermer", "Fermer le panneau de correction")
         annotation_layout.addWidget(self.btn_clear_selection)
@@ -996,6 +1002,7 @@ class ViewerWidget(QWidget):
         )
         self.btn_annotate.toggled.connect(self._set_annotation_mode)
         self.btn_apply_class.clicked.connect(self._apply_selected_class)
+        self.btn_delete_annotation.clicked.connect(self._delete_selected_annotation)
         self.class_editor.lineEdit().returnPressed.connect(self._apply_selected_class)
         self.btn_clear_selection.clicked.connect(self._clear_selected_annotation)
         self.btn_reset_screen.clicked.connect(self.reset_screen_requested.emit)
@@ -1166,6 +1173,7 @@ class ViewerWidget(QWidget):
             self._selected_annotation_index = -1
             self.class_editor.setEnabled(False)
             self.btn_apply_class.setEnabled(False)
+            self.btn_delete_annotation.setEnabled(False)
             self.annotation_panel.hide()
             self.class_editor.setToolTip("Cliquez sur une boîte de prédiction pour la corriger.")
             return
@@ -1175,6 +1183,7 @@ class ViewerWidget(QWidget):
         self.class_editor.setCurrentText(current)
         self.class_editor.setEnabled(True)
         self.btn_apply_class.setEnabled(True)
+        self.btn_delete_annotation.setEnabled(True)
         model = item.get("model_prediction") or {}
         source_label = str(model.get("class_name") or item.get("original_label") or item.get("label") or "")
         confidence = model.get("confidence", item.get("confidence"))
@@ -1215,7 +1224,12 @@ class ViewerWidget(QWidget):
         self.canvas.update()
         self.class_editor.setEnabled(False)
         self.btn_apply_class.setEnabled(False)
+        self.btn_delete_annotation.setEnabled(False)
         self.annotation_panel.hide()
+
+    def _delete_selected_annotation(self):
+        """Supprime la boîte sélectionnée et archive son statut de suppression."""
+        self.canvas._delete_selected_annotation()
 
     def _ask_annotation_class(self, title: str, current: str = ""):
         """Choix assisté parmi les classes connues, avec saisie libre toujours possible."""
