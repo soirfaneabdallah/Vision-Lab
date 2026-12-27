@@ -54,7 +54,7 @@ def create_control_bar(parent, icon_color):
     # ========== BOUTON MOSAÏQUE AVEC MENU ==========
     parent.btn_mosaic = QToolButton()
     parent.btn_mosaic.setIcon(load_svg_icon("mosaic.svg", icon_color, 24))
-    parent.btn_mosaic.setToolTip("Analyser une image ou assembler des photos drone")
+    parent.btn_mosaic.setToolTip("Importer une image, l'annoter ou analyser un dossier d'images")
     parent.btn_mosaic.setFixedSize(40, 40)
     parent.btn_mosaic.setObjectName("controlButton")
     parent.btn_mosaic.setPopupMode(QToolButton.InstantPopup)
@@ -181,7 +181,7 @@ def create_control_bar(parent, icon_color):
     # ========== NOUVEAU BOUTON ANALYSE AVEC MENU ==========
     parent.btn_analysis = QToolButton()
     parent.btn_analysis.setIcon(load_svg_icon("chart_line.svg", icon_color, 24))
-    parent.btn_analysis.setToolTip("Outils d'analyse (graphiques, heatmap, ...)")
+    parent.btn_analysis.setToolTip("Tableau de bord scientifique et carte de densité")
     parent.btn_analysis.setFixedSize(40, 40)
     parent.btn_analysis.setObjectName("controlButton")
     parent.btn_analysis.setPopupMode(QToolButton.InstantPopup)
