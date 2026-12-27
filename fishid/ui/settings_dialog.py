@@ -751,36 +751,6 @@ class SettingsDialog(QDialog):
         metrics_row.addWidget(candidate_metric, 1)
         overview_layout.addLayout(metrics_row)
 
-        quick_actions_card = QFrame()
-        quick_actions_card.setObjectName("modelOverviewCard")
-        quick_actions_layout = QVBoxLayout(quick_actions_card)
-        quick_actions_layout.setContentsMargins(16, 12, 16, 12)
-        quick_actions_layout.setSpacing(9)
-        quick_actions_title = QLabel("Accès direct")
-        quick_actions_title.setObjectName("modelOverviewTitle")
-        quick_actions_layout.addWidget(quick_actions_title)
-
-        quick_actions_row = QHBoxLayout()
-        quick_actions_row.setSpacing(8)
-        quick_actions = (
-            ("Bibliothèque locale", 1, "Consulter les modèles et leurs fichiers locaux"),
-            ("Pipelines Vision Lab", 2, "Consulter l'état des composants métier"),
-            ("Compatibilité matérielle", 3, "Analyser cette machine après consentement"),
-            ("Releases du projet", 4, "Consulter les fichiers réellement publiés"),
-        )
-        for label, page_index, tooltip in quick_actions:
-            action_button = QPushButton(label)
-            action_button.setObjectName("modelQuickActionButton")
-            action_button.setMinimumHeight(42)
-            action_button.setToolTip(tooltip)
-            action_button.clicked.connect(
-                lambda _checked=False, target=page_index:
-                    self.model_center_tabs.setCurrentIndex(target)
-            )
-            quick_actions_row.addWidget(action_button, 1)
-        quick_actions_layout.addLayout(quick_actions_row)
-        overview_layout.addWidget(quick_actions_card)
-
         validation_card = QFrame()
         validation_card.setObjectName("modelOverviewCard")
         validation_layout = QVBoxLayout(validation_card)
