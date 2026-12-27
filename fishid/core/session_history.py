@@ -72,7 +72,6 @@ class SessionHistory:
         entry = {
             "session_id": session_id, "date": now.isoformat(),
             "video_name": str(video_name), "mode": getattr(self, "mode", "fish"),
-            "source_session_id": str(source_session_id or ""),
             "stats": {
                 "total_detections": int(stats.get("total", 0)),
                 "species_count": int(stats.get("species", 0)),
@@ -84,5 +83,7 @@ class SessionHistory:
                 "species_list": stats.get("species_list", [])
             }, "images_dir": images_dir
         }
+        if source_session_id:
+            entry["source_session_id"] = str(source_session_id)
         self.save(entry)
         return entry
