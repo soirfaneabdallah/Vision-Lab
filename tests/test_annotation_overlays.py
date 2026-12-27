@@ -2,7 +2,7 @@
 import unittest
 from types import SimpleNamespace
 
-from fishid.core.annotation_overlays import build_frame_overlays
+from fishid.core.annotation_overlays import build_frame_overlays, detections_for_frame
 
 
 class AnnotationOverlayTests(unittest.TestCase):
