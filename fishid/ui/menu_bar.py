@@ -67,6 +67,10 @@ def create_menu_bar(parent):
     history_action = QAction("📜 Voir l'historique", parent)
     history_action.triggered.connect(parent._show_history)
     history_menu.addAction(history_action)
+    event_log_action = QAction("🧾 Journal des événements", parent)
+    event_log_action.setShortcut("Ctrl+Shift+L")
+    event_log_action.triggered.connect(parent._show_event_log)
+    history_menu.addAction(event_log_action)
 
     # --- Aide ---
     help_menu = menu_bar.addMenu("&Aide")

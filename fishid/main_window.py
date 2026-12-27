@@ -62,6 +62,8 @@ from fishid.core.analysis_manager import AnalysisDataManager
 from fishid.core.annotation_store import AnnotationStore
 from fishid.core.project_manager import ProjectManager
 from fishid.core.experiment_store import ExperimentStore
+from fishid.core.event_log import EventLogStore, EventLogHandler
+from fishid.ui.event_log_dialog import EventLogDialog
 from fishid.ui.project_manager_dialog import ProjectManagerDialog
 from fishid.ui.experiment_dialog import ExperimentDialog
 
@@ -120,6 +122,7 @@ class FishIDApp(QMainWindow):
         # Le stockage des expériences doit suivre le projet effectivement ouvert.
         # output_dir n'est déterminé qu'après la résolution du projet actif.
         self.experiment_store = ExperimentStore(output_dir)
+        self._configure_event_log(output_dir)
 
         # Objets métier.
         self.duplicate_checker = DuplicateChecker(output_dir=output_dir)
@@ -436,6 +439,32 @@ class FishIDApp(QMainWindow):
     def _stop_processing(self):
         self.video_handler.stop_processing()
 
+
+    def _configure_event_log(self, output_dir: str):
+        """Attache un journal local au dossier de sortie ou au projet actif."""
+        self.event_log_store = EventLogStore(output_dir)
+        handler = getattr(self, "_event_log_handler", None)
+        if handler is None:
+            handler = EventLogHandler(self.event_log_store)
+            logging.getLogger().addHandler(handler)
+            self._event_log_handler = handler
+        else:
+            handler.store = self.event_log_store
+        self._log_event("INFO", "Journal d'événements initialisé", {"output_dir": str(output_dir)})
+
+    def _log_event(self, level: str, message: str, context=None):
+        store = getattr(self, "event_log_store", None)
+        if store is None:
+            return
+        try:
+            store.append(level, "visionlab.application", message, context or {})
+        except OSError:
+            logger.exception("Impossible d'écrire dans le journal local des événements.")
+
+    def _show_event_log(self):
+        dialog = EventLogDialog(self, self.event_log_store)
+        dialog.exec()
+
     def _set_mode(self, mode):
         previous_mode = self.app_settings["mode"]
         if mode == previous_mode:
@@ -447,6 +476,7 @@ class FishIDApp(QMainWindow):
         self.detections_panel.set_mode(mode)
         self.viewer.set_class_names(self._current_model_class_names())
         self.app_status.set_ready(f"Mode {mode} sélectionné")
+        self._log_event("INFO", "Mode de travail modifié", {"mode": mode})
 
     def _show_history(self):
         self.history_handler.show_history(self)
@@ -485,6 +515,8 @@ class FishIDApp(QMainWindow):
         self.shell.history = self.session_history
         self.active_project = project
         self.experiment_store = ExperimentStore(project_path)
+        self._configure_event_log(project_path)
+        self._log_event("INFO", "Projet activé", {"project_id": project["project_id"], "project_name": project.get("name")})
         self.app_settings["active_project_id"] = project["project_id"]
         self.app_settings["project_library_dir"] = str(self.project_manager.base_dir)
         self.app_settings["output_dir"] = project_path
@@ -603,6 +635,9 @@ class FishIDApp(QMainWindow):
             str(archive_path),
             label=str(manifest.get("dataset_name") or Path(archive_path).name),
         )
+        self._log_event("INFO", "Dataset enregistré dans le projet", {
+            "dataset": manifest.get("dataset_name"), "archive": str(archive_path),
+        })
 
     def _show_dataset_studio(self):
         """Ouvre l'espace de construction et d'échange des datasets validés."""
@@ -681,6 +716,8 @@ class FishIDApp(QMainWindow):
             self.history_handler = HistoryHandler(self.session_history)
             self.shell.history = self.session_history
             self.active_project = None
+            self._configure_event_log(path)
+            self._log_event("INFO", "Dossier de sortie modifié", {"output_dir": path})
             self.app_settings.pop("active_project_id", None)
             self.app_settings["output_dir"] = path
             save_settings(self.app_settings)
@@ -837,7 +874,9 @@ class FishIDApp(QMainWindow):
         }
 
     def _on_export(self):
-        self.report_handler.export_report(self)
+        saved_path = self.report_handler.export_report(self)
+        if saved_path:
+            self._log_event("INFO", "Rapport PDF exporté", {"path": str(saved_path)})
 
     def _on_capture(self):
         filename = self.video_handler.capture_current_frame()
@@ -1558,6 +1597,10 @@ class FishIDApp(QMainWindow):
                     label=str(registry.source or "Session vidéo"),
                 )
             self._saved_signature = signature
+            self._log_event("INFO", "Session sauvegardée", {
+                "session": self.video_handler.session_prefix,
+                "source": registry.source, "track_count": len(registry.tracks),
+            })
             self.shell.refresh()
         except (OSError, ValueError):
             logger.exception("Échec d'enregistrement de la session")
@@ -1590,6 +1633,7 @@ class FishIDApp(QMainWindow):
             return
 
         save_settings(self.app_settings)
+        self._log_event("INFO", "Fermeture de Vision Lab")
 
         try:
             self.video_handler.stop_processing()
@@ -1608,4 +1652,9 @@ class FishIDApp(QMainWindow):
         except Exception:
             logger.exception("Erreur pendant la fermeture de Vision Lab")
 
+        handler = getattr(self, "_event_log_handler", None)
+        if handler is not None:
+            logging.getLogger().removeHandler(handler)
+            handler.close()
+            self._event_log_handler = None
         event.accept()

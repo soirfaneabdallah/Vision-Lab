@@ -81,10 +81,10 @@ class EventLogStore:
         count = max(1, min(int(limit), 20_000))
         target_level = str(level or "").upper()
         query = str(search or "").casefold()
-        files = [
+        files = [self.path] + [
             self.path.with_name(f"{self.path.name}.{index}")
-            for index in range(self.backups, 0, -1)
-        ] + [self.path]
+            for index in range(1, self.backups + 1)
+        ]
         events = []
         with self._lock:
             for file_path in files:
@@ -147,7 +147,8 @@ class EventLogHandler(logging.Handler):
         try:
             message = record.getMessage()
             if record.exc_info:
-                message += "\n" + self.formatException(record.exc_info)
+                formatter = self.formatter or logging.Formatter()
+                message += "\n" + formatter.formatException(record.exc_info)
             self.store.append(
                 record.levelname,
                 record.name,
