@@ -196,6 +196,7 @@ class FishIDApp(QMainWindow):
         self.viewer.annotation_created.connect(self._save_live_annotation)
         self.viewer.annotation_updated.connect(self._save_live_annotation)
         self.viewer.annotation_history_requested.connect(self._show_annotation_history)
+        self.viewer.session_annotation_history_requested.connect(self._show_session_annotation_history)
         self.viewer.analytics_requested.connect(self._show_analytics_dashboard)
         self._analytics_dialog = None
 
@@ -1159,10 +1160,15 @@ class FishIDApp(QMainWindow):
             return
         try:
             record = self.annotation_store.restore_revision(str(annotation_id), revision)
-            self.viewer.apply_restored_annotation(record)
+            current_session = str(self.video_handler.session_prefix or "")
+            current_frame = int(getattr(self.video_handler, "current_frame_idx", -1))
+            if (str(record.get("session_prefix") or "") == current_session
+                    and int(record.get("frame_idx", -2)) == current_frame):
+                self.viewer.apply_restored_annotation(record)
             self._refresh_views()
             self.app_status.set_ready(
-                f"Révision {revision} restaurée · nouvelle révision {record.get('revision')}"
+                f"Révision {revision} restaurée · frame {record.get('frame_idx')} · "
+                f"nouvelle révision {record.get('revision')}"
             )
         except (OSError, ValueError, TypeError, KeyError) as exc:
             logger.exception("Échec de restauration de la révision %s.", revision)
@@ -1170,6 +1176,73 @@ class FishIDApp(QMainWindow):
                 self, "Restauration impossible",
                 f"La révision n'a pas pu être restaurée.\n{exc}",
             )
+
+    def _show_session_annotation_history(self):
+        """Historique global de la session, y compris les faux positifs supprimés."""
+        session = str(self.video_handler.session_prefix or "")
+        if not session:
+            QMessageBox.information(self, "Historique", "Aucune session active.")
+            return
+        try:
+            all_events = self.annotation_store.load_history()
+        except (OSError, ValueError):
+            logger.exception("Impossible de charger l'historique global des annotations.")
+            QMessageBox.warning(self, "Historique indisponible", "Le journal des annotations est illisible.")
+            return
+        events = [event for event in all_events
+                  if isinstance(event, dict)
+                  and isinstance(event.get("after"), dict)
+                  and str(event["after"].get("session_prefix") or "") == session]
+        if not events:
+            QMessageBox.information(self, "Historique", "Aucune annotation enregistrée dans cette session.")
+            return
+        events.sort(key=lambda event: str(event.get("timestamp") or ""), reverse=True)
+        choices = []
+        for event in events:
+            snapshot = event["after"]
+            human = snapshot.get("human_annotation") or {}
+            annotation_id = str(event.get("annotation_id") or "")
+            revision = int(event.get("revision", 0))
+            label = str(human.get("class_name") or "Sans classe")
+            status = str(human.get("status") or "inconnu")
+            action = str(event.get("action") or "modification")
+            frame_idx = int(snapshot.get("frame_idx", 0))
+            timestamp = str(event.get("timestamp") or "").replace("T", " ")[:19]
+            choices.append(
+                f"Frame {frame_idx} · {label} · {status} · {action} · "
+                f"révision {revision} · {timestamp} · {annotation_id}"
+            )
+        selected, accepted = QInputDialog.getItem(
+            self, "Historique de la session",
+            "Sélectionnez une révision à restaurer :", choices, 0, False,
+        )
+        if not accepted or selected not in choices:
+            return
+        event = events[choices.index(selected)]
+        annotation_id = str(event.get("annotation_id") or "")
+        revision = int(event.get("revision", 0))
+        answer = QMessageBox.question(
+            self, "Confirmer la restauration",
+            f"Restaurer l'annotation {annotation_id}, révision {revision} ?\n"
+            "La suppression ou les corrections précédentes seront conservées dans le journal.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            record = self.annotation_store.restore_revision(annotation_id, revision)
+            current_frame = int(getattr(self.video_handler, "current_frame_idx", -1))
+            if (str(record.get("session_prefix") or "") == session
+                    and int(record.get("frame_idx", -2)) == current_frame):
+                self.viewer.apply_restored_annotation(record)
+            self._refresh_views()
+            self.app_status.set_ready(
+                f"Annotation restaurée · frame {record.get('frame_idx')} · "
+                f"nouvelle révision {record.get('revision')}"
+            )
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            logger.exception("Échec de restauration depuis l'historique global.")
+            QMessageBox.warning(self, "Restauration impossible", f"La révision n'a pas pu être restaurée.\n{exc}")
 
     def _on_import_image_for_annotation(self):
         """Charge une image source sans inférence afin de dessiner ses annotations."""

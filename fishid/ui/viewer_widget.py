@@ -962,6 +962,7 @@ class ViewerWidget(QWidget):
     annotation_created = Signal(dict)
     annotation_updated = Signal(dict)
     annotation_history_requested = Signal(str)
+    session_annotation_history_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1021,6 +1022,10 @@ class ViewerWidget(QWidget):
         self.zoom_slider.setToolTip("Zoom de 10 % à 500 % par rapport à l'ajustement")
 
         self.btn_annotate = self._button("Dessiner", "Créer une nouvelle annotation en dessinant un rectangle")
+        self.btn_session_history = self._button(
+            "Historique global",
+            "Consulter les annotations de la session, y compris les boîtes supprimées",
+        )
         self.btn_annotate.setCheckable(True)
         self.btn_annotate.setChecked(False)
         self.class_editor = QComboBox(self.toolbar)
@@ -1058,6 +1063,7 @@ class ViewerWidget(QWidget):
         bar.addWidget(self.btn_one_to_one)
         bar.addStretch(1)
         bar.addWidget(self.btn_annotate)
+        bar.addWidget(self.btn_session_history)
         bar.addWidget(self.btn_reset_screen)
         bar.addWidget(self.btn_capture)
         bar.addWidget(self.btn_fullscreen)
@@ -1099,6 +1105,7 @@ class ViewerWidget(QWidget):
             lambda value: self.canvas.set_zoom(value / 100.0)
         )
         self.btn_annotate.toggled.connect(self._set_annotation_mode)
+        self.btn_session_history.clicked.connect(self.session_annotation_history_requested.emit)
         self.btn_apply_class.clicked.connect(self._apply_selected_class)
         self.btn_delete_annotation.clicked.connect(self._delete_selected_annotation)
         self.btn_annotation_history.clicked.connect(self._request_annotation_history)
