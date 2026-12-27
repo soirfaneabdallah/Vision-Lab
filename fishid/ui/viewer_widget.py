@@ -1702,12 +1702,10 @@ class ViewerWidget(QWidget):
         mode_menu = menu.addMenu("Mode d'analyse")
         settings = getattr(window, "app_settings", {}) or {}
         current_mode = str(settings.get("mode", "fish"))
-        fish_mode = mode_menu.addAction("Poissons")
-        fish_mode.setCheckable(True)
-        fish_mode.setChecked(current_mode == "fish")
-        waste_mode = mode_menu.addAction("Déchets")
-        waste_mode.setCheckable(True)
-        waste_mode.setChecked(current_mode == "waste")
+        fish_label = "Poissons (mode actif)" if current_mode == "fish" else "Poissons"
+        waste_label = "Déchets (mode actif)" if current_mode == "waste" else "Déchets"
+        fish_mode = mode_menu.addAction(fish_label)
+        waste_mode = mode_menu.addAction(waste_label)
         if callable(getattr(window, "_set_mode", None)):
             fish_mode.triggered.connect(lambda: window._set_mode("fish"))
             waste_mode.triggered.connect(lambda: window._set_mode("waste"))
