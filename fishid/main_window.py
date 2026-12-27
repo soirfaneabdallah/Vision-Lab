@@ -519,17 +519,48 @@ class FishIDApp(QMainWindow):
         self.app_status.set_ready(f"Événement rejoint · frame {frame_idx}")
 
     def _set_mode(self, mode):
-        previous_mode = self.app_settings["mode"]
-        if mode == previous_mode:
-            return
+        """Applique immédiatement le pipeline choisi à toute l'application.
 
-        self.model_manager.unload_classifier(previous_mode)
-        self.app_settings["mode"] = mode
-        self.video_handler.current_mode = mode
-        self.detections_panel.set_mode(mode)
-        self.viewer.set_class_names(self._current_model_class_names())
-        self.app_status.set_ready(f"Mode {mode} sélectionné")
-        self._log_event("INFO", "Mode de travail modifié", {"mode": mode})
+        Les deux classifieurs sont chargés au démarrage : ne pas décharger
+        l'ancien lors d'un changement, sinon un retour vers ce mode laisserait
+        le pipeline sans modèle actif.
+        """
+        normalized_mode = str(mode or "fish").strip().lower()
+        if normalized_mode in ("waste", "dechet", "dechets", "déchets"):
+            normalized_mode = "waste"
+        else:
+            normalized_mode = "fish"
+
+        previous_mode = str(
+            self.app_settings.get("mode", "fish") or "fish"
+        ).strip().lower()
+        self.app_settings["mode"] = normalized_mode
+
+        # Le VideoHandler lit current_mode à chaque analyse de frame : le
+        # changement s'applique donc aussi à une vidéo déjà en lecture.
+        if hasattr(self, "video_handler"):
+            self.video_handler.current_mode = normalized_mode
+
+        if hasattr(self, "detections_panel"):
+            self.detections_panel.set_mode(normalized_mode)
+
+        if hasattr(self, "viewer"):
+            self.viewer.set_class_names(self._current_model_class_names())
+
+        if previous_mode != normalized_mode:
+            self.app_status.set_ready(
+                "Mode Déchets sélectionné" if normalized_mode == "waste"
+                else "Mode Poissons sélectionné"
+            )
+            self._log_event(
+                "INFO",
+                "Mode de travail modifié",
+                {"mode": normalized_mode},
+            )
+
+        # Le choix effectué depuis le menu contextuel doit également
+        # survivre au redémarrage de l'application.
+        save_settings(self.app_settings)
 
     def _show_history(self):
         self.history_handler.show_history(self)
