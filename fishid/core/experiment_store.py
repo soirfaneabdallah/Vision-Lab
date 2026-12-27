@@ -80,6 +80,20 @@ class ExperimentStore:
             "opencv": _package_version("opencv-python"),
         }
 
+    @staticmethod
+    def _mapping_differences(first: dict, second: dict) -> dict[str, dict[str, Any]]:
+        """Retourne les paramètres différents sans modifier les expériences."""
+        differences = {}
+        for key in sorted(set(first) | set(second)):
+            first_value = first.get(key)
+            second_value = second.get(key)
+            if first_value != second_value:
+                differences[str(key)] = {
+                    "first": _safe_value(first_value),
+                    "second": _safe_value(second_value),
+                }
+        return differences
+
     def record_evaluation(self, name: str, analysis_data, context: dict | None = None) -> dict[str, Any]:
         experiment_name = str(name or "").strip()
         if not experiment_name:
@@ -174,6 +188,12 @@ class ExperimentStore:
         raise KeyError(f"Expérience introuvable : {experiment_id}")
 
     def compare(self, first_id: str, second_id: str) -> dict[str, Any]:
+        """Compare les métriques et signale les différences de protocole connues.
+
+        Deux noms de dataset identiques ne suffisent pas à prouver que les données
+        sont identiques : l'identifiant doit être une identité stable (par exemple
+        le SHA-256 du manifeste d'un dataset Vision Lab).
+        """
         first = self.get_experiment(first_id)
         second = self.get_experiment(second_id)
         first_dataset = first.get("dataset") or {}
@@ -181,6 +201,37 @@ class ExperimentStore:
         dataset_id_a = first_dataset.get("id")
         dataset_id_b = second_dataset.get("id")
         comparable = bool(dataset_id_a and dataset_id_b and dataset_id_a == dataset_id_b)
+
+        first_configuration = first.get("configuration") or {}
+        second_configuration = second.get("configuration") or {}
+        configuration_differences = self._mapping_differences(
+            first_configuration, second_configuration
+        )
+        same_configuration = (
+            not configuration_differences
+            if first_configuration and second_configuration
+            else None
+        )
+
+        first_environment = first.get("environment") or {}
+        second_environment = second.get("environment") or {}
+        environment_differences = self._mapping_differences(
+            first_environment, second_environment
+        )
+        same_environment = (
+            not environment_differences
+            if first_environment and second_environment
+            else None
+        )
+
+        first_model = first.get("model") or {}
+        second_model = second.get("model") or {}
+        same_model = (
+            first_model == second_model
+            if first_model and second_model
+            else None
+        )
+
         first_metrics, second_metrics = first.get("metrics", {}), second.get("metrics", {})
         deltas = {}
         for key in sorted(set(first_metrics) & set(second_metrics)):
@@ -190,10 +241,39 @@ class ExperimentStore:
                 continue
             if math.isfinite(a) and math.isfinite(b):
                 deltas[key] = {"first": a, "second": b, "delta": b - a}
+
+        warnings = []
+        if not comparable:
+            if dataset_id_a and dataset_id_b:
+                warnings.append(
+                    "Les expériences ne déclarent pas la même identité de dataset."
+                )
+            else:
+                warnings.append(
+                    "L'identité des datasets n'est pas vérifiée. Un nom identique ne "
+                    "remplace pas une empreinte de manifeste ou un identifiant stable."
+                )
+        if same_configuration is False:
+            warnings.append(
+                "Les configurations d'évaluation diffèrent ; les écarts de métriques "
+                "ne peuvent pas être attribués au seul changement de modèle."
+            )
+        if same_environment is False:
+            warnings.append(
+                "Les environnements logiciels diffèrent ; cette différence peut "
+                "influencer les résultats ou les performances mesurées."
+            )
+
         return {
             "first": first,
             "second": second,
             "same_dataset": comparable,
+            "same_configuration": same_configuration,
+            "configuration_differences": configuration_differences,
+            "same_environment": same_environment,
+            "environment_differences": environment_differences,
+            "same_model": same_model,
             "deltas": deltas,
-            "warning": None if comparable else "Les expériences ne déclarent pas le même jeu de données : comparaison indicative uniquement.",
+            "warnings": warnings,
+            "warning": "\n".join(warnings) if warnings else None,
         }
