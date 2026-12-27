@@ -127,12 +127,12 @@ def rank_uncertain_samples(
         if not identity or identity in seen:
             skipped += 1
             continue
-        seen.add(identity)
         probabilities = _probabilities(record)
         confidence = _confidence(record, probabilities)
         if confidence is None:
             skipped += 1
             continue
+        seen.add(identity)
         score = _uncertainty(confidence, probabilities, strategy)
         candidates.append({
             "sample_id": identity,
@@ -174,9 +174,9 @@ def rank_uncertain_samples(
                 chosen = remaining[0]
                 for candidate_index in remaining:
                     distances = [
-                        1.0 - float(np.clip(
+                        (1.0 - float(np.clip(
                             np.dot(embeddings[candidate_index], embeddings[selected_index]), -1.0, 1.0
-                        )) / 2.0
+                        ))) / 2.0
                         for selected_index in selected_indices
                     ]
                     diversity = min(distances)

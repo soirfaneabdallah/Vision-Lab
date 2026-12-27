@@ -299,7 +299,7 @@ class DatasetStudioDialog(QDialog):
         )
         if not accepted:
             return
-        selected = ranked_uncertain_samples = ranked["selected"][:count]
+        selected = ranked["selected"][:count]
         default_path = str(
             Path(self.output_dir) / "datasets" /
             f"active_learning_review_{datetime.now():%Y%m%d_%H%M%S}.csv"
