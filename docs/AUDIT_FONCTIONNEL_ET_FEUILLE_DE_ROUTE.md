@@ -138,9 +138,25 @@ Cette section complète l'état initial ci-dessus. Elle distingue les fonctions 
 | Benchmark COCO | Les images test et le fichier d'annotations COCO doivent être couverts par le manifeste. Les identifiants de classes YOLO zéro-indexés sont convertis correctement vers les IDs COCO. | Tests de couverture SHA-256 et de correspondance de la deuxième classe ; CI passée sur `9248725`. |
 | Model Lab | Un nouveau benchmark efface les résultats précédents avant de charger le manifeste et le prédicteur ; une erreur ne peut pas laisser un ancien résultat présenté comme le nouveau. Le texte de l'interface mentionne classification et COCO. | CI passée sur `3ced3f5`. |
 | Historique de session | Le journal peut conserver l'identifiant source de la session vidéo. Les anciennes entrées restent compatibles. | CI passée sur `29e21d7`. |
-| Ressources de projet | Les références de session nouvellement enregistrées sont vérifiables ; les références anciennes non vérifiables restent signalées comme références historiques. Les datasets importés sont enregistrés dans le projet actif. | CI des commits d'intégration en cours au moment de cette mise à jour. |
-| Archives de projet | Les noms d'archives utilisent les microsecondes pour éviter l'écrasement de deux sauvegardes rapprochées. | Test ajouté ; CI en cours au moment de cette mise à jour. |
+| Ressources de projet | Les références de session nouvellement enregistrées sont vérifiables ; les références anciennes non vérifiables restent signalées comme références historiques. Les datasets importés sont enregistrés dans le projet actif. | CI passée sur 88168c6. |
+| Archives de projet | Les noms d'archives utilisent les microsecondes pour éviter l'écrasement de deux sauvegardes rapprochées. | CI passée sur 88168c6. |
 
 ### Statut de validation à ne pas confondre
 
 Les commits mentionnés comme « CI passée » ont validé les tests automatisés Windows/Python 3.12. Les derniers changements de gestion des ressources et d'archivage doivent encore passer la CI. Les essais manuels du lecteur vidéo, du redimensionnement, du GPU et des exports restent ouverts.
+
+
+## 9. Synchronisation vidéo et protection des sessions — validation du 27 décembre 2026
+
+| Sujet | Correction | Validation |
+|---|---|---|
+| Synchronisation des overlays | À chaque frame affichée, le lecteur reconstruit les boîtes de cette frame et de la session courante. Une correction humaine remplace la prédiction associée ; les faux positifs et suppressions masquent la prédiction d'origine. | CI passée sur 8f41e07. |
+| Navigation dans les frames | Les détections historiques sont récupérées lors d'une navigation en pause. Pendant la lecture, seules les détections de la frame courante sont affichées, ce qui évite de conserver les boîtes de la frame précédente et limite les parcours inutiles de l'historique. | CI passée sur 8f41e07. |
+| Robustesse des annotations | Les enregistrements mal formés sont ignorés sans interrompre l'affichage. Le rafraîchissement conserve la sélection lorsque la boîte correspond toujours à la même prédiction. | CI passée sur 8f41e07. |
+| Redimensionnement | Les huit poignées (quatre coins et quatre côtés) sont couvertes par des tests d'interaction. | CI passée sur fd95c5d ; 192 tests. |
+| Sauvegarde des sessions | La signature tient compte du nombre de pistes, des observations et des détections non suivies. L'historique met à jour l'entrée d'une même session au lieu de créer des doublons après pause/reprise. | CI passée sur 8f41e07 ; 200 tests. |
+| Changement de source | Le lecteur vérifie la sauvegarde avant de fermer ou remplacer la source. Si la persistance échoue, le changement est annulé et l'erreur est signalée. Une vérification supplémentaire est faite après l'arrêt du traitement. | CI passée sur 8f41e07 ; 200 tests. |
+
+### Validation restante
+
+Les tests automatisés Windows/Python 3.12 sont verts sur le dernier commit de code 8f41e07 (200 tests). Cela ne remplace pas les essais dans l'installation Windows de l'utilisateur : redimensionnement avec sa résolution, déplacement, création/suppression de boîtes, navigation vers des frames déjà annotées, reprise vidéo et export d'un dataset depuis un projet actif.
