@@ -92,7 +92,7 @@ class ExperimentStore:
         metrics = {
             key: _safe_value(summary.get(key))
             for key in (
-                "accuracy", "macro_precision", "macro_recall", "macro_f1_score",
+                "accuracy", "map50", "macro_ap50", "macro_precision", "macro_recall", "macro_f1_score",
                 "weighted_precision", "weighted_recall", "weighted_f1_score",
                 "micro_precision", "micro_recall", "micro_f1_score", "n_samples",
             )
@@ -108,6 +108,7 @@ class ExperimentStore:
                     "precision": _safe_value(float(row.precision)),
                     "recall": _safe_value(float(row.recall)),
                     "f1_score": _safe_value(float(row.f1_score)),
+                    "ap50": _safe_value(float(getattr(row, "ap50", float("nan")))),
                 })
 
         matrix = getattr(analysis_data, "confusion_matrix", None)

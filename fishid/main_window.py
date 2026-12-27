@@ -509,8 +509,15 @@ class FishIDApp(QMainWindow):
         )
         dialog.exec()
 
-    def _get_benchmark_predictor(self):
-        """Construit un prédicteur image à partir du pipeline actuellement chargé."""
+    def _get_benchmark_predictor(self, task="classification"):
+        """Construit le détecteur ou classifieur actuellement chargé pour le benchmark."""
+        if task == "detection_coco":
+            detector = self.model_manager.get_yolo_detector()
+            if detector is None or not callable(getattr(detector, "detect_objects", None)):
+                raise RuntimeError("Aucun détecteur YOLO chargé pour évaluer ce dataset COCO.")
+            return detector.detect_objects
+        if task != "classification":
+            raise RuntimeError("Format non pris en charge. Exportez la détection au format COCO JSON.")
         mode = str(self.app_settings.get("mode", "fish") or "fish").strip().lower()
         classifier = self.model_manager.get_classifier(mode)
         if classifier is None or getattr(classifier, "session", None) is None:

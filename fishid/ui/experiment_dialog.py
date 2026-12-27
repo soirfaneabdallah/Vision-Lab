@@ -1,7 +1,9 @@
 """Interface de suivi et de comparaison des expériences de modèles."""
 from __future__ import annotations
 
+import json
 import threading
+from pathlib import Path
 
 from PySide6.QtCore import QThread, Qt, Signal
 from PySide6.QtWidgets import (
@@ -9,7 +11,7 @@ from PySide6.QtWidgets import (
     QProgressBar, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
-from fishid.core.model_benchmark import evaluate_classification_dataset
+from fishid.core.model_benchmark import evaluate_visionlab_dataset
 
 
 
@@ -30,7 +32,7 @@ class BenchmarkWorker(QThread):
 
     def run(self):
         try:
-            result = evaluate_classification_dataset(
+            result = evaluate_visionlab_dataset(
                 self.dataset_dir, self.predictor,
                 progress_callback=lambda current, total: self.progress.emit(current, total),
                 cancel_check=self._cancel_event.is_set,
@@ -128,7 +130,9 @@ class ExperimentDialog(QDialog):
         if not dataset_dir:
             return
         try:
-            predictor = self.get_predictor()
+            manifest = json.loads((Path(dataset_dir) / "manifest.json").read_text(encoding="utf-8"))
+            task = str(manifest.get("task") or "")
+            predictor = self.get_predictor(task)
         except Exception as exc:
             QMessageBox.warning(self, "Modèle indisponible", str(exc))
             return
@@ -161,9 +165,13 @@ class ExperimentDialog(QDialog):
         self._benchmark_context = context
         summary = result["analysis"].evaluation_summary
         latency = result["latency"]
+        primary_metric = (
+            f"mAP50 {summary['map50']:.1%}" if "map50" in summary
+            else f"Accuracy {summary['accuracy']:.1%}"
+        )
         self.benchmark_status.setText(
-            f"Benchmark terminé · {summary['n_samples']} images test · "
-            f"Accuracy {summary['accuracy']:.1%} · F1 macro {summary['macro_f1_score']:.1%} · "
+            f"Benchmark terminé · {result['dataset']['sample_count']} images test · "
+            f"{primary_metric} · F1 macro {summary['macro_f1_score']:.1%} · "
             f"latence moyenne {latency['average_ms']:.1f} ms · "
             f"{len(result['skipped_images'])} image(s) ignorée(s)."
         )
@@ -191,9 +199,11 @@ class ExperimentDialog(QDialog):
             QMessageBox.warning(self, "Enregistrement impossible", str(exc))
             return
         self._refresh()
+        primary_label = "mAP50" if "map50" in record["metrics"] else "Accuracy"
+        primary_value = record["metrics"].get("map50", record["metrics"].get("accuracy", 0))
         QMessageBox.information(self, "Expérience enregistrée",
                                 f"{record['name']}\nID : {record['experiment_id']}\n"
-                                f"Accuracy : {record['metrics'].get('accuracy', 0):.1%} · "
+                                f"{primary_label} : {primary_value:.1%} · "
                                 f"F1 macro : {record['metrics'].get('macro_f1_score', 0):.1%}")
 
     def _compare(self):
