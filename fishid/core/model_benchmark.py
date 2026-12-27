@@ -63,6 +63,10 @@ def evaluate_detection_dataset(dataset_dir, predictor, progress_callback=None, c
             raise ValueError(f"Fichier manquant dans le dataset : {relative}")
         if hashlib.sha256(path.read_bytes()).hexdigest() != str(expected):
             raise ValueError(f"Somme de contrôle incorrecte : {relative}")
+    hashed_paths = {PurePosixPath(str(path)).as_posix() for path in hashes}
+    coco_relative = "annotations/instances_test.json"
+    if coco_relative not in hashed_paths:
+        raise ValueError("Le manifeste ne protège pas les annotations COCO de la partition test.")
     coco_path = root / "annotations" / "instances_test.json"
     if not coco_path.is_file():
         raise ValueError("Les annotations COCO de la partition test sont absentes.")
@@ -90,6 +94,10 @@ def evaluate_detection_dataset(dataset_dir, predictor, progress_callback=None, c
         relative = PurePosixPath(str(image_info["file_name"]))
         if relative.is_absolute() or ".." in relative.parts or "\\" in str(image_info["file_name"]):
             raise ValueError("Chemin d'image COCO dangereux.")
+        if relative.as_posix() not in hashed_paths:
+            raise ValueError(
+                f"Le manifeste ne protège pas l'image de test COCO : {relative.as_posix()}"
+            )
         image_path = (root / Path(*relative.parts)).resolve()
         if root not in image_path.parents or not image_path.is_file():
             skipped.append({"image": str(relative), "error": "Image absente"})
@@ -275,6 +283,17 @@ def evaluate_classification_dataset(
             samples.append((true_label, image_path))
     if not samples:
         raise ValueError("Aucune image exploitable n'a été trouvée dans la partition test.")
+    hashed_paths = {PurePosixPath(str(path)).as_posix() for path in hashes}
+    unhashed_samples = [
+        image_path.relative_to(root).as_posix()
+        for _label, image_path in samples
+        if image_path.relative_to(root).as_posix() not in hashed_paths
+    ]
+    if unhashed_samples:
+        raise ValueError(
+            "Le manifeste ne protège pas toutes les images de test : "
+            + ", ".join(unhashed_samples[:5])
+        )
 
     y_true, y_pred, confidences, latencies = [], [], [], []
     errors = []

@@ -139,6 +139,10 @@ class ExperimentDialog(QDialog):
         except Exception as exc:
             QMessageBox.warning(self, "Modèle indisponible", str(exc))
             return
+        # Un nouveau benchmark ne doit jamais conserver le résultat du précédent
+        # si le chargement, l'inférence ou l'annulation échoue.
+        self._benchmark_analysis = None
+        self._benchmark_context = None
         self.benchmark_button.setEnabled(False)
         self.record_button.setEnabled(False)
         self.benchmark_progress.setRange(0, 0)

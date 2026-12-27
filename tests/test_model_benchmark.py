@@ -67,6 +67,14 @@ class ModelBenchmarkTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Somme de contrôle incorrecte"):
             evaluate_classification_dataset(self.root, lambda image: {"class_name": "Poisson"})
 
+    def test_rejects_test_images_missing_from_manifest_hashes(self):
+        manifest_path = self.root / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["files_sha256"].pop("images/test/Poisson/a.png")
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "ne protège pas toutes les images de test"):
+            evaluate_classification_dataset(self.root, lambda image: {"class_name": "Poisson"})
+
     def test_detection_coco_benchmark_computes_map50(self):
         import hashlib
         import numpy as np
@@ -108,6 +116,39 @@ class ModelBenchmarkTests(unittest.TestCase):
         result = evaluate_classification_dataset(self.root, lambda image: None)
         self.assertEqual(result["analysis"].evaluation_summary["accuracy"], 0.0)
         self.assertIn("__abstain__", result["dataset"]["class_names"])
+
+    def test_detection_benchmark_rejects_unhashed_test_image(self):
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+        import numpy as np
+        from PIL import Image
+        from fishid.core.model_benchmark import evaluate_visionlab_dataset
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            image_dir = root / "images" / "test"
+            image_dir.mkdir(parents=True)
+            image_path = image_dir / "fish.png"
+            Image.fromarray(np.full((20, 20, 3), 100, dtype=np.uint8)).save(image_path)
+            annotation_dir = root / "annotations"
+            annotation_dir.mkdir()
+            annotation_path = annotation_dir / "instances_test.json"
+            annotation_path.write_text(json.dumps({
+                "images": [{"id": 1, "file_name": "images/test/fish.png", "width": 20, "height": 20}],
+                "annotations": [{"id": 1, "image_id": 1, "category_id": 1, "bbox": [2, 2, 8, 8]}],
+                "categories": [{"id": 1, "name": "Poisson"}],
+            }), encoding="utf-8")
+            manifest = {
+                "format": "vision-lab-dataset", "format_version": 1,
+                "task": "detection_coco",
+                "files_sha256": {
+                    "annotations/instances_test.json": hashlib.sha256(annotation_path.read_bytes()).hexdigest(),
+                },
+            }
+            (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "ne protège pas l'image de test COCO"):
+                evaluate_visionlab_dataset(root, lambda frame: [])
 
 
 if __name__ == "__main__":
