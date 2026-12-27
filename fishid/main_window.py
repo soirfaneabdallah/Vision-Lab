@@ -994,6 +994,7 @@ class FishIDApp(QMainWindow):
     def _refresh_views(self):
         """Synchronise les analyses avec les prédictions et annotations persistées."""
         self.detections_panel.set_registry(self.video_handler.registry)
+        self.viewer.set_class_names(self.video_handler.registry)
         try:
             all_annotations = self.annotation_store.load_records()
             current_session = str(self.video_handler.session_prefix or "")

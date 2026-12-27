@@ -30,6 +30,10 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QFrame,
+    QDialog,
+    QDialogButtonBox,
+    QComboBox,
+    QFormLayout,
     QHBoxLayout,
     QLabel,
     QMenu,
@@ -938,19 +942,77 @@ class ViewerWidget(QWidget):
         self.btn_annotate.setText("Quitter annotation" if enabled else "Annoter")
         self.annotation_mode_changed.emit(bool(enabled))
 
-    def _create_manual_annotation(self, geometry: dict):
-        label, accepted = QInputDialog.getText(
-            self, "Libellé de l'objet",
-            "Saisissez le texte à afficher sur ce rectangle :",
+    def set_class_names(self, names):
+        """Définit les classes connues du modèle pour le dialogue de correction."""
+        if isinstance(names, dict):
+            values = list(names.keys())
+        elif isinstance(names, (list, tuple, set)):
+            values = list(names)
+        else:
+            values = []
+        self._known_class_names = sorted({
+            str(value).strip() for value in values if str(value).strip()
+        }, key=str.casefold)
+
+    def _ask_annotation_class(self, title: str, current: str = ""):
+        """Choix assisté parmi les classes connues, avec saisie libre toujours possible."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle(title)
+        dialog.setMinimumWidth(390)
+        layout = QVBoxLayout(dialog)
+        intro = QLabel(
+            "Sélectionnez une classe du modèle ou saisissez librement "
+            "le nom de l'objet si aucune classe ne convient."
         )
-        if not accepted or not label.strip():
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+
+        form = QFormLayout()
+        combo = QComboBox(dialog)
+        combo.setEditable(True)
+        combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        combo.setPlaceholderText("Choisir ou saisir une classe…")
+        combo.addItems(getattr(self, "_known_class_names", []))
+        combo.setCurrentText(str(current or ""))
+        combo.setMinimumHeight(36)
+        form.addRow("Classe / libellé :", combo)
+        layout.addLayout(form)
+
+        hint = QLabel("La saisie libre sera conservée comme classe humaine, sans modifier le modèle.")
+        hint.setWordWrap(True)
+        hint.setObjectName("annotationClassHint")
+        layout.addWidget(hint)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save |
+            QDialogButtonBox.StandardButton.Cancel,
+            parent=dialog,
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        label = combo.currentText().strip()
+        if not label:
+            return None
+        known = {name.casefold() for name in getattr(self, "_known_class_names", [])}
+        origin = "model_registry" if label.casefold() in known else "free_text"
+        return label, origin
+
+    def _create_manual_annotation(self, geometry: dict):
+        result = self._ask_annotation_class("Ajouter une annotation")
+        if result is None:
             self.canvas.update()
             return
+        label, origin = result
         annotation = dict(geometry)
         annotation.update({
             "id": f"manual:{__import__('uuid').uuid4().hex}",
-            "label": label.strip(),
-            "human_label": label.strip(),
+            "label": label,
+            "human_label": label,
+            "class_origin": origin,
             "source": "human",
             "status": "missed_detection",
         })
@@ -961,15 +1023,18 @@ class ViewerWidget(QWidget):
         if not (0 <= index < len(self.canvas._annotation_boxes)):
             return
         item = self.canvas._annotation_boxes[index]
-        label, accepted = QInputDialog.getText(
-            self, "Corriger le libellé",
-            "Modifier le texte affiché sur le rectangle :",
-            text=str(item.get("label", "")),
-        )
-        if not accepted or not label.strip():
+        current = str(item.get("human_label") or item.get("label", ""))
+        result = self._ask_annotation_class("Corriger la classe de l'objet", current)
+        if result is None:
             return
-        updated = self.canvas.update_annotation_label(index, label.strip())
+        label, origin = result
+        updated = self.canvas.update_annotation_label(index, label)
         if updated is not None:
+            updated["class_origin"] = origin
+            updated["human_label"] = label
+            model = updated.get("model_prediction") or {}
+            original_label = str(model.get("class_name") or updated.get("original_label") or "")
+            updated["status"] = "correct" if original_label.casefold() == label.casefold() else "class_error"
             self.annotation_updated.emit(dict(updated))
 
     def set_detection_overlays(self, detections):
