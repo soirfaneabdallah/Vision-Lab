@@ -58,7 +58,7 @@ def collect_tree(folder: str) -> list[tuple[str, str]]:
     return collected
 
 
-datas = collect_tree("assets") + collect_tree("models")
+datas = collect_tree("assets") + collect_tree("models") + collect_tree("docs")
 binaries: list[tuple[str, str]] = []
 hiddenimports = [
     "PySide6.QtSvg",
