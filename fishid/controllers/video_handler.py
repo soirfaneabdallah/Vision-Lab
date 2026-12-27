@@ -570,6 +570,9 @@ class VideoHandler(QObject):
                 self._tracker, self._segment = None, self._segment + 1
             fps = max(float(self.fps or 1.0), 1.0)
             frame_idx = max(0, int(round(position_ms * fps / 1000.0)))
+            total_frames = int(getattr(self.current_reader, "total_frames", 0) or 0)
+            if total_frames > 0:
+                frame_idx = min(frame_idx, total_frames - 1)
             # Préfère le décodage exact d'une frame ; le seek Qt reste le repli
             # pour les codecs ou sources qu'OpenCV ne sait pas ouvrir.
             if self.current_reader.seek_frame(frame_idx):
