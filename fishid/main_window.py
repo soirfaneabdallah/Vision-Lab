@@ -272,6 +272,7 @@ class FishIDApp(QMainWindow):
         self.video_handler.inference_metrics_updated.connect(
             self.app_status.performance_monitor.set_inference_metrics
         )
+        self.video_handler.video_event_detected.connect(self._on_video_event)
         self.video_handler.processing_started.connect(self._on_processing_started)
         self.video_handler.processing_stopped.connect(self._on_processing_stopped)
 
@@ -950,6 +951,21 @@ class FishIDApp(QMainWindow):
             self.app_status.set_ready(
                 "La vitesse variable est disponible uniquement pour les fichiers vidéo."
             )
+
+
+    def _on_video_event(self, event: dict):
+        event_type = str(event.get("event_type") or "video_event")
+        labels = {
+            "track_entered": "Objet suivi apparu",
+            "track_classified": "Objet suivi identifié",
+            "track_reclassified": "Classe d'un objet suivi modifiée",
+            "track_exited": "Objet suivi disparu",
+        }
+        self._log_event(
+            "INFO",
+            labels.get(event_type, f"Événement vidéo : {event_type}"),
+            event,
+        )
 
     def _on_processing_started(self):
         self.btn_stop.setEnabled(True)

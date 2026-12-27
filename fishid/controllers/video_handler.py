@@ -33,6 +33,7 @@ from fishid.core.video_reader import VideoReader
 from fishid.core.detection import Detection
 from fishid.core.model_compatibility import filter_generic_detections
 from fishid.core.track_registry import TrackRegistry, TrackStitcher, attach_tracks
+from fishid.core.video_event_detector import TrackEventDetector
 
 
 _LOG = logging.getLogger(__name__)
@@ -67,6 +68,7 @@ class VideoHandler(QObject):
     tracks_changed = Signal(object, str)
     session_ending = Signal()
     inference_metrics_updated = Signal(float, float)
+    video_event_detected = Signal(dict)
 
     def __init__(
         self,
@@ -132,6 +134,7 @@ class VideoHandler(QObject):
 
         self.detections_history = []
         self.registry = TrackRegistry()
+        self.event_detector = TrackEventDetector(max_missing_observations=5)
         self._executor = ThreadPoolExecutor(max_workers=1)
         self._labels, self._trails = {}, {}
         self._overlay = []
@@ -588,6 +591,11 @@ class VideoHandler(QObject):
         self.is_paused = False
 
         self._progress_timer.stop()
+        timestamp_ms = int(getattr(self.video_reader_file, "position_ms", 0) or 0)
+        for detected_event in self.event_detector.flush(
+            self.current_frame_idx, timestamp_ms, reason="video_end",
+        ):
+            self.video_event_detected.emit(detected_event)
 
         self.playback_finished.emit()
         self.processing_stopped.emit()
@@ -665,6 +673,15 @@ class VideoHandler(QObject):
 
         if analysed:
             self._record(observations)
+            timestamp_ms = (
+                int(getattr(self.video_reader_file, "position_ms", 0) or 0)
+                if self.current_reader is self.video_reader_file
+                else int((time.monotonic() - self._clock) * 1000)
+            )
+            for detected_event in self.event_detector.update(
+                observations, int(frame_idx), timestamp_ms, segment=self._segment,
+            ):
+                self.video_event_detected.emit(detected_event)
             if self.review_each_prediction and observations and self.is_playing:
                 self._review_pause_pending = True
                 if self.pause_processing():
@@ -1330,6 +1347,7 @@ class VideoHandler(QObject):
         self._labels, self._trails = {}, {}
         self._overlay = []
         self._tracker, self._segment = None, 0
+        self.event_detector.reset(segment=self._segment)
         self._clock = time.monotonic()
 
         self.detections_history = []
