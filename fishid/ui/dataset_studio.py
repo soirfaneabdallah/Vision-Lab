@@ -60,6 +60,7 @@ class DatasetStudioDialog(QDialog):
         self.task_combo = QComboBox()
         self.task_combo.addItem("Classification d'images", "classification")
         self.task_combo.addItem("Détection d'objets (YOLO)", "detection")
+        self.task_combo.addItem("Détection d'objets (COCO JSON)", "detection_coco")
         form.addRow("Type de dataset", self.task_combo)
 
         self.validation_ratio = QDoubleSpinBox()
@@ -206,7 +207,11 @@ class DatasetStudioDialog(QDialog):
             return
 
         task = self.task_combo.currentData()
-        extension = "classification" if task == "classification" else "detection_yolo"
+        extension = {
+            "classification": "classification",
+            "detection": "detection_yolo",
+            "detection_coco": "detection_coco",
+        }.get(task, "dataset")
         dataset_directory = Path(self.output_dir) / "datasets"
         try:
             dataset_directory.mkdir(parents=True, exist_ok=True)

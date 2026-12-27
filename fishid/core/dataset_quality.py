@@ -61,8 +61,6 @@ def inspect_annotation_dataset(review_data, hash_images: bool = True) -> dict:
             excluded += 1
             add_issue("error", "missing_class", annotation_id, "Classe humaine absente.")
             continue
-        classes[label] += 1
-
         if not image_path or not os.path.isfile(image_path):
             missing_images += 1
             excluded += 1
@@ -136,6 +134,7 @@ def inspect_annotation_dataset(review_data, hash_images: bool = True) -> dict:
                       f"Annotation identique à {seen_annotations[duplicate_key]} sur la même image.")
         else:
             seen_annotations[duplicate_key] = str(annotation_id or "sans identifiant")
+        classes[label] += 1
         eligible += 1
 
     return {

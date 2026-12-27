@@ -95,6 +95,24 @@ class DatasetBuilderTests(unittest.TestCase):
                 else:
                     self.assertTrue(list((destination / "images").rglob("*.jpg")))
 
+    def test_build_and_validate_coco_detection_archive(self):
+        archive = self.root / "coco_detection.zip"
+        manifest = build_dataset_archive(
+            self._reviews(), str(archive), task="detection_coco",
+            validation_ratio=0.2, test_ratio=0.2, seed=7,
+        )
+        self.assertEqual(manifest["task"], "detection_coco")
+        self.assertTrue(inspect_dataset_archive(str(archive))["classes"])
+        with zipfile.ZipFile(archive) as package:
+            train = json.loads(package.read("annotations/instances_train.json").decode("utf-8"))
+            self.assertTrue(train["images"])
+            self.assertTrue(train["annotations"])
+            self.assertEqual(train["categories"][0]["id"], 1)
+            annotation = train["annotations"][0]
+            self.assertEqual(len(annotation["bbox"]), 4)
+            self.assertGreater(annotation["area"], 0)
+            self.assertTrue(package.read(train["images"][0]["file_name"]))
+
     def test_dataset_split_is_grouped_by_source_frame(self):
         reviews = self._reviews(count=6)
         first = next(iter(reviews.values()))

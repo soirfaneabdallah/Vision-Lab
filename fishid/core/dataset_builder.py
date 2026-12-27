@@ -92,8 +92,8 @@ def build_dataset_archive(
     leaking across train/validation/test partitions.
     """
     task = str(task).lower().strip()
-    if task not in {"classification", "detection"}:
-        raise ValueError("La tâche doit être 'classification' ou 'detection'.")
+    if task not in {"classification", "detection", "detection_coco"}:
+        raise ValueError("La tâche doit être 'classification', 'detection' ou 'detection_coco'.")
     validation_ratio, test_ratio = float(validation_ratio), float(test_ratio)
     if validation_ratio < 0 or test_ratio < 0 or validation_ratio + test_ratio >= 1:
         raise ValueError("Les proportions validation/test doivent être positives et leur somme inférieure à 1.")
@@ -189,6 +189,77 @@ def build_dataset_archive(
                 f"test: images/test\nnc: {len(classes)}\nnames:\n{names}\n"
             )
             (root / "data.yaml").write_text(yaml, encoding="utf-8")
+        elif task == "detection_coco":
+            annotation_id = 1
+            category_rows = [
+                {"id": class_to_id[name] + 1, "name": name, "supercategory": "object"}
+                for name in classes
+            ]
+            for split, members in splits.items():
+                (root / "images" / split).mkdir(parents=True, exist_ok=True)
+                coco = {
+                    "info": {
+                        "description": dataset_name,
+                        "version": str(PACKAGE_VERSION),
+                        "year": datetime.now(timezone.utc).year,
+                        "date_created": datetime.now(timezone.utc).isoformat(),
+                    },
+                    "licenses": [],
+                    "images": [],
+                    "annotations": [],
+                    "categories": category_rows,
+                }
+                for image_index, image_path in enumerate(sorted(members), start=1):
+                    group = grouped[image_path]
+                    with Image.open(image_path) as source:
+                        width, height = source.size
+                    stem = hashlib.sha256(
+                        (image_path + "|" + str(group[0].get("frame_idx", ""))).encode("utf-8")
+                    ).hexdigest()[:16]
+                    image_name = f"{stem}{Path(image_path).suffix.lower() or '.jpg'}"
+                    target_image = root / "images" / split / image_name
+                    shutil.copy2(image_path, target_image)
+                    coco["images"].append({
+                        "id": image_index,
+                        "file_name": f"images/{split}/{image_name}",
+                        "width": width,
+                        "height": height,
+                    })
+                    for record in group:
+                        x1, y1, x2, y2 = record["_bbox"]
+                        x1, x2 = max(0.0, min(width, x1)), max(0.0, min(width, x2))
+                        y1, y2 = max(0.0, min(height, y1)), max(0.0, min(height, y2))
+                        if x2 <= x1 or y2 <= y1:
+                            excluded += 1
+                            continue
+                        box_width, box_height = x2 - x1, y2 - y1
+                        category_id = class_to_id[record["_class_name"]] + 1
+                        coco["annotations"].append({
+                            "id": annotation_id,
+                            "image_id": image_index,
+                            "category_id": category_id,
+                            "bbox": [round(x1, 3), round(y1, 3), round(box_width, 3), round(box_height, 3)],
+                            "area": round(box_width * box_height, 3),
+                            "iscrowd": 0,
+                        })
+                        annotation_export.append({
+                            "prediction_id": record.get("prediction_id"),
+                            "frame_idx": record.get("frame_idx"),
+                            "class_name": record["_class_name"],
+                            "bbox_xyxy": [x1, y1, x2, y2],
+                            "source_image": image_name,
+                            "split": split,
+                            "model_prediction": record.get("model_prediction", {}),
+                            "reviewed_at": record.get("reviewed_at", ""),
+                        })
+                        annotation_id += 1
+                        annotation_counts[split] += 1
+                    image_counts[split] += 1
+                annotation_dir = root / "annotations"
+                annotation_dir.mkdir(parents=True, exist_ok=True)
+                (annotation_dir / f"instances_{split}.json").write_text(
+                    json.dumps(coco, ensure_ascii=False, indent=2), encoding="utf-8"
+                )
         else:
             for split, members in splits.items():
                 for image_path in sorted(members):
@@ -297,7 +368,7 @@ def inspect_dataset_archive(archive_path: str) -> dict:
         hashes = manifest.get("files_sha256")
         if not isinstance(hashes, dict) or not hashes or "annotations.json" not in names:
             raise ValueError("Le manifeste ou les annotations du paquet sont incomplets.")
-        if manifest.get("task") not in {"classification", "detection"}:
+        if manifest.get("task") not in {"classification", "detection", "detection_coco"}:
             raise ValueError("Type de dataset non reconnu dans le manifeste.")
         for relative, expected in hashes.items():
             if relative not in names:
