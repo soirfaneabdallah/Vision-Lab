@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QScrollArea,
+    QSizePolicy,
     QPushButton,
     QStackedWidget,
     QTableWidget,
@@ -73,11 +75,32 @@ class Shell(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
+        # La navigation reste lisible même lorsque tous les groupes sont ouverts.
+        # Le défilement vertical évite que les derniers boutons soient coupés
+        # sur les écrans de faible hauteur.
         side = QFrame()
         side.setObjectName("sidebar")
-        side.setFixedWidth(220)
-        nav = QVBoxLayout(side)
+        side.setMinimumWidth(244)
+        side.setMaximumWidth(264)
+        side.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+
+        side_layout = QVBoxLayout(side)
+        side_layout.setContentsMargins(0, 0, 0, 0)
+        side_layout.setSpacing(0)
+
+        sidebar_scroll = QScrollArea()
+        sidebar_scroll.setObjectName("sidebarScroll")
+        sidebar_scroll.setWidgetResizable(True)
+        sidebar_scroll.setFrameShape(QFrame.NoFrame)
+        sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        sidebar_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+
+        nav_content = QWidget()
+        nav = QVBoxLayout(nav_content)
         nav.setContentsMargins(12, 16, 12, 16)
+        nav.setSpacing(5)
+        sidebar_scroll.setWidget(nav_content)
+        side_layout.addWidget(sidebar_scroll)
 
         logo = _label("")
         logo.setAlignment(Qt.AlignCenter)
@@ -154,6 +177,10 @@ class Shell(QWidget):
         button = QPushButton(text)
         button.setObjectName("nav")
         button.setCursor(Qt.PointingHandCursor)
+        button.setMinimumWidth(0)
+        button.setMinimumHeight(38)
+        button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        button.setToolTip(text)
         layout.addWidget(button)
         return button
 
@@ -169,10 +196,14 @@ class Shell(QWidget):
         """Ajoute un groupe repliable à la navigation latérale."""
         header = QPushButton(f"{title}  ▾")
         header.setObjectName("group")
+        header.setMinimumHeight(38)
+        header.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        header.setToolTip(f"Afficher ou masquer le groupe {title}")
         body = QWidget()
+        body.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Minimum)
         inner = QVBoxLayout(body)
-        inner.setContentsMargins(8, 0, 0, 6)
-        inner.setSpacing(2)
+        inner.setContentsMargins(8, 0, 0, 8)
+        inner.setSpacing(4)
 
         def toggle() -> None:
             body.setVisible(body.isHidden())
