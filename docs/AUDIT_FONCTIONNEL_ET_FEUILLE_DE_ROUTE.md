@@ -1,0 +1,99 @@
+# Audit fonctionnel et feuille de route — Vision Lab
+
+Date : 27 décembre 2026
+Branche auditée : `maintenance/audit-stabilisation-2026-12`
+Commit audité : `267d8e0358b3a29a397963be1744a78e5d4a3185`
+
+## Objectif
+
+Faire évoluer Vision Lab vers une plateforme modulaire de recherche et d'analyse en vision par ordinateur, sans remplacer les composants existants ni casser les workflows validés.
+
+Cet audit distingue les composants présents dans le dépôt des fonctionnalités qui nécessitent encore une intégration ou une validation de bout en bout. La présence d'un fichier ou d'un écran ne suffit pas à considérer une fonctionnalité comme opérationnelle.
+
+## 1. État initial observé
+
+| Domaine | Éléments déjà présents dans le dépôt | État initial / travail restant |
+|---|---|---|
+| Annotation | Éditeur dans `fishid/ui/viewer_widget.py`, stockage dans `fishid/core/annotation_store.py`, intégration analytique et tests | Base fonctionnelle en cours de stabilisation. Ajouter historique réel, annulation/rétablissement, validation des suppressions et tests d'interaction complets. Le redimensionnement vient d'être corrigé dans le code, mais reste à confirmer sur le poste utilisateur. |
+| Lecteur vidéo | Contrôleur vidéo, lecteur Qt, timeline et contrôles de lecture | Vérifier la navigation image par image, la précision du seek, la synchronisation avec les annotations et le tracking, et la reprise d'une session. |
+| Modèles IA | Gestionnaire de modèles, registre, compatibilité, installation, détecteurs et classifieurs | Les modèles sont gérés, mais il manque un espace d'expérimentation unifié pour comparer des versions/configurations et conserver les résultats reproductibles. |
+| Analyse scientifique | `AnalysisDataManager`, tableau de bord analytique, matrice de confusion, métriques par classe, morphométrie et analyse temporelle | Socle déjà présent. Vérifier l'exactitude des dénominateurs, la séparation prédictions/références humaines et les exports sur des jeux de test contrôlés. |
+| Données / datasets | Constructeur de datasets, partage, détection de doublons, atelier de datasets | Plusieurs briques existent. Il manque une gestion de projets indépendante et une reprise cohérente de l'espace de travail complet. |
+| Diagnostic | `core/diagnostics.py` et `ui/performance_monitor.py` | Diagnostic logiciel/matériel avec consentement et indicateurs CPU/RAM/GPU partiels. Compléter la latence d'inférence, la VRAM totale/utilisée, l'état des fournisseurs ONNX et les journaux exploitables. |
+| Rapports | Générateur PDF et contrôleur d'export | Génération PDF existante, mais rapport encore limité. Ajouter les métriques scientifiques, les erreurs, les graphiques, la traçabilité de l'expérience et les annotations humaines. |
+| Expérience utilisateur | Coquille, navigation, thèmes, paramètres, barre d'état, raccourcis du lecteur | Consolider la cohérence entre les modules, les états vides, les erreurs, la navigation et la persistance des paramètres. |
+
+## 2. Écarts prioritaires confirmés par l'inspection du code
+
+1. **Historique d'annotation incomplet** : le stockage conserve l'état courant d'une annotation identifiée, mais ne constitue pas encore un journal de révisions permettant d'annuler et de rétablir chaque opération.
+2. **Gestion de projets non centralisée** : les données sont principalement organisées autour du dossier de sortie global et des sessions. Aucun gestionnaire de projets autonome n'apparaît dans l'arborescence actuelle.
+3. **Expériences et benchmarks non unifiés** : la gestion des modèles existe, mais aucun gestionnaire d'expériences/benchmarks dédié n'apparaît dans l'arborescence actuelle.
+4. **Active Learning non intégré** : aucun module dédié de sélection/priorisation des échantillons incertains n'apparaît dans l'arborescence actuelle.
+5. **Rapport scientifique à enrichir** : le générateur PDF présente des statistiques descriptives, des indices écologiques et des images par classe ; il n'intègre pas encore l'ensemble des tableaux d'évaluation disponibles dans le gestionnaire analytique.
+6. **Mesures de performance partielles** : le moniteur d'interface affiche CPU/RAM et une mesure de mémoire PyTorch allouée, mais pas une télémétrie complète et unifiée des traitements PyTorch/ONNX.
+
+## 3. Ordre d'implémentation
+
+### Phase 1 — Fiabiliser le flux de travail visuel
+
+- Finaliser et tester le dessin, la sélection, le déplacement et le redimensionnement.
+- Rendre les corrections humaines persistantes et distinctes des prédictions.
+- Ajouter annulation/rétablissement et historique des modifications.
+- Traiter explicitement les faux positifs et les objets manqués.
+- Vérifier la synchronisation frame, détection, annotation et piste.
+
+### Phase 2 — Projets et données
+
+- Créer, ouvrir, renommer, archiver et reprendre plusieurs projets.
+- Définir un manifeste de projet avec sources, datasets, modèles, paramètres et sessions.
+- Ajouter sauvegarde sûre et détection des ressources manquantes.
+- Compléter les imports/exports de formats d'annotation documentés.
+- Ajouter un inspecteur qualité des datasets : doublons, boîtes invalides, classes incohérentes et images manquantes.
+
+### Phase 3 — Model Lab et reproductibilité
+
+- Centraliser les versions et configurations de modèles.
+- Exécuter des benchmarks sur les mêmes données et conditions.
+- Enregistrer accuracy, précision, rappel, F1, latence, FPS et métriques propres à la tâche.
+- Conserver les paramètres, versions logicielles, matériel et résultats de chaque expérience.
+- Permettre la comparaison de deux expériences.
+
+### Phase 4 — Analyses et rapports
+
+- Consolider les métriques par classe et les analyses d'erreurs.
+- Ajouter l'analyse des prédictions incertaines et des corrections humaines.
+- Ajouter les statistiques temporelles et morphométriques pertinentes.
+- Générer des rapports PDF reproductibles avec tableaux, graphiques, exemples et méthodologie.
+- Garantir que les indicateurs ne confondent pas nombre de pistes, observations et individus biologiques.
+
+### Phase 5 — Diagnostic et expérience utilisateur
+
+- Compléter la télémétrie CPU, RAM, GPU, VRAM, latence et fournisseurs ONNX.
+- Ajouter un journal d'événements consultable et exportable.
+- Uniformiser les états de chargement, erreurs, confirmations et états vides.
+- Consolider les paramètres centralisés, les raccourcis et la navigation.
+- Vérifier les parcours complets sur Windows.
+
+### Phase 6 — Fonctions différenciantes
+
+- Ajouter Active Learning avec critères explicites de sélection des échantillons.
+- Ajouter Human-in-the-loop de bout en bout : correction, validation, export du dataset et traçabilité.
+- Ajouter le repérage d'événements vidéo uniquement lorsque les critères sont définis et évaluables.
+
+## 4. Règles de qualité pour chaque livraison
+
+- Une amélioration par lot cohérent, avec périmètre annoncé.
+- Lire le code actuel avant toute modification et conserver les API utilisées ailleurs.
+- Ajouter des tests unitaires et des tests de workflow lorsque cela est possible.
+- Exécuter la CI Windows/Python 3.12.
+- Vérifier les différences Git et ne pas modifier de modules hors périmètre.
+- Ne jamais déclarer une fonction validée sur la seule base de la présence d'un bouton ou d'un test d'import.
+- Conserver les fonctionnalités déjà validées par l'utilisateur.
+
+## 5. État des vérifications au moment de l'audit
+
+La CI GitHub Actions du commit audité `267d8e0358b3a29a397963be1744a78e5d4a3185` est terminée avec succès (workflow Windows / Python 3.12). Cela valide la compilation Python et la suite de tests automatisés existante, mais ne remplace pas les essais manuels des parcours vidéo, annotation, GPU et export PDF.
+
+## 6. Limites de cet audit
+
+Cet audit est basé sur l'arborescence et les sources du dépôt à la date indiquée. Les états fonctionnels qui nécessitent une caméra, un GPU, de longues vidéos ou une validation visuelle restent à confirmer dans l'application Windows. Les nouvelles fonctions seront livrées progressivement ; ce document ne prétend pas qu'elles sont déjà implémentées.
