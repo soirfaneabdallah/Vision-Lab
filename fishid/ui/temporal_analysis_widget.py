@@ -1,389 +1,624 @@
 # fishid/ui/temporal_analysis_widget.py
-"""
-Widget d'analyse temporelle : courbes d'abondance par espèce au fil du temps.
-Fonctionnalités :
-- Types de graphiques : lignes, barres, aires, points, histogramme, boxplot, camembert, tendance
-- Agrégation temporelle : 1s, 5s, 10s, 30s, 1min, 5min
-- Filtrage par espèce (cases à cocher) et par plage temporelle
-- Export PDF/SVG vectoriel, PNG 600 DPI et CSV
-- Légende interactive (clic pour masquer/afficher)
-- Statistiques détaillées (min, max, moyenne, total par espèce)
-- Zoom et déplacement (barre d'outils matplotlib intégrée)
-- Thème clair/sombre synchronisé avec l'application
-"""
+"""Analyse temporelle compacte des observations détectées par Vision Lab.
 
+Les visualisations proposées sont volontairement limitées aux deux vues qui
+répondent à des questions temporelles utiles : évolution par classe et
+contribution des classes au total. Les histogrammes, camemberts et boxplots
+ont été retirés de cette vue car ils ne représentent pas directement le temps.
+"""
 from __future__ import annotations
 
 import os
 from datetime import datetime
-from typing import List, Dict, Optional
+from typing import Dict, List
 
 import matplotlib
 matplotlib.use("QtAgg")
 import matplotlib.pyplot as plt
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
-from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
-from matplotlib.figure import Figure
-import pandas as pd
-import numpy as np
-
-from PySide6.QtCore import Qt, Signal, Slot
-from PySide6.QtWidgets import (
-    QCheckBox, QHBoxLayout, QLabel, QPushButton, QScrollArea,
-    QSizePolicy, QVBoxLayout, QWidget, QComboBox, QSpinBox,
-    QTextEdit, QFileDialog, QMessageBox, QGroupBox, QGridLayout,
-    QDoubleSpinBox, QSlider, QSplitter, QFrame,
+from matplotlib.backends.backend_qtagg import (
+    FigureCanvasQTAgg as FigureCanvas,
+    NavigationToolbar2QT as NavigationToolbar,
 )
-from PySide6.QtGui import QAction
+from matplotlib.figure import Figure
+import numpy as np
+import pandas as pd
 
-from PySide6.QtGui import QMouseEvent, QColor
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMenu,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QSplitter,
+    QVBoxLayout,
+    QWidget,
+)
+
 from fishid.core.analysis_manager import AnalysisDataManager
 from fishid.core.publication import save_publication_figure
-from fishid.utils import load_svg_icon
-# Palette de couleurs (agrandie)
-COLORS = [
-    "#00b4d8", "#7b61ff", "#00e5a0", "#ff6b35",
-    "#ffd166", "#ef476f", "#06d6a0", "#118ab2",
-    "#f78c6b", "#e74c8b", "#2ecc71", "#3498db",
-    "#f1c40f", "#9b59b6", "#1abc9c", "#e67e22",
+
+
+DARK_COLORS = {
+    "background": "#0B1220",
+    "surface": "#142238",
+    "surface_alt": "#172940",
+    "text": "#E7EEF8",
+    "muted": "#91A4BD",
+    "line": "#263A55",
+    "grid": "#344B68",
+    "accent": "#3987D5",
+    "button": "#192C45",
+}
+LIGHT_COLORS = {
+    "background": "#F3F6FA",
+    "surface": "#FFFFFF",
+    "surface_alt": "#F5F8FB",
+    "text": "#1C2B3D",
+    "muted": "#66788E",
+    "line": "#D9E2EC",
+    "grid": "#D9E2EC",
+    "accent": "#2468AD",
+    "button": "#F7FAFD",
+}
+SERIES_PALETTE = [
+    "#56B4E9", "#E69F00", "#009E73", "#D55E00",
+    "#CC79A7", "#0072B2", "#8C8C8C", "#6F63C2",
 ]
 
-class TemporalAnalysisWidget(QWidget):
-    """Widget d'analyse temporelle enrichi."""
 
-    # Signal émis quand les données changent
+class _MetricCard(QFrame):
+    """Petite carte KPI cohérente avec le thème de l'application."""
+
+    def __init__(self, title: str, parent=None):
+        super().__init__(parent)
+        self.setObjectName("temporalMetricCard")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 9, 12, 9)
+        layout.setSpacing(3)
+        self.caption = QLabel(title)
+        self.caption.setObjectName("temporalMetricCaption")
+        self.value = QLabel("—")
+        self.value.setObjectName("temporalMetricValue")
+        layout.addWidget(self.caption)
+        layout.addWidget(self.value)
+
+
+class TemporalAnalysisWidget(QWidget):
+    """Tableau de bord temporel des détections et pistes observées."""
+
     data_changed = Signal()
 
     def __init__(self, analysis_manager: AnalysisDataManager, parent=None):
         super().__init__(parent)
         self._mgr = analysis_manager
         self._species_checks: Dict[str, QCheckBox] = {}
-        self._current_plot_type = "line"
         self._interval_sec = 1
+        self._plot_mode = "line"
         self._time_min = 0.0
         self._time_max = 0.0
-        self._time_range_slider_min = 0.0
-        self._time_range_slider_max = 0.0
-        self._visible_lines = {}  # pour suivre les lignes masquées
-
-        self.setWindowTitle("Analyse temporelle")
-        self.setMinimumSize(1100, 700)
-        self.setStyleSheet("background: #0F172A; color: #E2E8F0;")
+        self._range_initialized = False
+        self._theme_name = self._find_theme()
+        self._theme = DARK_COLORS if self._theme_name == "dark" else LIGHT_COLORS
+        self.setWindowTitle("Analyse temporelle | Vision Lab")
+        self.setMinimumSize(900, 620)
+        self.resize(1180, 780)
         self._build_ui()
+        self.set_theme(self._theme_name)
         self.refresh()
 
-    # ----------------------------------------------------------------------
-    # Construction UI
-    # ----------------------------------------------------------------------
+    def _find_theme(self) -> str:
+        parent = self.parentWidget()
+        while parent is not None:
+            value = getattr(parent, "current_theme", None)
+            if value in {"dark", "light"}:
+                return value
+            parent = parent.parentWidget()
+        return "dark"
+
     def _build_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(16, 14, 16, 14)
+        root.setSpacing(10)
 
-        # ---- Barre d'outils supérieure ----
-        toolbar = QHBoxLayout()
-        toolbar.setSpacing(8)
-
-        # Type de graphique
-        toolbar.addWidget(QLabel("Type:"))
-        self.plot_type_combo = QComboBox()
-        self.plot_type_combo.addItems([
-            "Courbes", "Barres", "Aires", "Points",
-            "Histogramme", "Boxplot", "Camembert", "Tendance"
-        ])
-        self.plot_type_combo.currentIndexChanged.connect(self._on_plot_type_changed)
-        toolbar.addWidget(self.plot_type_combo)
-
-        # Intervalle d'agrégation
-        toolbar.addWidget(QLabel("Intervalle:"))
-        self.interval_combo = QComboBox()
-        self.interval_combo.addItems(["1s", "5s", "10s", "30s", "1min", "5min"])
-        self.interval_combo.setCurrentIndex(0)
-        self.interval_combo.currentIndexChanged.connect(self._on_interval_changed)
-        toolbar.addWidget(self.interval_combo)
-
-        toolbar.addStretch()
-
-        # Boutons d'action
-        icon_color = QColor("#E2E8F0")  # Blanc cassé
-
-        # Bouton Exporter PNG
-        self.btn_export_png = QPushButton()
-        self.btn_export_png.setIcon(load_svg_icon("export.svg", icon_color, 20))
-        self.btn_export_png.setToolTip("Exporter le graphique en PNG")
-        self.btn_export_png.setFixedSize(32, 32)
-        self.btn_export_png.setStyleSheet("""
-            QPushButton {
-                background: transparent;
-                border: 1px solid transparent;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background: rgba(255,255,255,0.08);
-                border-color: #2A3442;
-            }
-        """)
-        self.btn_export_png.clicked.connect(self._export_png)
-        toolbar.addWidget(self.btn_export_png)
-
-        # Bouton Exporter SVG
-        self.btn_export_svg = QPushButton()
-        self.btn_export_svg.setIcon(load_svg_icon("export.svg", icon_color, 20))
-        self.btn_export_svg.setToolTip("Exporter le graphique en SVG")
-        self.btn_export_svg.setFixedSize(32, 32)
-        self.btn_export_svg.setStyleSheet("""
-            QPushButton {
-                background: transparent;
-                border: 1px solid transparent;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background: rgba(255,255,255,0.08);
-                border-color: #2A3442;
-            }
-        """)
-        self.btn_export_svg.clicked.connect(self._export_svg)
-        toolbar.addWidget(self.btn_export_svg)
-
-        # Bouton Exporter CSV
-        self.btn_export_csv = QPushButton()
-        self.btn_export_csv.setIcon(load_svg_icon("export.svg", icon_color, 20))
-        self.btn_export_csv.setToolTip("Exporter les données en CSV")
-        self.btn_export_csv.setFixedSize(32, 32)
-        self.btn_export_csv.setStyleSheet("""
-            QPushButton {
-                background: transparent;
-                border: 1px solid transparent;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background: rgba(255,255,255,0.08);
-                border-color: #2A3442;
-            }
-        """)
-        self.btn_export_csv.clicked.connect(self._export_csv)
-        toolbar.addWidget(self.btn_export_csv)
-
-        self.btn_export_publication = QPushButton("Publication")
-        self.btn_export_publication.setToolTip(
-            "Créer une figure scientifique sur fond blanc (PDF, SVG ou PNG haute résolution)"
+        header = QHBoxLayout()
+        heading = QVBoxLayout()
+        title = QLabel("Analyse temporelle")
+        title.setObjectName("temporalTitle")
+        subtitle = QLabel(
+            "Évolution des objets observés au fil de la vidéo, par classe et par intervalle."
         )
-        self.btn_export_publication.clicked.connect(self._export_publication_figure)
-        toolbar.addWidget(self.btn_export_publication)
+        subtitle.setObjectName("temporalSubtitle")
+        subtitle.setWordWrap(True)
+        heading.addWidget(title)
+        heading.addWidget(subtitle)
+        header.addLayout(heading, 1)
 
-        # Séparateur visuel
-        separator = QFrame()
-        separator.setFrameShape(QFrame.VLine)
-        separator.setStyleSheet("color: #2A3442;")
-        separator.setFixedWidth(1)
-        toolbar.addWidget(separator)
+        self.plot_type_combo = QComboBox()
+        self.plot_type_combo.addItem("Évolution par classe", "line")
+        self.plot_type_combo.addItem("Contribution au total", "area")
+        self.plot_type_combo.setMinimumWidth(190)
+        self.plot_type_combo.currentIndexChanged.connect(self._on_plot_type_changed)
+        header.addWidget(QLabel("Visualisation"))
+        header.addWidget(self.plot_type_combo)
 
-        # Bouton Réinitialiser la vue
-        self.btn_reset_view = QPushButton()
-        self.btn_reset_view.setIcon(load_svg_icon("reset_view.svg", icon_color, 20))
-        self.btn_reset_view.setToolTip("Réinitialiser le zoom et la plage temporelle")
-        self.btn_reset_view.setFixedSize(32, 32)
-        self.btn_reset_view.setStyleSheet("""
-            QPushButton {
-                background: transparent;
-                border: 1px solid transparent;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background: rgba(255,255,255,0.08);
-                border-color: #2A3442;
-            }
-        """)
-        self.btn_reset_view.clicked.connect(self._reset_view)
-        toolbar.addWidget(self.btn_reset_view)
+        self.interval_combo = QComboBox()
+        self.interval_combo.addItems(["1 s", "5 s", "10 s", "30 s", "1 min", "5 min"])
+        self.interval_combo.setCurrentIndex(0)
+        self.interval_combo.setMinimumWidth(95)
+        self.interval_combo.currentIndexChanged.connect(self._on_interval_changed)
+        header.addWidget(QLabel("Agrégation"))
+        header.addWidget(self.interval_combo)
 
-        # Bouton Statistiques
-        self.btn_toggle_stats = QPushButton()
-        self.btn_toggle_stats.setIcon(load_svg_icon("stats.svg", icon_color, 20))
-        self.btn_toggle_stats.setToolTip("Afficher/masquer les statistiques détaillées")
-        self.btn_toggle_stats.setCheckable(True)
-        self.btn_toggle_stats.setFixedSize(32, 32)
-        self.btn_toggle_stats.setStyleSheet("""
-            QPushButton {
-                background: transparent;
-                border: 1px solid transparent;
-                border-radius: 4px;
-            }
-            QPushButton:hover {
-                background: rgba(255,255,255,0.08);
-                border-color: #2A3442;
-            }
-            QPushButton:checked {
-                background: rgba(56, 189, 248, 0.15);
-                border-color: #38BDF8;
-            }
-        """)
-        self.btn_toggle_stats.toggled.connect(self._toggle_stats)
-        toolbar.addWidget(self.btn_toggle_stats)
+        self.btn_export = QPushButton("Exporter")
+        self.btn_export.setObjectName("temporalSecondaryButton")
+        export_menu = QMenu(self.btn_export)
+        for label, callback in (
+            ("Données filtrées (CSV)", self._export_csv),
+            ("Graphique (PNG)", self._export_png),
+            ("Graphique (SVG)", self._export_svg),
+            ("Figure scientifique (PDF / SVG / PNG)", self._export_publication_figure),
+        ):
+            action = QAction(label, export_menu)
+            action.triggered.connect(callback)
+            export_menu.addAction(action)
+        self.btn_export.setMenu(export_menu)
+        header.addWidget(self.btn_export)
+        root.addLayout(header)
 
-        # Ajouter la barre d'outils au layout principal
-        layout.addLayout(toolbar)
+        self.metrics = [
+            _MetricCard("OBSERVATIONS"),
+            _MetricCard("CLASSES ACTIVES"),
+            _MetricCard("PIC D'OBSERVATIONS"),
+            _MetricCard("INTERVALLE DU PIC"),
+        ]
+        metric_layout = QHBoxLayout()
+        metric_layout.setSpacing(8)
+        for card in self.metrics:
+            metric_layout.addWidget(card, 1)
+        root.addLayout(metric_layout)
 
-        # ---- Corps principal (splitter) ----
-        splitter = QSplitter(Qt.Horizontal)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setChildrenCollapsible(False)
 
-        # Panneau gauche : filtres espèces
-        left_panel = QWidget()
-        left_panel.setFixedWidth(200)
-        left_panel.setStyleSheet("background: #1E293B; border-radius: 8px;")
-        lp_layout = QVBoxLayout(left_panel)
-        lp_layout.setContentsMargins(10, 10, 10, 10)
-        lp_layout.setSpacing(6)
+        filter_panel = QFrame()
+        filter_panel.setObjectName("temporalFilterPanel")
+        filter_panel.setMinimumWidth(185)
+        filter_panel.setMaximumWidth(250)
+        filter_layout = QVBoxLayout(filter_panel)
+        filter_layout.setContentsMargins(12, 12, 12, 12)
+        filter_layout.setSpacing(8)
 
-        lp_layout.addWidget(QLabel("Espèces :"))
+        filter_title = QLabel("Classes affichées")
+        filter_title.setObjectName("temporalSectionTitle")
+        filter_layout.addWidget(filter_title)
+        filter_help = QLabel("Sélectionnez les classes à comparer.")
+        filter_help.setObjectName("temporalMuted")
+        filter_help.setWordWrap(True)
+        filter_layout.addWidget(filter_help)
+
         self._species_scroll = QScrollArea()
         self._species_scroll.setWidgetResizable(True)
-        self._species_scroll.setStyleSheet("border: none; background: transparent;")
+        self._species_scroll.setFrameShape(QFrame.NoFrame)
         self._species_container = QWidget()
         self._species_layout = QVBoxLayout(self._species_container)
-        self._species_layout.setSpacing(3)
-        self._species_layout.setAlignment(Qt.AlignTop)
+        self._species_layout.setContentsMargins(2, 2, 2, 2)
+        self._species_layout.setSpacing(7)
+        self._species_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self._species_scroll.setWidget(self._species_container)
-        lp_layout.addWidget(self._species_scroll)
+        filter_layout.addWidget(self._species_scroll, 1)
 
-        btn_all = QPushButton("Tout cocher")
-        btn_all.setStyleSheet("color: #94A3B8; font-size: 11px; background: transparent; border: 1px solid #334155; border-radius: 4px; padding: 4px;")
-        btn_all.clicked.connect(lambda: self._toggle_all(True))
-        btn_none = QPushButton("Tout décocher")
-        btn_none.setStyleSheet("color: #94A3B8; font-size: 11px; background: transparent; border: 1px solid #334155; border-radius: 4px; padding: 4px;")
-        btn_none.clicked.connect(lambda: self._toggle_all(False))
-        btn_layout = QHBoxLayout()
-        btn_layout.addWidget(btn_all)
-        btn_layout.addWidget(btn_none)
-        lp_layout.addLayout(btn_layout)
+        filter_actions = QHBoxLayout()
+        self.btn_select_all = QPushButton("Tout")
+        self.btn_select_none = QPushButton("Aucun")
+        self.btn_select_all.setObjectName("temporalSmallButton")
+        self.btn_select_none.setObjectName("temporalSmallButton")
+        self.btn_select_all.clicked.connect(lambda: self._toggle_all(True))
+        self.btn_select_none.clicked.connect(lambda: self._toggle_all(False))
+        filter_actions.addWidget(self.btn_select_all)
+        filter_actions.addWidget(self.btn_select_none)
+        filter_layout.addLayout(filter_actions)
+        splitter.addWidget(filter_panel)
 
-        splitter.addWidget(left_panel)
+        chart_panel = QFrame()
+        chart_panel.setObjectName("temporalChartPanel")
+        chart_layout = QVBoxLayout(chart_panel)
+        chart_layout.setContentsMargins(8, 8, 8, 8)
+        chart_layout.setSpacing(5)
 
-        # Partie droite : graphique + éventuellement stats
-        right_widget = QWidget()
-        right_layout = QVBoxLayout(right_widget)
-        right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.setSpacing(4)
+        self.chart_heading = QLabel("Nombre d'objets observés par intervalle")
+        self.chart_heading.setObjectName("temporalChartHeading")
+        chart_layout.addWidget(self.chart_heading)
 
-        # Canvas + NavigationToolbar
-        self.figure = Figure(figsize=(8, 5), facecolor="#0F172A")
+        self.figure = Figure(figsize=(9, 5), constrained_layout=True)
         self.canvas = FigureCanvas(self.figure)
-        self.canvas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.canvas.setStyleSheet("border: 1px solid #2A3442; border-radius: 8px;")
-        right_layout.addWidget(self.canvas)
+        self.canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.canvas.setMinimumHeight(320)
+        chart_layout.addWidget(self.canvas, 1)
 
-        # Barre de navigation matplotlib (zoom, déplacement)
-        self.toolbar = NavigationToolbar(self.canvas, self)
-        self.toolbar.setStyleSheet("background: #1E293B; border: none;")
-        right_layout.addWidget(self.toolbar)
+        self.navigation_toolbar = NavigationToolbar(self.canvas, self)
+        chart_layout.addWidget(self.navigation_toolbar)
 
-        # Zone de statistiques (cachée par défaut)
-        self.stats_text = QTextEdit()
-        self.stats_text.setReadOnly(True)
-        self.stats_text.setMaximumHeight(150)
-        self.stats_text.setStyleSheet("""
-            QTextEdit {
-                background: #1E293B;
-                color: #E2E8F0;
-                border: 1px solid #2A3442;
-                border-radius: 8px;
-                font-family: 'JetBrains Mono', monospace;
-                font-size: 11px;
-                padding: 8px;
-            }
-        """)
-        self.stats_text.hide()
-        right_layout.addWidget(self.stats_text)
+        self.summary_label = QLabel(
+            "Les effectifs représentent des pistes uniques par intervalle lorsque le suivi est disponible."
+        )
+        self.summary_label.setObjectName("temporalMuted")
+        self.summary_label.setWordWrap(True)
+        chart_layout.addWidget(self.summary_label)
+        splitter.addWidget(chart_panel)
+        splitter.setSizes([215, 900])
+        root.addWidget(splitter, 1)
 
-        splitter.addWidget(right_widget)
-        splitter.setSizes([200, 900])
-
-        # Ajouter le splitter au layout principal
-        layout.addWidget(splitter)
-
-        # ---- Plage temporelle (bas) ----
-        range_layout = QHBoxLayout()
+        range_panel = QFrame()
+        range_panel.setObjectName("temporalRangePanel")
+        range_layout = QHBoxLayout(range_panel)
+        range_layout.setContentsMargins(10, 7, 10, 7)
         range_layout.setSpacing(8)
-        range_layout.addWidget(QLabel("Début (s):"))
+        range_title = QLabel("Période")
+        range_title.setObjectName("temporalSectionTitle")
+        range_layout.addWidget(range_title)
+
+        range_layout.addWidget(QLabel("De"))
         self.time_min_spin = QDoubleSpinBox()
-        self.time_min_spin.setRange(0, 100000)
-        self.time_min_spin.setSingleStep(1.0)
         self.time_min_spin.setDecimals(1)
         self.time_min_spin.setSuffix(" s")
+        self.time_min_spin.setRange(0, 1000000)
+        self.time_min_spin.setSingleStep(1)
+        self.time_min_spin.setMaximumWidth(115)
         self.time_min_spin.valueChanged.connect(self._on_time_range_changed)
         range_layout.addWidget(self.time_min_spin)
 
-        range_layout.addWidget(QLabel("Fin (s):"))
+        range_layout.addWidget(QLabel("à"))
         self.time_max_spin = QDoubleSpinBox()
-        self.time_max_spin.setRange(0, 100000)
-        self.time_max_spin.setSingleStep(1.0)
         self.time_max_spin.setDecimals(1)
         self.time_max_spin.setSuffix(" s")
+        self.time_max_spin.setRange(0, 1000000)
+        self.time_max_spin.setSingleStep(1)
+        self.time_max_spin.setMaximumWidth(115)
         self.time_max_spin.valueChanged.connect(self._on_time_range_changed)
         range_layout.addWidget(self.time_max_spin)
 
-        range_layout.addStretch()
-        layout.addLayout(range_layout)
+        self.btn_reset = QPushButton("Réinitialiser")
+        self.btn_reset.setObjectName("temporalSecondaryButton")
+        self.btn_reset.clicked.connect(self._reset_range)
+        range_layout.addStretch(1)
+        range_layout.addWidget(self.btn_reset)
+        root.addWidget(range_panel)
 
-    # ----------------------------------------------------------------------
-    # Méthodes internes
-    # ----------------------------------------------------------------------
+    def set_theme(self, theme: str):
+        """Applique le thème clair/sombre aux contrôles, figures et outils."""
+        self._theme_name = "light" if str(theme).lower() == "light" else "dark"
+        self._theme = LIGHT_COLORS if self._theme_name == "light" else DARK_COLORS
+        t = self._theme
+        self.setStyleSheet(f"""
+            QWidget {{ background:{t['background']}; color:{t['text']}; }}
+            QFrame#temporalMetricCard, QFrame#temporalFilterPanel,
+            QFrame#temporalChartPanel, QFrame#temporalRangePanel {{
+                background:{t['surface']}; border:1px solid {t['line']};
+                border-radius:10px;
+            }}
+            QLabel#temporalTitle {{ font-size:21px; font-weight:750; color:{t['text']}; }}
+            QLabel#temporalSubtitle, QLabel#temporalMuted {{ color:{t['muted']}; font-size:11px; }}
+            QLabel#temporalSectionTitle, QLabel#temporalChartHeading {{
+                color:{t['text']}; font-size:13px; font-weight:700;
+            }}
+            QLabel#temporalMetricCaption {{ color:{t['muted']}; font-size:10px; font-weight:700; }}
+            QLabel#temporalMetricValue {{ color:{t['accent']}; font-size:23px; font-weight:750; }}
+            QComboBox, QDoubleSpinBox {{
+                background:{t['surface_alt']}; color:{t['text']}; border:1px solid {t['line']};
+                border-radius:7px; padding:6px 8px; min-height:22px;
+            }}
+            QPushButton {{
+                background:{t['button']}; color:{t['text']}; border:1px solid {t['line']};
+                border-radius:7px; padding:7px 11px; font-weight:600;
+            }}
+            QPushButton:hover {{ border-color:{t['accent']}; background:{t['surface_alt']}; }}
+            QPushButton#temporalSmallButton {{ padding:5px 8px; }}
+            QCheckBox {{ color:{t['text']}; spacing:7px; padding:3px; }}
+            QCheckBox::indicator {{
+                width:15px; height:15px; border:1px solid {t['line']};
+                border-radius:4px; background:{t['surface_alt']};
+            }}
+            QCheckBox::indicator:checked {{ background:{t['accent']}; border-color:{t['accent']}; }}
+            QScrollArea, QScrollArea QWidget {{ background:transparent; border:0; }}
+            QToolBar {{ background:{t['surface_alt']}; border:0; spacing:4px; }}
+            QToolButton {{
+                background:transparent; color:{t['text']}; border:1px solid transparent;
+                border-radius:5px; padding:4px;
+            }}
+            QToolButton:hover {{ background:{t['button']}; border-color:{t['line']}; }}
+            QMenu {{ background:{t['surface']}; color:{t['text']}; border:1px solid {t['line']}; }}
+            QMenu::item {{ padding:7px 22px; }}
+            QMenu::item:selected {{ background:{t['surface_alt']}; }}
+        """)
+        self._style_figure()
+        self.canvas.draw_idle()
+
+    def _style_figure(self):
+        t = self._theme
+        self.figure.set_facecolor(t["background"])
+        self.figure.patch.set_facecolor(t["background"])
+        for axis in self.figure.axes:
+            axis.set_facecolor(t["surface"])
+            axis.title.set_color(t["text"])
+            axis.xaxis.label.set_color(t["muted"])
+            axis.yaxis.label.set_color(t["muted"])
+            axis.tick_params(axis="both", colors=t["muted"])
+            for spine in axis.spines.values():
+                spine.set_color(t["line"])
+            axis.grid(True, color=t["grid"], linestyle="--", linewidth=0.7, alpha=0.65)
+            axis.set_axisbelow(True)
+            legend = axis.get_legend()
+            if legend is not None:
+                legend.get_frame().set_facecolor(t["surface_alt"])
+                legend.get_frame().set_edgecolor(t["line"])
+                for label in legend.get_texts():
+                    label.set_color(t["text"])
+            for text_item in axis.texts:
+                text_item.set_color(t["text"])
+
     def _get_interval_sec(self) -> int:
-        """Convertit le texte de l'intervalle en secondes."""
-        text = self.interval_combo.currentText()
-        mapping = {"1s": 1, "5s": 5, "10s": 10, "30s": 30, "1min": 60, "5min": 300}
-        return mapping.get(text, 1)
+        mapping = {
+            "1 s": 1, "5 s": 5, "10 s": 10,
+            "30 s": 30, "1 min": 60, "5 min": 300,
+        }
+        return mapping.get(self.interval_combo.currentText(), 1)
 
-    def _on_plot_type_changed(self):
-        types = ["line", "bar", "area", "scatter", "hist", "box", "pie", "trend"]
-        self._current_plot_type = types[self.plot_type_combo.currentIndex()]
+    def _on_plot_type_changed(self, *_):
+        self._plot_mode = str(self.plot_type_combo.currentData() or "line")
         self._draw()
 
-    def _on_interval_changed(self):
+    def _on_interval_changed(self, *_):
         self._interval_sec = self._get_interval_sec()
         if self._mgr and self._mgr.has_data:
-            self._mgr._calculate_temporal_aggregation(interval_sec=self._interval_sec)
-            self._update_time_range()
-            self._draw()
-
-    def _on_time_range_changed(self):
-        self._time_min = self.time_min_spin.value()
-        self._time_max = self.time_max_spin.value()
+            self._update_time_range(reset=False)
         self._draw()
 
-    def _update_time_range(self):
-        """Met à jour les spinbox de plage temporelle à partir des données."""
-        if self._mgr and self._mgr.has_data and not self._mgr.df_temporal_agg.empty:
-            df = self._mgr.df_temporal_agg
-            min_t = df['time_bin'].min()
-            max_t = df['time_bin'].max()
-            old_low, old_high = self.time_min_spin.value(), self.time_max_spin.value()
-            # La plage choisie est conservée ; une borne restée au maximum suit les données.
-            custom = getattr(self, "_time_max", None) is not None
-            low = old_low if custom and old_low > self._time_min else min_t
-            high = old_high if custom and old_high < self._time_max else max_t
-            self._time_min = min_t
-            self._time_max = max_t
-            self.time_min_spin.blockSignals(True)
-            self.time_max_spin.blockSignals(True)
-            self.time_min_spin.setRange(min_t, max_t)
-            self.time_max_spin.setRange(min_t, max_t)
-            self.time_min_spin.setValue(low)
-            self.time_max_spin.setValue(high)
-            self.time_min_spin.blockSignals(False)
-            self.time_max_spin.blockSignals(False)
-
-    def _toggle_stats(self, checked):
-        self.stats_text.setVisible(checked)
-
-    def _reset_view(self):
-        """Réinitialise la vue (zoom, plage)."""
-        self.canvas.figure.axes[0].relim()
-        self.canvas.figure.axes[0].autoscale()
-        self.canvas.draw()
-        self._update_time_range()
+    def _on_time_range_changed(self, *_):
+        low = float(self.time_min_spin.value())
+        high = float(self.time_max_spin.value())
+        if low > high:
+            sender = self.sender()
+            if sender is self.time_min_spin:
+                self.time_max_spin.blockSignals(True)
+                self.time_max_spin.setValue(low)
+                self.time_max_spin.blockSignals(False)
+                high = low
+            else:
+                self.time_min_spin.blockSignals(True)
+                self.time_min_spin.setValue(high)
+                self.time_min_spin.blockSignals(False)
+                low = high
+        self._time_min, self._time_max = low, high
         self._draw()
+
+    def _update_time_range(self, reset: bool = False):
+        if not self._mgr or not self._mgr.has_data:
+            return
+        data = self._mgr.get_temporal_data(interval_sec=self._interval_sec)
+        if data.empty:
+            return
+        minimum = float(data["time_bin"].min())
+        maximum = float(data["time_bin"].max())
+        if reset or not self._range_initialized:
+            low, high = minimum, maximum
+        else:
+            low = min(max(self._time_min, minimum), maximum)
+            high = min(max(self._time_max, low), maximum)
+        for spin, value in (
+            (self.time_min_spin, low),
+            (self.time_max_spin, high),
+        ):
+            spin.blockSignals(True)
+            spin.setRange(minimum, maximum)
+            spin.setValue(value)
+            spin.blockSignals(False)
+        self._time_min, self._time_max = low, high
+        self._range_initialized = True
+
+    def _reset_range(self):
+        self._update_time_range(reset=True)
+        self._draw()
+
+    def _rebuild_species_filters(self):
+        previously_unchecked = {
+            name for name, checkbox in self._species_checks.items()
+            if not checkbox.isChecked()
+        }
+        while self._species_layout.count():
+            item = self._species_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self._species_checks.clear()
+
+        names = self._mgr.get_class_names() if self._mgr and self._mgr.has_data else []
+        for name in names:
+            checkbox = QCheckBox(str(name))
+            checkbox.setChecked(name not in previously_unchecked)
+            checkbox.stateChanged.connect(self._draw)
+            self._species_checks[str(name)] = checkbox
+            self._species_layout.addWidget(checkbox)
+        if not names:
+            empty = QLabel("Aucune classe disponible.")
+            empty.setObjectName("temporalMuted")
+            empty.setWordWrap(True)
+            self._species_layout.addWidget(empty)
+
+    def _toggle_all(self, checked: bool):
+        for checkbox in self._species_checks.values():
+            checkbox.setChecked(checked)
+
+    def _selected_species(self) -> List[str]:
+        return [
+            name for name, checkbox in self._species_checks.items()
+            if checkbox.isChecked()
+        ]
+
+    def refresh(self):
+        """Recharge les filtres, les agrégats et les indicateurs."""
+        self._rebuild_species_filters()
+        if self._mgr and self._mgr.has_data:
+            self._update_time_range(reset=not self._range_initialized)
+        self._draw()
+
+    def _show_empty(self, message: str):
+        self.figure.clear()
+        axis = self.figure.add_subplot(111)
+        axis.text(
+            0.5, 0.5, message, ha="center", va="center",
+            color=self._theme["muted"], fontsize=11,
+            transform=axis.transAxes, wrap=True,
+        )
+        axis.set_xticks([])
+        axis.set_yticks([])
+        axis.set_facecolor(self._theme["surface"])
+        self._style_figure()
+        self.canvas.draw_idle()
+        for card in self.metrics:
+            card.value.setText("—")
+        self.summary_label.setText(message)
+
+    def _draw(self, *_):
+        if not self._mgr or not self._mgr.has_data:
+            self._show_empty("Aucune observation disponible. Lancez une analyse vidéo.")
+            return
+
+        selected = self._selected_species()
+        if not selected:
+            self._show_empty("Sélectionnez au moins une classe dans le panneau de gauche.")
+            return
+
+        data = self._mgr.get_temporal_data(interval_sec=self._interval_sec)
+        if data.empty:
+            self._show_empty("Aucune donnée temporelle disponible pour cette session.")
+            return
+        data = data[
+            data["class_name"].astype(str).isin(selected)
+            & data["time_bin"].between(self._time_min, self._time_max)
+        ]
+        if data.empty:
+            self._show_empty("Aucune observation dans la période sélectionnée.")
+            return
+
+        pivot = (
+            data.pivot(index="time_bin", columns="class_name", values="count")
+            .fillna(0)
+            .sort_index()
+        )
+        if pivot.empty:
+            self._show_empty("Aucune observation à représenter.")
+            return
+
+        self.figure.clear()
+        axis = self.figure.add_subplot(111)
+        colors = {
+            name: SERIES_PALETTE[index % len(SERIES_PALETTE)]
+            for index, name in enumerate(sorted(pivot.columns.astype(str)))
+        }
+        x = pivot.index.to_numpy(dtype=float)
+        if self._plot_mode == "area":
+            axis.stackplot(
+                x,
+                *[pivot[name].to_numpy(dtype=float) for name in pivot.columns],
+                labels=[str(name) for name in pivot.columns],
+                colors=[colors[str(name)] for name in pivot.columns],
+                alpha=0.82,
+            )
+            axis.set_title("Contribution des classes au nombre total observé")
+            self.chart_heading.setText("Contribution des classes au total par intervalle")
+        else:
+            marker_step = max(1, len(x) // 35)
+            for name in pivot.columns:
+                axis.plot(
+                    x,
+                    pivot[name].to_numpy(dtype=float),
+                    label=str(name),
+                    color=colors[str(name)],
+                    linewidth=2.0,
+                    marker="o" if len(x) <= 35 else None,
+                    markersize=4,
+                    markevery=marker_step if len(x) > 35 else None,
+                )
+            axis.set_title("Évolution du nombre d'objets observés par classe")
+            self.chart_heading.setText("Nombre d'objets observés par intervalle")
+
+        axis.set_xlabel("Temps écoulé (secondes)")
+        axis.set_ylabel("Nombre d'objets")
+        axis.margins(x=0.02, y=0.12)
+        if len(pivot.columns) <= 12:
+            legend = axis.legend(
+                loc="upper left", bbox_to_anchor=(1.01, 1.0),
+                borderaxespad=0, fontsize=8, frameon=True,
+            )
+            if legend:
+                legend.get_frame().set_alpha(0.95)
+        self._style_figure()
+        self.canvas.draw_idle()
+        self._update_metrics(pivot)
+
+    def _update_metrics(self, pivot: pd.DataFrame):
+        totals_by_interval = pivot.sum(axis=1)
+        total = int(totals_by_interval.sum())
+        active_classes = int((pivot.sum(axis=0) > 0).sum())
+        if not totals_by_interval.empty:
+            peak_time = float(totals_by_interval.idxmax())
+            peak_count = int(totals_by_interval.max())
+            interval_label = f"{peak_time:.1f} s"
+        else:
+            peak_count, interval_label = 0, "—"
+        values = [
+            str(total),
+            str(active_classes),
+            str(peak_count),
+            interval_label,
+        ]
+        for card, value in zip(self.metrics, values):
+            card.value.setText(value)
+        self.summary_label.setText(
+            f"{len(pivot):,} intervalles analysés · pas de {self._interval_sec} s · "
+            "une piste suivie est comptée une seule fois par intervalle ; "
+            "les observations sans identifiant de piste restent comptées séparément."
+        )
+
+    def _filtered_data(self) -> pd.DataFrame:
+        selected = self._selected_species()
+        data = self._mgr.get_temporal_data(interval_sec=self._interval_sec).copy()
+        if data.empty:
+            return data
+        return data[
+            data["class_name"].astype(str).isin(selected)
+            & data["time_bin"].between(self._time_min, self._time_max)
+        ].copy()
+
+    def _export_csv(self):
+        if not self._mgr or not self._mgr.has_data:
+            QMessageBox.information(self, "Export CSV", "Aucune donnée à exporter.")
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Exporter les données temporelles",
+            f"visionlab_temporal_{datetime.now():%Y%m%d_%H%M%S}.csv",
+            "CSV (*.csv)",
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".csv"):
+            path += ".csv"
+        try:
+            data = self._filtered_data()
+            data.to_csv(path, index=False, sep=";", encoding="utf-8-sig")
+            QMessageBox.information(self, "Export CSV", f"Données enregistrées :\n{path}")
+        except (OSError, ValueError) as exc:
+            QMessageBox.critical(self, "Échec de l'export", str(exc))
 
     def _export_png(self):
         self._export_figure("PNG", "png")
@@ -391,64 +626,48 @@ class TemporalAnalysisWidget(QWidget):
     def _export_svg(self):
         self._export_figure("SVG", "svg")
 
-    def _export_figure(self, name, ext):
+    def _export_figure(self, label: str, extension: str):
         if not self._mgr or not self._mgr.has_data:
-            QMessageBox.warning(self, "Aucune donnée", "Aucune donnée à exporter.")
+            QMessageBox.information(self, "Export", "Aucune donnée à exporter.")
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, f"Exporter en {name}",
-            f"temporal_analysis_{datetime.now().strftime('%Y%m%d_%H%M%S')}.{ext}",
-            f"{name} (*.{ext})"
+            self, f"Exporter le graphique en {label}",
+            f"visionlab_temporal_{datetime.now():%Y%m%d_%H%M%S}.{extension}",
+            f"{label} (*.{extension})",
         )
-        if path:
-            self.figure.savefig(path, dpi=300, bbox_inches='tight')
-            QMessageBox.information(self, "Export réussi", f"Fichier sauvegardé : {path}")
-
-    def _export_csv(self):
-        if not self._mgr or not self._mgr.has_data:
-            QMessageBox.warning(self, "Aucune donnée", "Aucune donnée à exporter.")
+        if not path:
             return
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Exporter en CSV",
-            f"temporal_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
-            "CSV (*.csv)"
-        )
-        if path:
-            df = self._mgr.get_temporal_data(interval_sec=self._interval_sec)
-            df.to_csv(path, index=False)
-            QMessageBox.information(self, "Export réussi", f"Données sauvegardées : {path}")
+        if not path.lower().endswith(f".{extension}"):
+            path += f".{extension}"
+        try:
+            self.figure.savefig(
+                path, dpi=300, bbox_inches="tight",
+                facecolor=self.figure.get_facecolor(),
+            )
+            QMessageBox.information(self, "Export", f"Graphique enregistré :\n{path}")
+        except (OSError, ValueError, RuntimeError) as exc:
+            QMessageBox.critical(self, "Échec de l'export", str(exc))
 
     def _export_publication_figure(self):
-        """Exporte la sélection courante dans un style clair adapté aux publications."""
         if not self._mgr or not self._mgr.has_data:
-            QMessageBox.warning(self, "Aucune donnée", "Aucune donnée à publier.")
+            QMessageBox.information(self, "Publication", "Aucune donnée à publier.")
             return
-
         selected = self._selected_species()
         if not selected:
-            QMessageBox.warning(self, "Aucune classe", "Sélectionnez au moins une espèce ou classe.")
+            QMessageBox.information(self, "Publication", "Sélectionnez au moins une classe.")
             return
-
-        data = self._mgr.get_temporal_data(interval_sec=self._interval_sec).copy()
-        data = data[
-            (data["time_bin"] >= self._time_min)
-            & (data["time_bin"] <= self._time_max)
-            & (data["class_name"].isin(selected))
-        ]
+        data = self._filtered_data()
         if data.empty:
-            QMessageBox.warning(self, "Aucune donnée", "La sélection ne contient aucune observation.")
+            QMessageBox.information(self, "Publication", "La sélection ne contient aucune observation.")
             return
-
-        default_name = f"visionlab_figure_{datetime.now():%Y%m%d_%H%M%S}.pdf"
         path, selected_filter = QFileDialog.getSaveFileName(
             self,
             "Exporter une figure scientifique",
-            default_name,
+            f"visionlab_temporal_figure_{datetime.now():%Y%m%d_%H%M%S}.pdf",
             "PDF vectoriel (*.pdf);;SVG vectoriel (*.svg);;PNG haute résolution (*.png)",
         )
         if not path:
             return
-
         suffix = os.path.splitext(path)[1].lower()
         if not suffix:
             suffix = ".pdf" if "PDF" in selected_filter else ".svg" if "SVG" in selected_filter else ".png"
@@ -456,243 +675,16 @@ class TemporalAnalysisWidget(QWidget):
         if suffix not in {".pdf", ".svg", ".png"}:
             QMessageBox.warning(self, "Format non pris en charge", "Choisissez PDF, SVG ou PNG.")
             return
-
         try:
             save_publication_figure(
                 data,
                 path,
-                plot_type=self._current_plot_type,
+                plot_type=self._plot_mode,
                 selected_classes=selected,
-                title="Temporal distribution of observations",
+                title="Temporal distribution of observed objects",
                 interval_label=f"Elapsed time (s; aggregation = {self._interval_sec} s)",
                 dpi=600,
             )
-            QMessageBox.information(
-                self,
-                "Figure exportée",
-                f"Figure scientifique enregistrée :\\n{path}\\n\\n"
-                "PDF/SVG : format vectoriel. PNG : 600 DPI.",
-            )
+            QMessageBox.information(self, "Publication", f"Figure scientifique enregistrée :\n{path}")
         except (OSError, ValueError, RuntimeError) as exc:
             QMessageBox.critical(self, "Échec de l'export", str(exc))
-
-    # ----------------------------------------------------------------------
-    # Rafraîchissement et dessin
-    # ----------------------------------------------------------------------
-    def refresh(self):
-        """Recharge les données et redessine le graphique."""
-        self._rebuild_species_filters()
-        if self._mgr and self._mgr.has_data:
-            self._mgr._calculate_temporal_aggregation(interval_sec=self._interval_sec)
-            self._update_time_range()
-        self._draw()
-
-    def _rebuild_species_filters(self):
-        unchecked = {n for n, c in self._species_checks.items() if not c.isChecked()}
-        while self._species_layout.count():
-            item = self._species_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-        self._species_checks.clear()
-
-        if self._mgr and self._mgr.has_data:
-            species_list = self._mgr.get_class_names()
-            for i, sp in enumerate(species_list):
-                cb = QCheckBox(sp)
-                cb.setChecked(sp not in unchecked)
-                cb.setStyleSheet(f"""
-                    QCheckBox {{
-                        color: #E2E8F0;
-                        font-size: 12px;
-                        spacing: 4px;
-                    }}
-                    QCheckBox::indicator {{
-                        width: 14px; height: 14px;
-                        border: 1px solid #2A3442;
-                        border-radius: 3px;
-                        background: #0F172A;
-                    }}
-                    QCheckBox::indicator:checked {{
-                        background: {COLORS[i % len(COLORS)]};
-                        border: 1px solid {COLORS[i % len(COLORS)]};
-                    }}
-                """)
-                cb.stateChanged.connect(self._draw)
-                self._species_checks[sp] = cb
-                self._species_layout.addWidget(cb)
-
-        if not self._species_checks:
-            lbl = QLabel("Aucune espèce")
-            lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
-            self._species_layout.addWidget(lbl)
-
-    def _toggle_all(self, checked):
-        for cb in self._species_checks.values():
-            cb.setChecked(checked)
-
-    def _selected_species(self) -> List[str]:
-        return [sp for sp, cb in self._species_checks.items() if cb.isChecked()]
-
-    def _draw(self):
-        fig = self.figure
-        fig.clear()
-
-        if not self._mgr or not self._mgr.has_data:
-            ax = fig.add_subplot(111)
-            ax.text(0.5, 0.5, "Aucune donnée disponible.\nLancez une analyse vidéo.",
-                    ha="center", va="center", color="#94A3B8", fontsize=12,
-                    transform=ax.transAxes)
-            ax.set_facecolor("#0F172A")
-            fig.tight_layout()
-            self.canvas.draw()
-            return
-
-        selected = self._selected_species()
-        if not selected:
-            ax = fig.add_subplot(111)
-            ax.text(0.5, 0.5, "Sélectionnez au moins une espèce.",
-                    ha="center", va="center", color="#94A3B8", fontsize=12,
-                    transform=ax.transAxes)
-            ax.set_facecolor("#0F172A")
-            fig.tight_layout()
-            self.canvas.draw()
-            return
-
-        df = self._mgr.get_temporal_data(interval_sec=self._interval_sec)
-        if df.empty:
-            ax = fig.add_subplot(111)
-            ax.text(0.5, 0.5, "Données temporelles vides.",
-                    ha="center", va="center", color="#94A3B8", fontsize=12,
-                    transform=ax.transAxes)
-            ax.set_facecolor("#0F172A")
-            fig.tight_layout()
-            self.canvas.draw()
-            return
-
-        # Filtrer par plage temporelle
-        df = df[(df['time_bin'] >= self._time_min) & (df['time_bin'] <= self._time_max)]
-        if df.empty:
-            ax = fig.add_subplot(111)
-            ax.text(0.5, 0.5, "Aucune donnée dans la plage temporelle sélectionnée.",
-                    ha="center", va="center", color="#94A3B8", fontsize=12,
-                    transform=ax.transAxes)
-            ax.set_facecolor("#0F172A")
-            fig.tight_layout()
-            self.canvas.draw()
-            return
-
-        # Pivot pour avoir les espèces en colonnes
-        df_pivot = df.pivot(index='time_bin', columns='class_name', values='count').fillna(0)
-
-        # Sélectionner seulement les espèces sélectionnées
-        df_pivot = df_pivot[[sp for sp in selected if sp in df_pivot.columns]]
-
-        if df_pivot.empty:
-            ax = fig.add_subplot(111)
-            ax.text(0.5, 0.5, "Aucune donnée pour les espèces sélectionnées.",
-                    ha="center", va="center", color="#94A3B8", fontsize=12,
-                    transform=ax.transAxes)
-            ax.set_facecolor("#0F172A")
-            fig.tight_layout()
-            self.canvas.draw()
-            return
-
-        # Créer le sous-graphique
-        ax = fig.add_subplot(111)
-        ax.set_facecolor("#0F172A")
-        ax.tick_params(colors='#94A3B8')
-        ax.xaxis.label.set_color('#E2E8F0')
-        ax.yaxis.label.set_color('#E2E8F0')
-        ax.title.set_color('#E2E8F0')
-
-        plot_type = self._current_plot_type
-
-        if plot_type == "line":
-            df_pivot.plot(ax=ax, kind='line', marker='o', markersize=4, linewidth=2,
-                          color=[COLORS[i % len(COLORS)] for i in range(len(df_pivot.columns))])
-        elif plot_type == "bar":
-            df_pivot.plot(ax=ax, kind='bar', stacked=False, width=0.8,
-                          color=[COLORS[i % len(COLORS)] for i in range(len(df_pivot.columns))])
-        elif plot_type == "area":
-            df_pivot.plot(ax=ax, kind='area', stacked=True, alpha=0.6,
-                          color=[COLORS[i % len(COLORS)] for i in range(len(df_pivot.columns))])
-        elif plot_type == "scatter":
-            for i, col in enumerate(df_pivot.columns):
-                ax.scatter(df_pivot.index, df_pivot[col], label=col, s=30,
-                           color=COLORS[i % len(COLORS)], alpha=0.7)
-        elif plot_type == "hist":
-            df_pivot.plot(ax=ax, kind='hist', bins=20, alpha=0.6, legend=True,
-                          color=[COLORS[i % len(COLORS)] for i in range(len(df_pivot.columns))])
-            ax.set_xlabel("Nombre de détections")
-            ax.set_ylabel("Fréquence")
-            ax.set_title("Distribution des détections par espèce")
-        elif plot_type == "box":
-            df_pivot.boxplot(ax=ax, patch_artist=True,
-                             boxprops=dict(facecolor='#1E293B', color='#38BDF8'),
-                             whiskerprops=dict(color='#38BDF8'),
-                             capprops=dict(color='#38BDF8'),
-                             medianprops=dict(color='#F97316'))
-            ax.set_ylabel("Nombre de détections")
-            ax.set_title("Distribution des détections par espèce (boxplot)")
-            ax.tick_params(axis='x', rotation=45)
-        elif plot_type == "pie":
-            # Camembert : on utilise les totaux par espèce sur toute la période
-            totals = df_pivot.sum(axis=0)
-            if totals.sum() == 0:
-                ax.text(0.5, 0.5, "Aucune détection pour le camembert.",
-                        ha="center", va="center", color="#94A3B8", transform=ax.transAxes)
-            else:
-                ax.pie(totals, labels=totals.index, autopct='%1.1f%%',
-                       colors=[COLORS[i % len(COLORS)] for i in range(len(totals))],
-                       wedgeprops=dict(edgecolor='#0F172A', linewidth=1))
-                ax.set_title("Répartition des détections par espèce")
-        elif plot_type == "trend":
-            for i, col in enumerate(df_pivot.columns):
-                y = df_pivot[col].values
-                x = df_pivot.index.values
-                ax.plot(x, y, marker='o', label=col, color=COLORS[i % len(COLORS)])
-                # Tendance linéaire descriptive : pas de polynôme d'ordre 2
-                # qui pourrait surajuster quelques intervalles temporels.
-                if len(np.unique(x)) >= 3:
-                    centered = x - np.mean(x)
-                    coefficients = np.polyfit(centered, y, 1)
-                    trend = np.polyval(coefficients, centered)
-                    ax.plot(x, trend, '--', alpha=0.8,
-                            color=COLORS[i % len(COLORS)], linewidth=1.6,
-                            label=f"{col} (tendance linéaire)")
-            ax.set_ylabel("Abondance")
-            ax.set_title("Tendances temporelles")
-
-        # Légende
-        if plot_type not in ["pie", "box", "hist"]:
-            ax.legend(loc='upper left', fontsize=8, framealpha=0.6, facecolor='#1E293B', edgecolor='#2A3442')
-
-        ax.grid(True, linestyle='--', alpha=0.3, color='#2A3442')
-        ax.set_xlabel("Temps (s)")
-        ax.set_ylabel("Nombre de détections")
-        if plot_type not in ["pie", "box", "hist"]:
-            ax.set_title("Évolution temporelle des détections")
-
-        fig.tight_layout()
-        self.canvas.draw()
-
-        # Mettre à jour les statistiques
-        self._update_stats(df_pivot)
-
-    def _update_stats(self, df_pivot):
-        """Calcule et affiche les statistiques dans la zone de texte."""
-        if not self.btn_toggle_stats.isChecked():
-            return
-        stats_lines = []
-        stats_lines.append("📊 Statistiques par espèce :")
-        stats_lines.append("")
-        for col in df_pivot.columns:
-            series = df_pivot[col]
-            stats_lines.append(f"  {col}:")
-            stats_lines.append(f"    Total  : {int(series.sum())}")
-            stats_lines.append(f"    Moyenne: {series.mean():.2f}")
-            stats_lines.append(f"    Écart-type: {series.std():.2f}")
-            stats_lines.append(f"    Min    : {int(series.min())}")
-            stats_lines.append(f"    Max    : {int(series.max())}")
-            stats_lines.append("")
-        self.stats_text.setText("\n".join(stats_lines))

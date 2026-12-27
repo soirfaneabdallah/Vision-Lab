@@ -685,6 +685,11 @@ class FishIDApp(QMainWindow):
         self.apply_theme()
         self._update_icons(QColor(icon_color(self.current_theme)))
 
+        if hasattr(self, "temporal_analysis_widget"):
+            self.temporal_analysis_widget.set_theme(self.current_theme)
+        if self._analytics_dialog is not None and self._analytics_dialog.isVisible():
+            self._analytics_dialog._apply_theme()
+
         self.app_settings["theme"] = self.current_theme
         save_settings(self.app_settings)
 
@@ -926,6 +931,7 @@ class FishIDApp(QMainWindow):
 
             layout = QVBoxLayout(dialog)
             widget = TemporalAnalysisWidget(manager, dialog)
+            widget.set_theme(self.current_theme)
             layout.addWidget(widget)
 
             from PySide6.QtWidgets import QHBoxLayout
@@ -1165,6 +1171,7 @@ class FishIDApp(QMainWindow):
             )
             return
 
+        self.temporal_analysis_widget.set_theme(self.current_theme)
         self.temporal_analysis_widget.refresh()
         self.temporal_analysis_widget.show()
         self.temporal_analysis_widget.raise_()
