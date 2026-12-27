@@ -91,3 +91,23 @@ def build_frame_overlays(
         result.append(detection)
     result.extend(records)
     return result
+
+
+def detections_for_frame(history, latest, frame_idx: int, is_playing: bool) -> list:
+    """Évite de parcourir tout l'historique à chaque frame pendant la lecture."""
+    frame = int(frame_idx)
+
+    def matching(items):
+        return [
+            item for item in (items or [])
+            if int(getattr(item, "frame_idx", -1)) == frame
+        ]
+
+    current = matching(latest)
+    if current:
+        return current
+    if is_playing:
+        # En lecture, l'absence de détection courante signifie qu'aucun overlay
+        # ne doit rester affiché depuis la frame précédente.
+        return []
+    return matching(history)

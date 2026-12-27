@@ -6,6 +6,27 @@ from fishid.core.annotation_overlays import build_frame_overlays
 
 
 class AnnotationOverlayTests(unittest.TestCase):
+
+    def test_playing_uses_only_current_detections_and_clears_previous_frame(self):
+        previous = SimpleNamespace(frame_idx=3, prediction_id="old")
+        current = SimpleNamespace(frame_idx=4, prediction_id="current")
+        self.assertEqual(
+            detections_for_frame([previous], [current], 4, is_playing=True),
+            [current],
+        )
+        self.assertEqual(
+            detections_for_frame([previous], [previous], 4, is_playing=True),
+            [],
+        )
+
+    def test_paused_navigation_can_recover_detections_from_history(self):
+        previous = SimpleNamespace(frame_idx=3, prediction_id="old")
+        current = SimpleNamespace(frame_idx=4, prediction_id="current")
+        self.assertEqual(
+            detections_for_frame([previous, current], [previous], 4, is_playing=False),
+            [current],
+        )
+
     def test_frame_filters_predictions_and_replaces_corrected_boxes(self):
         detections = [
             SimpleNamespace(frame_idx=4, prediction_id="pred-a", class_name="Poisson"),

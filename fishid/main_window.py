@@ -63,7 +63,7 @@ from fishid.core.annotation_store import AnnotationStore
 from fishid.core.project_manager import ProjectManager
 from fishid.core.experiment_store import ExperimentStore
 from fishid.core.session_persistence import persist_session_snapshot, session_signature
-from fishid.core.annotation_overlays import build_frame_overlays
+from fishid.core.annotation_overlays import build_frame_overlays, detections_for_frame
 from fishid.core.event_log import EventLogStore, EventLogHandler
 from fishid.ui.event_log_dialog import EventLogDialog
 from fishid.ui.project_manager_dialog import ProjectManagerDialog
@@ -1447,11 +1447,18 @@ class FishIDApp(QMainWindow):
             except (OSError, ValueError):
                 logger.exception("Impossible de charger les annotations du lecteur.")
                 self._annotation_records_cache = {}
+        current_frame = int(getattr(self.video_handler, "current_frame_idx", -1))
+        frame_detections = detections_for_frame(
+            history=self.video_handler.detections_history,
+            latest=getattr(self.video_handler, "_last_detection_objects", []),
+            frame_idx=current_frame,
+            is_playing=bool(getattr(self.video_handler, "is_playing", False)),
+        )
         overlays = build_frame_overlays(
-            detections=self.video_handler.detections_history,
+            detections=frame_detections,
             annotation_records=self._annotation_records_cache,
             session_prefix=str(self.video_handler.session_prefix or ""),
-            frame_idx=int(getattr(self.video_handler, "current_frame_idx", -1)),
+            frame_idx=current_frame,
         )
         self.viewer.set_detection_overlays(overlays)
 
