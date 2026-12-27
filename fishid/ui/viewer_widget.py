@@ -749,57 +749,50 @@ class _VideoCanvas(QWidget):
 
         if event.button() == Qt.LeftButton:
             index = self._annotation_at(event.position())
-            if self._annotation_mode:
-                # Une poignée de la boîte sélectionnée est prioritaire, même
-                # si une autre boîte passe visuellement au-dessus.
+
+            # Les boîtes existantes sont toujours éditables : le mode
+            # « Dessiner » n'est nécessaire que pour créer une nouvelle boîte.
+            if index >= 0:
                 selected_handle = self._handle_at(event.position())
                 if selected_handle:
                     index = self._selected_annotation
-                    self._drag_action = "resize"
-                    self._drag_handle = selected_handle
-                    self._drag_origin = self._widget_to_image_unbounded(event.position())
-                    self._drag_original_bbox = list(self._annotation_boxes[index]["bbox"])
-                elif index >= 0:
+                else:
                     hits = self._annotation_indices_at(event.position())
                     index = self._choose_overlapping_annotation(event.position(), hits)
                     self._selected_annotation = index
                     self.annotation_selected.emit(index)
+
+                if 0 <= index < len(self._annotation_boxes):
                     handle = self._handle_at(event.position(), index)
                     self._drag_action = "resize" if handle else "move"
                     self._drag_handle = handle
                     self._drag_origin = self._widget_to_image_unbounded(event.position())
                     self._drag_original_bbox = list(self._annotation_boxes[index]["bbox"])
-                else:
-                    point = self._widget_to_image(event.position())
-                    if point is not None:
-                        self._drawing_start = point
-                        self._drawing_current = point
-                        self._selected_annotation = -1
-                        self.annotation_selected.emit(-1)
-                self.update()
-                event.accept()
-                return
+                    self.setFocus(Qt.MouseFocusReason)
+                    self.update()
+                    event.accept()
+                    return
 
-            if index >= 0:
-                self._selected_annotation = index
-                self.annotation_selected.emit(index)
+            if self._annotation_mode:
+                point = self._widget_to_image(event.position())
+                if point is not None:
+                    self._drawing_start = point
+                    self._drawing_current = point
+                    self._selected_annotation = -1
+                    self.annotation_selected.emit(-1)
                 self.update()
                 event.accept()
                 return
 
             self._selected_annotation = -1
             self.annotation_selected.emit(-1)
-            if self._zoom > 1.001:
-                self._dragging = True
-                self._last_mouse = event.position()
-                self._update_cursor()
             self.update()
             event.accept()
             return
-        super().mousePressEvent(event)
 
+        super().mousePressEvent(event)
     def mouseMoveEvent(self, event: QMouseEvent):
-        if self._annotation_mode and self._drawing_start is not None:
+        if self._drawing_start is not None and self._annotation_mode:
             point = self._widget_to_image_unbounded(event.position())
             if point is not None:
                 self._drawing_current = QPointF(
@@ -809,13 +802,23 @@ class _VideoCanvas(QWidget):
                 self.update()
             event.accept()
             return
-        if self._annotation_mode and self._drag_action in ("move", "resize"):
+
+        # Le déplacement/redimensionnement est indépendant du mode de dessin.
+        if self._drag_action in ("move", "resize"):
+            if not (event.buttons() & Qt.LeftButton):
+                self._drag_action = None
+                self._drag_handle = None
+                self._drag_origin = None
+                self._drag_original_bbox = None
+                self._update_annotation_cursor(event.position())
+                return
             point = self._widget_to_image_unbounded(event.position())
             if point is not None:
                 self._set_bbox_from_drag(point)
                 self.update()
             event.accept()
             return
+
         if self._dragging:
             current = event.position()
             self._pan += current - self._last_mouse
@@ -824,20 +827,29 @@ class _VideoCanvas(QWidget):
             self.update()
             event.accept()
             return
-        if self._annotation_mode and self._selected_annotation >= 0:
-            handle = self._handle_at(event.position())
-            if handle:
-                self.setCursor(Qt.SizeFDiagCursor if handle in ("nw", "se") else
-                               Qt.SizeBDiagCursor if handle in ("ne", "sw") else
-                               Qt.SizeHorCursor if handle in ("e", "w") else Qt.SizeVerCursor)
-            elif self._annotation_at(event.position()) >= 0:
-                self.setCursor(Qt.SizeAllCursor)
-            else:
-                self.setCursor(Qt.CrossCursor)
-            event.accept()
-            return
+
+        self._update_annotation_cursor(event.position())
         super().mouseMoveEvent(event)
 
+    def _update_annotation_cursor(self, point: QPointF):
+        if not self.has_frame:
+            self.setCursor(Qt.ArrowCursor)
+            return
+        if self._selected_annotation >= 0:
+            handle = self._handle_at(point)
+            if handle:
+                self.setCursor(
+                    Qt.SizeFDiagCursor if handle in ("nw", "se") else
+                    Qt.SizeBDiagCursor if handle in ("ne", "sw") else
+                    Qt.SizeHorCursor if handle in ("e", "w") else Qt.SizeVerCursor
+                )
+                return
+        if self._annotation_at(point) >= 0:
+            self.setCursor(Qt.SizeAllCursor)
+        elif self._annotation_mode:
+            self.setCursor(Qt.CrossCursor)
+        else:
+            self.setCursor(Qt.ArrowCursor)
     def mouseDoubleClickEvent(self, event: QMouseEvent):
         if self.has_frame and event.button() == Qt.LeftButton:
             index = self._annotation_at(event.position())
@@ -851,9 +863,11 @@ class _VideoCanvas(QWidget):
         super().mouseDoubleClickEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent):
-        if event.button() == Qt.LeftButton and self._annotation_mode:
+        if event.button() == Qt.LeftButton:
             if self._drawing_start is not None:
-                point = self._widget_to_image_unbounded(event.position()) or self._drawing_current
+                point = self._widget_to_image_unbounded(event.position())
+                if point is None:
+                    point = self._drawing_current
                 if point is not None:
                     point = QPointF(
                         min(max(0.0, point.x()), float(self._pixmap.width())),
@@ -886,6 +900,7 @@ class _VideoCanvas(QWidget):
                 self._drag_handle = None
                 self._drag_origin = None
                 self._drag_original_bbox = None
+                self._update_annotation_cursor(event.position())
                 self.update()
                 event.accept()
                 return
@@ -896,7 +911,6 @@ class _VideoCanvas(QWidget):
             event.accept()
             return
         super().mouseReleaseEvent(event)
-
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key_Delete, Qt.Key_Backspace):
             if self._delete_selected_annotation():
