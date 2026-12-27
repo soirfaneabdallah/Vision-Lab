@@ -92,6 +92,7 @@ class HelpDialog(QDialog):
         search_layout.addWidget(search_label)
 
         self.search_edit = QLineEdit(self)
+        self.search_edit.setObjectName("helpSearchEdit")
         self.search_edit.setPlaceholderText(
             "Ex. : charger une vidéo, déplacer une boîte, exporter un dataset…"
         )
