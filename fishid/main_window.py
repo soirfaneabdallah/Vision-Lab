@@ -669,6 +669,7 @@ class FishIDApp(QMainWindow):
             },
             on_dataset_created=self._register_project_dataset,
             get_predictor=self._get_benchmark_predictor,
+            on_review_image_requested=self._open_image_for_annotation,
         )
         dialog.exec()
 
@@ -1548,15 +1549,18 @@ class FishIDApp(QMainWindow):
 
     def _on_import_image_for_annotation(self):
         """Charge une image source sans inférence afin de dessiner ses annotations."""
-        self._stop_processing()
-        self.camera_handler.stop_remote_camera()
         path, _ = QFileDialog.getOpenFileName(
             self, "Importer une image à annoter", "",
             "Images (*.jpg *.jpeg *.png *.bmp *.tif *.tiff);;Tous les fichiers (*.*)",
         )
-        if not path:
-            return
-        image = cv2.imread(path)
+        if path:
+            self._open_image_for_annotation(path)
+
+    def _open_image_for_annotation(self, path: str):
+        """Ouvre une image choisie dans l'atelier pour l'annoter manuellement."""
+        self._stop_processing()
+        self.camera_handler.stop_remote_camera()
+        image = cv2.imread(str(path))
         if image is None:
             QMessageBox.critical(self, "Image illisible", f"Impossible de lire : {path}")
             return
@@ -1567,6 +1571,7 @@ class FishIDApp(QMainWindow):
         self.video_handler.last_annotated_frame = image.copy()
         self.viewer.set_frame(image)
         self.viewer.set_detection_overlays([])
+        self._log_event("INFO", "Image ouverte pour annotation", {"path": str(path)})
         self.app_status.set_ready(
             f"Image prête à annoter : {os.path.basename(path)}. Activez « Annoter »."
         )

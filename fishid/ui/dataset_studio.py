@@ -12,7 +12,7 @@ from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout,
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QProgressBar,
-    QPushButton, QVBoxLayout,
+    QPushButton, QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout,
 )
 
 from fishid.ui.dataset_share_dialog import DatasetShareDialog
@@ -96,7 +96,7 @@ class ActiveLearningWorker(QThread):
 class DatasetStudioDialog(QDialog):
     """Build local training datasets and exchange validated ZIP packages."""
 
-    def __init__(self, parent, output_dir: str, session_prefix: str, project: str = "", research_metadata=None, on_dataset_created=None, get_predictor=None):
+    def __init__(self, parent, output_dir: str, session_prefix: str, project: str = "", research_metadata=None, on_dataset_created=None, get_predictor=None, on_review_image_requested=None):
         super().__init__(parent)
         self.setWindowTitle("Atelier de datasets — Vision Lab")
         self.resize(760, 590)
@@ -107,8 +107,10 @@ class DatasetStudioDialog(QDialog):
         self.research_metadata = dict(research_metadata or {})
         self.on_dataset_created = on_dataset_created
         self.get_predictor = get_predictor
+        self.on_review_image_requested = on_review_image_requested
         self._active_learning_worker = None
         self._active_learning_samples = []
+        self._active_learning_ranked = []
         self.review_path = Path(self.output_dir) / "annotations" / "annotations.json"
 
         layout = QVBoxLayout(self)
@@ -187,6 +189,23 @@ class DatasetStudioDialog(QDialog):
         self.active_learning_progress.setRange(0, 100)
         self.active_learning_progress.hide()
         layout.addWidget(self.active_learning_progress)
+        self.review_table = QTableWidget(0, 5)
+        self.review_table.setHorizontalHeaderLabels([
+            "Rang", "Image", "Classe prédite", "Confiance", "Incertitude",
+        ])
+        self.review_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.review_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.review_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.review_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        self.review_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        self.review_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.review_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.review_table.verticalHeader().hide()
+        self.review_table.setMaximumHeight(190)
+        self.review_table.itemSelectionChanged.connect(self._update_review_actions)
+        self.review_table.cellDoubleClicked.connect(lambda *_: self._open_selected_review_image())
+        self.review_table.hide()
+        layout.addWidget(self.review_table)
 
         actions = QHBoxLayout()
         self.quality_button = QPushButton("Vérifier la qualité")
@@ -205,6 +224,10 @@ class DatasetStudioDialog(QDialog):
         self.export_review_button.setEnabled(False)
         self.export_review_button.clicked.connect(self._export_active_learning_queue)
         actions.addWidget(self.export_review_button)
+        self.open_review_image_button = QPushButton("Annoter l'image sélectionnée")
+        self.open_review_image_button.setEnabled(False)
+        self.open_review_image_button.clicked.connect(self._open_selected_review_image)
+        actions.addWidget(self.open_review_image_button)
 
         self.build_button = QPushButton("Construire et exporter le dataset")
         self.build_button.setObjectName("primary")
@@ -239,7 +262,11 @@ class DatasetStudioDialog(QDialog):
             QMessageBox.warning(self, "Modèle indisponible", str(exc))
             return
         self._active_learning_samples = []
+        self._active_learning_ranked = []
+        self.review_table.setRowCount(0)
+        self.review_table.hide()
         self.export_review_button.setEnabled(False)
+        self.open_review_image_button.setEnabled(False)
         self.active_learning_button.setEnabled(False)
         self.build_button.setEnabled(False)
         self.active_learning_progress.setRange(0, 0)
@@ -259,11 +286,30 @@ class DatasetStudioDialog(QDialog):
     def _on_active_learning_completed(self, result):
         self._active_learning_samples = list(result.get("samples") or [])
         self._active_learning_source_dir = str(result.get("source_dir") or "")
-        self.export_review_button.setEnabled(bool(self._active_learning_samples))
+        ranked = rank_uncertain_samples(self._active_learning_samples, strategy="least_confidence")
+        self._active_learning_ranked = ranked["selected"]
+        visible = self._active_learning_ranked[:200]
+        self.review_table.setRowCount(len(visible))
+        for row, item in enumerate(visible):
+            values = (
+                str(item["rank"]), item.get("sample_id", ""),
+                item.get("predicted_class", ""),
+                f"{item.get('confidence', 0.0):.1%}",
+                f"{item.get('uncertainty_score', 0.0):.1%}",
+            )
+            for column, value in enumerate(values):
+                cell = QTableWidgetItem(str(value))
+                if column == 1:
+                    cell.setToolTip(str(item.get("image", "")))
+                self.review_table.setItem(row, column, cell)
+        self.review_table.setVisible(bool(visible))
+        self.export_review_button.setEnabled(bool(self._active_learning_ranked))
+        self._update_review_actions()
         self.status.setText(
             f"Analyse terminée : {len(self._active_learning_samples)} image(s) évaluée(s), "
             f"{len(result.get('skipped_images') or [])} ignorée(s). "
-            "Les images restent inchangées ; exportez une file de revue pour les annoter."
+            f"{len(self._active_learning_ranked)} candidat(s) classé(s). "
+            "Double-cliquez sur une ligne ou sélectionnez-la pour l'annoter dans le lecteur."
         )
 
     def _on_active_learning_failed(self, message):
@@ -276,30 +322,45 @@ class DatasetStudioDialog(QDialog):
         self._refresh_source_status()
         self._active_learning_worker = None
 
+
+    def _update_review_actions(self):
+        row = self.review_table.currentRow()
+        self.open_review_image_button.setEnabled(
+            callable(self.on_review_image_requested)
+            and 0 <= row < min(200, len(self._active_learning_ranked))
+        )
+
+    def _open_selected_review_image(self):
+        row = self.review_table.currentRow()
+        if not callable(self.on_review_image_requested) or not (0 <= row < min(200, len(self._active_learning_ranked))):
+            return
+        image_path = str(self._active_learning_ranked[row].get("image") or "")
+        if not image_path or not Path(image_path).is_file():
+            QMessageBox.warning(self, "Image indisponible", "Le fichier image sélectionné n'existe plus.")
+            return
+        self.accept()
+        self.on_review_image_requested(image_path)
+
     def _export_active_learning_queue(self):
         if not self._active_learning_samples:
             QMessageBox.information(self, "File de revue", "Aucun échantillon incertain disponible.")
             return
-        ranked = rank_uncertain_samples(
-            self._active_learning_samples,
-            strategy="least_confidence",
-            diversity_weight=0.0,
-        )
-        if not ranked["selected"]:
+        ranked_samples = self._active_learning_ranked
+        if not ranked_samples:
             QMessageBox.information(
                 self, "File de revue",
                 "Le modèle n'a fourni aucune confiance exploitable pour classer les images.",
             )
             return
-        default_count = min(50, len(ranked["selected"]))
+        default_count = min(50, len(ranked_samples))
         count, accepted = QInputDialog.getInt(
             self, "Taille de la file de revue",
-            f"{len(ranked['selected'])} candidat(s) classé(s). Combien d'images souhaitez-vous revoir ?",
-            default_count, 1, len(ranked["selected"]), 1,
+            f"{len(ranked_samples)} candidat(s) classé(s). Combien d'images souhaitez-vous revoir ?",
+            default_count, 1, len(ranked_samples), 1,
         )
         if not accepted:
             return
-        selected = ranked["selected"][:count]
+        selected = ranked_samples[:count]
         default_path = str(
             Path(self.output_dir) / "datasets" /
             f"active_learning_review_{datetime.now():%Y%m%d_%H%M%S}.csv"
