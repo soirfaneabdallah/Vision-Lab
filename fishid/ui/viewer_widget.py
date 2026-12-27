@@ -1718,6 +1718,9 @@ class ViewerWidget(QWidget):
         tracking_action.triggered.connect(self.toggle_tracking_requested.emit)
         annotations_action = menu.addAction("Afficher / masquer les annotations\tCtrl + Maj + A")
         annotations_action.triggered.connect(self.toggle_annotations_requested.emit)
+        if callable(getattr(window, "_toggle_detections_panel", None)):
+            detections_action = menu.addAction("Afficher / masquer le panneau des détections\tCtrl + Maj + D")
+            detections_action.triggered.connect(window._toggle_detections_panel)
         draw_action = menu.addAction(
             "Terminer le dessin" if self.canvas._annotation_mode
             else "Créer une annotation"
