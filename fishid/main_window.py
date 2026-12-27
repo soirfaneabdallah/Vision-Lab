@@ -432,12 +432,21 @@ class FishIDApp(QMainWindow):
                 f"📹 Vidéo chargée : {os.path.basename(path)}. "
                 "Appuyez sur Lecture pour démarrer."
             )
+            self._log_event("INFO", "Vidéo chargée", {"path": path})
 
     def _start_processing(self):
-        self.video_handler.start_processing()
+        started = self.video_handler.start_processing()
+        if started:
+            self._log_event("INFO", "Analyse vidéo démarrée", {
+                "source": self.video_handler.get_current_source_name(),
+                "session": self.video_handler.session_prefix,
+            })
 
     def _stop_processing(self):
         self.video_handler.stop_processing()
+        self._log_event("INFO", "Analyse vidéo arrêtée", {
+            "session": self.video_handler.session_prefix,
+        })
 
 
     def _configure_event_log(self, output_dir: str):
@@ -883,6 +892,7 @@ class FishIDApp(QMainWindow):
     def _on_capture(self):
         filename = self.video_handler.capture_current_frame()
         if filename:
+            self._log_event("INFO", "Capture de frame enregistrée", {"path": filename})
             self.app_status.set_ready(f"📷 Capture enregistrée : {filename}")
         else:
             self.app_status.set_ready("⚠️ Aucune frame à capturer")
