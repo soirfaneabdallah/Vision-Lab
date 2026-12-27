@@ -40,13 +40,14 @@ class SessionPersistenceTests(unittest.TestCase):
         saved = persist_session_snapshot(
             registry=registry, session_prefix="session-123",
             session_history=history, active_project={"project_id": "project-123"},
-            project_manager=projects, stats_builder=stats_builder,
+            project_manager=projects, stats_builder=stats_builder, mode="waste",
         )
 
         self.assertTrue(saved)
         stats_builder.assert_called_once_with({"track_count": 1})
         history.add_session.assert_called_once_with(
-            "capture.mp4", {"count": 1}, {}, source_session_id="session-123"
+            "capture.mp4", {"count": 1}, {}, source_session_id="session-123",
+            mode="waste",
         )
         projects.register_resource.assert_called_once_with(
             "project-123", "sessions", "session-123",
