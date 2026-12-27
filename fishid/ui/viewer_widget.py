@@ -52,6 +52,7 @@ class _VideoCanvas(QWidget):
     zoom_changed = Signal(float)
     annotation_created = Signal(dict)
     annotation_edit_requested = Signal(int)
+    annotation_selected = Signal(int)
 
     MIN_ZOOM = 0.10
     MAX_ZOOM = 5.00
@@ -603,6 +604,7 @@ class _VideoCanvas(QWidget):
                 index = self._annotation_at(event.position())
                 if index >= 0:
                     self._selected_annotation = index
+                    self.annotation_selected.emit(index)
                     self.annotation_edit_requested.emit(index)
                     self.update()
                 event.accept()
@@ -611,6 +613,7 @@ class _VideoCanvas(QWidget):
                 index = self._annotation_at(event.position())
                 if index >= 0:
                     self._selected_annotation = index
+                    self.annotation_selected.emit(index)
                     self.update()
                 else:
                     point = self._widget_to_image(event.position())
@@ -621,14 +624,21 @@ class _VideoCanvas(QWidget):
                         self.update()
                 event.accept()
                 return
-        if (
-            event.button() == Qt.LeftButton
-            and self.has_frame
-            and self._zoom > 1.001
-        ):
-            self._dragging = True
-            self._last_mouse = event.position()
-            self._update_cursor()
+        if event.button() == Qt.LeftButton and self.has_frame:
+            index = self._annotation_at(event.position())
+            if index >= 0:
+                self._selected_annotation = index
+                self.annotation_selected.emit(index)
+                self.update()
+                event.accept()
+                return
+            self._selected_annotation = -1
+            self.annotation_selected.emit(-1)
+            if self._zoom > 1.001:
+                self._dragging = True
+                self._last_mouse = event.position()
+                self._update_cursor()
+            self.update()
             event.accept()
             return
         super().mousePressEvent(event)
@@ -656,6 +666,7 @@ class _VideoCanvas(QWidget):
             index = self._annotation_at(event.position())
             if index >= 0:
                 self._selected_annotation = index
+                self.annotation_selected.emit(index)
                 self.annotation_edit_requested.emit(index)
                 self.update()
                 event.accept()
@@ -724,6 +735,7 @@ class ViewerWidget(QWidget):
         self._current_pixmap: QPixmap | None = None
         self._fullscreen = False
         self._was_maximized = False
+        self._selected_annotation_index = -1
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -735,7 +747,8 @@ class ViewerWidget(QWidget):
         self.canvas.zoom_changed.connect(self._sync_zoom_controls)
         self.canvas.zoom_changed.connect(self.zoom_changed.emit)
         self.canvas.annotation_created.connect(self._create_manual_annotation)
-        self.canvas.annotation_edit_requested.connect(self._edit_annotation_label)
+        self.canvas.annotation_selected.connect(self._select_annotation)
+        self.canvas.annotation_edit_requested.connect(self._select_annotation)
         root.addWidget(self.canvas, 1)
 
         self.toolbar = QFrame(self)
@@ -772,9 +785,19 @@ class ViewerWidget(QWidget):
         self.zoom_slider.setFixedWidth(135)
         self.zoom_slider.setToolTip("Zoom de 10 % à 500 % par rapport à l'ajustement")
 
-        self.btn_annotate = self._button("Annoter", "Activer le dessin et la correction des rectangles sur la frame figée")
+        self.btn_annotate = self._button("Dessiner", "Créer une nouvelle annotation en dessinant un rectangle")
         self.btn_annotate.setCheckable(True)
         self.btn_annotate.setChecked(False)
+        self.class_editor = QComboBox(self.toolbar)
+        self.class_editor.setObjectName("predictionClassEditor")
+        self.class_editor.setEditable(True)
+        self.class_editor.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.class_editor.setPlaceholderText("Corriger la classe…")
+        self.class_editor.setMinimumWidth(150)
+        self.class_editor.setEnabled(False)
+        self.class_editor.setToolTip("Cliquez sur une prédiction, puis choisissez ou saisissez sa classe corrigée.")
+        self.btn_apply_class = self._button("Appliquer", "Enregistrer la correction de classe de l'objet sélectionné")
+        self.btn_apply_class.setEnabled(False)
         self.btn_reset_screen = self._button(
             "Réinitialiser",
             "Mettre la lecture en pause et vider l'écran sans fermer la source vidéo",
@@ -790,6 +813,8 @@ class ViewerWidget(QWidget):
         bar.addWidget(self.btn_one_to_one)
         bar.addStretch(1)
         bar.addWidget(self.btn_annotate)
+        bar.addWidget(self.class_editor)
+        bar.addWidget(self.btn_apply_class)
         bar.addWidget(self.btn_reset_screen)
         bar.addWidget(self.btn_capture)
         bar.addWidget(self.btn_fullscreen)
@@ -803,6 +828,8 @@ class ViewerWidget(QWidget):
             lambda value: self.canvas.set_zoom(value / 100.0)
         )
         self.btn_annotate.toggled.connect(self._set_annotation_mode)
+        self.btn_apply_class.clicked.connect(self._apply_selected_class)
+        self.class_editor.lineEdit().returnPressed.connect(self._apply_selected_class)
         self.btn_reset_screen.clicked.connect(self.reset_screen_requested.emit)
         self.btn_capture.clicked.connect(self.capture_requested.emit)
         self.btn_fullscreen.clicked.connect(self._toggle_fullscreen)
@@ -943,7 +970,7 @@ class ViewerWidget(QWidget):
         self.annotation_mode_changed.emit(bool(enabled))
 
     def set_class_names(self, names):
-        """Définit les classes connues du modèle pour le dialogue de correction."""
+        """Définit les classes connues du modèle pour l'éditeur direct."""
         if isinstance(names, dict):
             values = list(names.keys())
         elif isinstance(names, (list, tuple, set)):
@@ -953,6 +980,55 @@ class ViewerWidget(QWidget):
         self._known_class_names = sorted({
             str(value).strip() for value in values if str(value).strip()
         }, key=str.casefold)
+        current = self.class_editor.currentText()
+        self.class_editor.blockSignals(True)
+        self.class_editor.clear()
+        self.class_editor.addItems(self._known_class_names)
+        self.class_editor.setCurrentText(current)
+        self.class_editor.blockSignals(False)
+
+    def _select_annotation(self, index: int):
+        """Sélectionne une boîte et expose immédiatement son éditeur de classe."""
+        boxes = self.canvas._annotation_boxes
+        if not (0 <= index < len(boxes)):
+            self._selected_annotation_index = -1
+            self.class_editor.setEnabled(False)
+            self.btn_apply_class.setEnabled(False)
+            self.class_editor.setToolTip("Cliquez sur une boîte de prédiction pour la corriger.")
+            return
+        self._selected_annotation_index = index
+        item = boxes[index]
+        current = str(item.get("human_label") or item.get("label") or "")
+        self.class_editor.setCurrentText(current)
+        self.class_editor.setEnabled(True)
+        self.btn_apply_class.setEnabled(True)
+        model = item.get("model_prediction") or {}
+        source_label = str(model.get("class_name") or item.get("original_label") or item.get("label") or "")
+        self.class_editor.setToolTip(f"Prédiction initiale : {source_label}. Choisissez une classe ou saisissez un libellé libre.")
+
+    def _apply_selected_class(self):
+        """Applique la classe saisie sans altérer la prédiction originale."""
+        index = self._selected_annotation_index
+        if not (0 <= index < len(self.canvas._annotation_boxes)):
+            return
+        label = self.class_editor.currentText().strip()
+        if not label:
+            return
+        known = {name.casefold() for name in getattr(self, "_known_class_names", [])}
+        origin = "model_registry" if label.casefold() in known else "free_text"
+        updated = self.canvas.update_annotation_label(index, label)
+        if updated is None:
+            return
+        updated["class_origin"] = origin
+        updated["human_label"] = label
+        model = updated.get("model_prediction") or {}
+        original_label = str(model.get("class_name") or updated.get("original_label") or "")
+        updated["status"] = (
+            "missed_detection" if updated.get("source") == "human"
+            else ("correct" if original_label.casefold() == label.casefold() else "class_error")
+        )
+        self.annotation_updated.emit(dict(updated))
+        self.class_editor.setCurrentText(label)
 
     def _ask_annotation_class(self, title: str, current: str = ""):
         """Choix assisté parmi les classes connues, avec saisie libre toujours possible."""
