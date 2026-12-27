@@ -786,6 +786,10 @@ class _VideoCanvas(QWidget):
 
             self._selected_annotation = -1
             self.annotation_selected.emit(-1)
+            if self._zoom > 1.001:
+                self._dragging = True
+                self._last_mouse = event.position()
+                self._update_cursor()
             self.update()
             event.accept()
             return
