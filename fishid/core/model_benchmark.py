@@ -84,6 +84,8 @@ def evaluate_classification_dataset(
         image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
         if image is None or image.size == 0:
             errors.append({"image": str(image_path), "error": "Image illisible"})
+            if callable(progress_callback):
+                progress_callback(index, total)
             continue
         started = time.perf_counter()
         try:
