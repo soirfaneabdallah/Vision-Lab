@@ -126,3 +126,21 @@ Cette section complète l'état initial ci-dessus. Elle distingue les fonctions 
 - Définir puis implémenter les critères mesurables de détection d'événements vidéo ; cette fonction n'est pas déclarée terminée.
 
 **Règle de statut :** une CI réussie valide les tests automatisés exécutés, pas le fonctionnement de tous les parcours matériels ou visuels. Les validations utilisateur et les essais de bout en bout restent nécessaires avant de clore les domaines concernés.
+
+
+## 8. Suivi complémentaire — corrections de fiabilité du 27 décembre 2026
+
+| Sujet | Correction | Tests / état |
+|---|---|---|
+| Pied de page PDF | Positionnement explicite à la marge gauche et partage de la largeur utile entre le numéro de page et l'auteur. Le test vérifie les deux cellules et leur géométrie. | CI Windows/Python 3.12 passée sur `83dc0d3`. |
+| Changement de projet / dossier | Sauvegarde de la session avant `VideoHandler.new_session()`. Un échec de persistance annule le changement au lieu de perdre les pistes. | Quatre tests de persistance ; CI passée sur `a36cad7`. |
+| Benchmark classification | Chaque image de la partition test doit figurer dans les sommes de contrôle du manifeste. Une image non protégée bloque l'évaluation. | Tests de manifeste incomplet et image modifiée ; CI passée sur `2a61158`. |
+| Benchmark COCO | Les images test et le fichier d'annotations COCO doivent être couverts par le manifeste. Les identifiants de classes YOLO zéro-indexés sont convertis correctement vers les IDs COCO. | Tests de couverture SHA-256 et de correspondance de la deuxième classe ; CI passée sur `9248725`. |
+| Model Lab | Un nouveau benchmark efface les résultats précédents avant de charger le manifeste et le prédicteur ; une erreur ne peut pas laisser un ancien résultat présenté comme le nouveau. Le texte de l'interface mentionne classification et COCO. | CI passée sur `3ced3f5`. |
+| Historique de session | Le journal peut conserver l'identifiant source de la session vidéo. Les anciennes entrées restent compatibles. | CI passée sur `29e21d7`. |
+| Ressources de projet | Les références de session nouvellement enregistrées sont vérifiables ; les références anciennes non vérifiables restent signalées comme références historiques. Les datasets importés sont enregistrés dans le projet actif. | CI des commits d'intégration en cours au moment de cette mise à jour. |
+| Archives de projet | Les noms d'archives utilisent les microsecondes pour éviter l'écrasement de deux sauvegardes rapprochées. | Test ajouté ; CI en cours au moment de cette mise à jour. |
+
+### Statut de validation à ne pas confondre
+
+Les commits mentionnés comme « CI passée » ont validé les tests automatisés Windows/Python 3.12. Les derniers changements de gestion des ressources et d'archivage doivent encore passer la CI. Les essais manuels du lecteur vidéo, du redimensionnement, du GPU et des exports restent ouverts.
