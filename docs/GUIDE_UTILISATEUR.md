@@ -100,7 +100,7 @@ Les intitulés et options disponibles peuvent dépendre du mode actif (poissons 
 | **Ctrl + −** | Réduire le zoom |
 | **Ctrl + 0** | Ajuster l'image à la fenêtre |
 | **F11** | Basculer en plein écran |
-| **Ctrl + Maj + C** | Capturer l'image courante |
+| **Ctrl + Maj + C** | Capturer l'image courante |\n| **Ctrl + Maj + S** | Arrêter le traitement |\n| **Ctrl + Maj + R** | Vider l'écran sans fermer la source vidéo |
 | **Ctrl + Maj + T** | Activer / désactiver le suivi |
 | **Ctrl + Maj + A** | Afficher / masquer les annotations |
 | **Ctrl + Maj + D** | Afficher / masquer le panneau des détections |
