@@ -64,6 +64,13 @@ class ExperimentStoreTests(unittest.TestCase):
         self.assertFalse(comparison["same_dataset"])
         self.assertIsNotNone(comparison["warning"])
 
+    def test_missing_dataset_identity_is_not_marked_comparable(self):
+        first = self.store.record_evaluation("A", self._analysis(), {})
+        second = self.store.record_evaluation("B", self._analysis(), {})
+        comparison = self.store.compare(first["experiment_id"], second["experiment_id"])
+        self.assertFalse(comparison["same_dataset"])
+        self.assertIsNotNone(comparison["warning"])
+
     def test_empty_human_evaluation_cannot_be_saved_as_benchmark(self):
         analysis = SimpleNamespace(evaluation_summary={"n_samples": 0})
         with self.assertRaisesRegex(ValueError, "Aucune évaluation humaine"):

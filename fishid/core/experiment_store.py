@@ -177,9 +177,9 @@ class ExperimentStore:
         second = self.get_experiment(second_id)
         first_dataset = first.get("dataset") or {}
         second_dataset = second.get("dataset") or {}
-        dataset_id_a = first_dataset.get("id") or first_dataset.get("name")
-        dataset_id_b = second_dataset.get("id") or second_dataset.get("name")
-        comparable = bool(dataset_id_a and dataset_id_a == dataset_id_b)
+        dataset_id_a = first_dataset.get("id")
+        dataset_id_b = second_dataset.get("id")
+        comparable = bool(dataset_id_a and dataset_id_b and dataset_id_a == dataset_id_b)
         first_metrics, second_metrics = first.get("metrics", {}), second.get("metrics", {})
         deltas = {}
         for key in sorted(set(first_metrics) & set(second_metrics)):

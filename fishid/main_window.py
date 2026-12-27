@@ -525,8 +525,8 @@ class FishIDApp(QMainWindow):
                 pass
         return {
             "dataset": {
-                "id": self.app_settings.get("research_dataset", ""),
-                "name": self.app_settings.get("research_dataset", "") or "Non renseigné",
+                "id": (self.app_settings.get("research_dataset", "").strip() or None),
+                "name": self.app_settings.get("research_dataset", "").strip() or "Non renseigné",
             },
             "model": {
                 "name": detector["name"],
