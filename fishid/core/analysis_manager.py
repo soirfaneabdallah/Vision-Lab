@@ -22,7 +22,7 @@ class AnalysisDataManager:
         "frame_idx", "timestamp_ms", "class_id", "class_name", "confidence",
         "bbox", "x_min", "y_min", "x_max", "y_max", "timestamp_sec",
         "frame_width", "frame_height", "track_key", "prediction_id",
-        "source", "predicted_class", "human_class", "annotation_status",
+        "source", "predicted_class", "human_class", "annotation_status", "class_origin",
         "session_prefix", "object_width", "object_height", "bbox_area",
         "bbox_area_fraction", "source_image_path", "predicted_bbox", "human_bbox",
     ]
@@ -138,7 +138,12 @@ class AnalysisDataManager:
                 confidence = np.nan
             frame_idx = int(record.get("frame_idx", 0) or 0)
             timestamp = float(record.get("timestamp_ms", 0) or 0)
-            if pred_class and status in {"correct", "class_error", "box_error", "both_error"}:
+            class_origin = str(human.get("class_origin") or "model_registry")
+            if (
+                pred_class
+                and class_origin != "free_text"
+                and status in {"correct", "class_error", "box_error", "both_error"}
+            ):
                 evaluation_rows.append({
                     "annotation_id": str(record.get("annotation_id") or key),
                     "prediction_id": prediction_id,
@@ -162,13 +167,15 @@ class AnalysisDataManager:
             )
             row["human_class"] = true_class
             row["annotation_status"] = status
+            row["class_origin"] = class_origin
             if prediction_id and prediction_id in by_prediction:
                 # Une correction remplace la classe et la boîte visibles en analyse,
                 # mais la classe et le score initiaux restent accessibles.
                 original = by_prediction[prediction_id]
                 original.update({
                     "class_name": true_class, "human_class": true_class,
-                    "annotation_status": status, "source": "human_validated",
+                    "annotation_status": status, "class_origin": class_origin,
+                    "source": "human_validated",
                     "x_min": box[0], "y_min": box[1], "x_max": box[2], "y_max": box[3],
                     "bbox": box, "human_bbox": box,
                 })
@@ -211,7 +218,7 @@ class AnalysisDataManager:
             "frame_width": int(frame_width or 0), "frame_height": int(frame_height or 0),
             "track_key": track_key, "prediction_id": str(prediction_id or ""),
             "source": source, "predicted_class": predicted_class,
-            "human_class": None, "annotation_status": None,
+            "human_class": None, "annotation_status": None, "class_origin": None,
             "session_prefix": session_prefix, "source_image_path": source_image_path,
             "predicted_bbox": list(bbox) if source == "model" else None,
             "human_bbox": list(bbox) if source == "human" else None,

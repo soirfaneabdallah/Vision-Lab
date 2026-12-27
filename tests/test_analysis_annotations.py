@@ -80,3 +80,21 @@ class AnnotationAnalysisTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_free_text_correction_is_descriptive_but_excluded_from_closed_set_metrics(self):
+        manager = AnalysisDataManager()
+        record = {
+            "annotation_id": "pred-free", "prediction_id": "pred-free",
+            "frame_idx": 5, "timestamp_ms": 5000, "frame_width": 100, "frame_height": 100,
+            "model_prediction": {"class_name": "Plastique", "class_id": 2,
+                                "confidence": 0.8, "bbox": [10, 10, 40, 40]},
+            "human_annotation": {"class_name": "Déchet électronique",
+                                 "bbox": [10, 10, 40, 40], "status": "class_error",
+                                 "class_origin": "free_text"},
+        }
+        manager.load_detections([self._prediction("pred-free", "Plastique", 5)], {"pred-free": record})
+        self.assertEqual(manager.df_detections.iloc[0]["class_name"], "Déchet électronique")
+        self.assertEqual(manager.df_detections.iloc[0]["class_origin"], "free_text")
+        self.assertTrue(manager.df_evaluation.empty)
+        self.assertTrue(manager.confusion_matrix.empty)
