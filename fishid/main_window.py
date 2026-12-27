@@ -556,8 +556,7 @@ class FishIDApp(QMainWindow):
                 {"mode": normalized_mode},
             )
 
-        # Le choix effectué depuis le menu contextuel doit également
-        # survivre au redémarrage de l'application.
+        # Le choix effectué depuis le menu principal doit survivre au redémarrage.
         save_settings(self.app_settings)
 
     def _show_history(self):
