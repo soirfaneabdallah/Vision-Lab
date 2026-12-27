@@ -62,6 +62,7 @@ from fishid.core.analysis_manager import AnalysisDataManager
 from fishid.core.annotation_store import AnnotationStore
 from fishid.core.project_manager import ProjectManager
 from fishid.core.experiment_store import ExperimentStore
+from fishid.core.session_persistence import persist_session_snapshot
 from fishid.core.event_log import EventLogStore, EventLogHandler
 from fishid.ui.event_log_dialog import EventLogDialog
 from fishid.ui.project_manager_dialog import ProjectManagerDialog
@@ -550,8 +551,15 @@ class FishIDApp(QMainWindow):
         if (self.active_project or {}).get("project_id") == project["project_id"]:
             return
 
-        # Termine et sauvegarde proprement l'ancienne session avant de changer
-        # les répertoires de persistance de l'application.
+        # Persiste l'ancienne session dans son projet avant que new_session()
+        # ne réinitialise le registre et que les stockages ne soient remplacés.
+        if not self._save_session():
+            QMessageBox.warning(
+                self, "Changement de projet annulé",
+                "La session actuelle n'a pas pu être sauvegardée. "
+                "Le projet actif n'a pas été modifié.",
+            )
+            return
         self.video_handler.new_session()
         project_path = project["path"]
         self.duplicate_checker.set_output_dir(project_path)
@@ -779,6 +787,13 @@ class FishIDApp(QMainWindow):
     def _change_output_dir(self):
         path = QFileDialog.getExistingDirectory(self, "Choisir le dossier de sortie")
         if path:
+            if not self._save_session():
+                QMessageBox.warning(
+                    self, "Changement de dossier annulé",
+                    "La session actuelle n'a pas pu être sauvegardée. "
+                    "Le dossier de sortie n'a pas été modifié.",
+                )
+                return
             self.video_handler.new_session()
             self.duplicate_checker.set_output_dir(path)
             self.experiment_store = ExperimentStore(path)
@@ -1696,36 +1711,38 @@ class FishIDApp(QMainWindow):
         self.temporal_analysis_widget.activateWindow()
 
     def _save_session(self):
-        """Enregistre les pistes uniques de la session, une seule fois."""
+        """Enregistre les pistes uniques de la session, une seule fois.
+
+        Retourne False si la persistance échoue afin qu'un changement de projet
+        ou de dossier ne puisse pas effacer silencieusement la session courante.
+        """
         registry = self.video_handler.registry
         signature = (
             self.video_handler.session_prefix,
             len(registry.tracks),
         )
         if not registry.tracks or signature == self._saved_signature:
-            return
+            return True
 
         try:
-            self.session_history.add_session(
-                registry.source,
-                to_history_stats(analyse(registry.summary())),
-                {},
+            persist_session_snapshot(
+                registry=registry,
+                session_prefix=self.video_handler.session_prefix,
+                session_history=self.session_history,
+                active_project=self.active_project,
+                project_manager=self.project_manager,
+                stats_builder=lambda summary: to_history_stats(analyse(summary)),
             )
-            if self.active_project:
-                self.project_manager.register_resource(
-                    self.active_project["project_id"],
-                    "sessions",
-                    self.video_handler.session_prefix,
-                    label=str(registry.source or "Session vidéo"),
-                )
             self._saved_signature = signature
             self._log_event("INFO", "Session sauvegardée", {
                 "session": self.video_handler.session_prefix,
                 "source": registry.source, "track_count": len(registry.tracks),
             })
             self.shell.refresh()
-        except (OSError, ValueError):
+            return True
+        except (OSError, ValueError, TypeError):
             logger.exception("Échec d'enregistrement de la session")
+            return False
 
     def closeEvent(self, event):
         """Sauvegarde la session et libère les ressources à la fermeture."""
