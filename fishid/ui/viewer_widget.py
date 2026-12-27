@@ -1441,6 +1441,7 @@ class ViewerWidget(QWidget):
             "status": "missed_detection",
         })
         self.canvas.add_manual_annotation(annotation)
+        self._select_annotation(self.canvas._selected_annotation)
         self.annotation_created.emit(dict(annotation))
 
     def _edit_annotation_label(self, index: int):
