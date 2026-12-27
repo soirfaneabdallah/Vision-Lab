@@ -48,7 +48,8 @@ class QtVideoReader(QObject):
         self._seeking          = False   # verrou pendant un seek
         self._last_position_ms = -1      # anti-spam des émissions
         self._frame_capture = None       # accès frame-accurate pour l'inspection
-        
+        self._playback_finished_emitted = False
+
         self._media_loaded = False
         # ── Connexions Qt ──
         self.video_sink.videoFrameChanged.connect(self._on_frame_received)
@@ -81,6 +82,8 @@ class QtVideoReader(QObject):
         return True
 
     def play(self):
+        # Une nouvelle lecture autorise une nouvelle notification de fin.
+        self._playback_finished_emitted = False
         self.player.play()
         self.is_playing = True
         self._progress_timer.start()
@@ -92,6 +95,8 @@ class QtVideoReader(QObject):
         self._emit_progress()           # snapshot immédiat à la pause
 
     def stop(self):
+        # Un arrêt demandé ne doit jamais être interprété comme une fin naturelle.
+        self._playback_finished_emitted = True
         self.player.stop()
         self.is_playing        = False
         self.current_frame_idx = 0
@@ -241,14 +246,29 @@ class QtVideoReader(QObject):
             # Position initiale → slider à 0
             self.progress_updated.emit(0, self.total_frames, self.fps)
 
+        elif status == QMediaPlayer.MediaStatus.EndOfMedia:
+            self._finish_playback()
+
+    def _finish_playback(self):
+        """Signale une fin naturelle une seule fois par lecture."""
+        if self._playback_finished_emitted:
+            return
+        self._playback_finished_emitted = True
+        self._progress_timer.stop()
+        self.is_playing = False
+        if self.total_frames > 0:
+            self.progress_updated.emit(
+                self.total_frames, self.total_frames, self.fps
+            )
+        self.playback_finished.emit()
+
     @Slot(QMediaPlayer.PlaybackState)
     def _on_state_changed(self, state: QMediaPlayer.PlaybackState):
         if state == QMediaPlayer.PlaybackState.StoppedState:
+            # StoppedState est également émis après stop() manuel/fermeture.
+            # Seul MediaStatus.EndOfMedia confirme une fin naturelle.
             self._progress_timer.stop()
             self.is_playing = False
-            if self.total_frames > 0:
-                self.progress_updated.emit(self.total_frames, self.total_frames, self.fps)
-            self.playback_finished.emit()
 
         elif state == QMediaPlayer.PlaybackState.PlayingState:
             self.is_playing = True
