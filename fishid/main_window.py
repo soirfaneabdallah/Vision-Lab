@@ -229,7 +229,6 @@ class FishIDApp(QMainWindow):
         self.viewer.annotation_undo_requested.connect(self._undo_annotation)
         self.viewer.annotation_redo_requested.connect(self._redo_annotation)
         self.viewer.session_annotation_history_requested.connect(self._show_session_annotation_history)
-        self.viewer.analytics_requested.connect(self._show_analytics_dashboard)
         self._analytics_dialog = None
 
         # Gestionnaire caméra.
@@ -401,7 +400,6 @@ class FishIDApp(QMainWindow):
     def _connect_ui_signals(self):
         self.viewer.capture_requested.connect(self._on_capture)
         self.viewer.reset_screen_requested.connect(self._reset_viewer_screen)
-        self.viewer.mode_change_requested.connect(self._set_mode)
         self.viewer.toggle_tracking_requested.connect(self._toggle_tracking)
         self.viewer.toggle_annotations_requested.connect(self._toggle_annotations)
         self.detections_panel.export_requested.connect(self._on_export)
