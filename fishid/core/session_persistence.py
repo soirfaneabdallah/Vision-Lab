@@ -10,6 +10,7 @@ def persist_session_snapshot(
     active_project,
     project_manager,
     stats_builder,
+    mode: str | None = None,
 ) -> bool:
     """Enregistre un instantané dans le stockage auquel appartient la session."""
     tracks = getattr(registry, "tracks", None)
@@ -18,7 +19,11 @@ def persist_session_snapshot(
 
     statistics = stats_builder(registry.summary())
     session_history.add_session(
-        registry.source, statistics, {}, source_session_id=str(session_prefix or "")
+        registry.source,
+        statistics,
+        {},
+        source_session_id=str(session_prefix or ""),
+        mode=mode,
     )
     if active_project:
         project_manager.register_resource(
