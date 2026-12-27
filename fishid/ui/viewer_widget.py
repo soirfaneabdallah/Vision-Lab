@@ -1667,15 +1667,78 @@ class ViewerWidget(QWidget):
             self.fullscreen_requested.emit(False)
 
     def _show_context_menu(self, pos):
+        """Expose les commandes utiles sans surcharger la barre principale."""
+        canvas_pos = self.canvas.mapFrom(self, pos)
+        clicked_index = self.canvas._annotation_at(QPointF(canvas_pos))
+        if clicked_index >= 0:
+            self._select_annotation(clicked_index)
+
         menu = QMenu(self)
-        # Les commandes de capture et de zoom sont déjà présentes dans la
-        # barre du visualiseur. Le choix du mode est centralisé dans le menu
-        # principal ; on évite donc de répéter ces actions dans le menu contextuel.
-        # Ce menu conserve uniquement les bascules d'affichage sans bouton dédié.
+        zoom_menu = menu.addMenu("Affichage")
+        zoom_in_action = zoom_menu.addAction("Agrandir")
+        zoom_in_action.setShortcut("Ctrl++")
+        zoom_in_action.triggered.connect(self.canvas.zoom_in)
+        zoom_out_action = zoom_menu.addAction("Réduire")
+        zoom_out_action.setShortcut("Ctrl+-")
+        zoom_out_action.triggered.connect(self.canvas.zoom_out)
+        fit_action = zoom_menu.addAction("Ajuster à la fenêtre")
+        fit_action.setShortcut("Ctrl+0")
+        fit_action.triggered.connect(self.canvas.reset_view)
+        native_action = zoom_menu.addAction("Taille réelle")
+        native_action.triggered.connect(self._set_native_scale)
+        zoom_menu.addSeparator()
+        fullscreen_action = zoom_menu.addAction("Basculer en plein écran")
+        fullscreen_action.setShortcut("F11")
+        fullscreen_action.triggered.connect(self._toggle_fullscreen)
+
+        menu.addSeparator()
         tracking_action = menu.addAction("Activer / désactiver le suivi")
         tracking_action.triggered.connect(self.toggle_tracking_requested.emit)
         annotations_action = menu.addAction("Afficher / masquer les annotations")
         annotations_action.triggered.connect(self.toggle_annotations_requested.emit)
+        draw_action = menu.addAction(
+            "Terminer le dessin" if self.canvas._annotation_mode
+            else "Créer une annotation"
+        )
+        draw_action.setCheckable(True)
+        draw_action.setChecked(self.canvas._annotation_mode)
+        draw_action.triggered.connect(
+            lambda checked: self.btn_annotate.setChecked(bool(checked))
+        )
+        menu.addAction("Historique des annotations de la session").triggered.connect(
+            self.session_annotation_history_requested.emit
+        )
+
+        selected = self._selected_annotation_index
+        has_selected = 0 <= selected < len(self.canvas._annotation_boxes)
+        if has_selected:
+            menu.addSeparator()
+            edit_action = menu.addAction("Modifier la classe de l'objet")
+            edit_action.triggered.connect(
+                lambda _checked=False, index=selected:
+                self._edit_annotation_from_canvas(index)
+            )
+            history_action = menu.addAction("Historique des révisions")
+            history_action.setEnabled(bool(
+                self.canvas._annotation_boxes[selected].get("id")
+                or self.canvas._annotation_boxes[selected].get("prediction_id")
+            ))
+            history_action.triggered.connect(self._request_annotation_history)
+            undo_action = menu.addAction("Annuler la dernière correction")
+            undo_action.setShortcut("Ctrl+Alt+Z")
+            undo_action.triggered.connect(self._request_annotation_undo)
+            redo_action = menu.addAction("Rétablir la correction")
+            redo_action.setShortcut("Ctrl+Alt+Y")
+            redo_action.triggered.connect(self._request_annotation_redo)
+            delete_action = menu.addAction("Supprimer cette boîte")
+            delete_action.triggered.connect(self._delete_selected_annotation)
+
+        menu.addSeparator()
+        capture_action = menu.addAction("Capturer l'image courante")
+        capture_action.setShortcut("Ctrl+Shift+C")
+        capture_action.triggered.connect(self.capture_requested.emit)
+        reset_action = menu.addAction("Vider l'écran")
+        reset_action.triggered.connect(self.reset_screen_requested.emit)
         menu.exec(self.mapToGlobal(pos))
 
     def show_spinner(self, text="Pré-traitement vidéo..."):
