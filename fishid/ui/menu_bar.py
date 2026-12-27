@@ -12,10 +12,12 @@ def create_menu_bar(parent):
 
     # --- Fichier ---
     file_menu = menu_bar.addMenu("&Fichier")
-    load_action = QAction("📂 Charger une vidéo", parent)
-    load_action.setShortcut("Ctrl+O")
-    load_action.triggered.connect(parent._on_load_video)
-    file_menu.addAction(load_action)
+    # Le chargement est déjà disponible par le bouton principal de la barre vidéo.
+    # Le raccourci clavier reste actif sans ajouter une deuxième entrée visible.
+    load_shortcut = QAction(parent)
+    load_shortcut.setShortcut("Ctrl+O")
+    load_shortcut.triggered.connect(parent._on_load_video)
+    parent.addAction(load_shortcut)
 
     output_action = QAction("📁 Dossier de sortie...", parent)
     output_action.triggered.connect(parent._change_output_dir)
@@ -35,36 +37,23 @@ def create_menu_bar(parent):
     waste_action.triggered.connect(lambda: parent._set_mode("waste"))
     mode_menu.addAction(waste_action)
 
-    # --- Traitement ---
-    proc_menu = menu_bar.addMenu("&Traitement")
-    start_action = QAction("▶ Démarrer l'analyse", parent)
-    start_action.setShortcut("F5")
-    start_action.triggered.connect(parent._start_processing)
-    proc_menu.addAction(start_action)
-    stop_action = QAction("⏹ Arrêter", parent)
-    stop_action.triggered.connect(parent._stop_processing)
-    proc_menu.addAction(stop_action)
+    # Le démarrage et l'arrêt sont déjà visibles dans la barre de lecture.
+    start_shortcut = QAction(parent)
+    start_shortcut.setShortcut("F5")
+    start_shortcut.triggered.connect(parent._start_processing)
+    parent.addAction(start_shortcut)
 
-    # --- Affichage ---
-    view_menu = menu_bar.addMenu("&Affichage")
-    theme_action = QAction("🌓 Thème jour / nuit", parent)
-    theme_action.setShortcut("Ctrl+T")
-    theme_action.triggered.connect(parent.toggle_theme)
-    view_menu.addAction(theme_action)
+    # Le thème se règle dans la section Général des paramètres.
+    theme_shortcut = QAction(parent)
+    theme_shortcut.setShortcut("Ctrl+T")
+    theme_shortcut.triggered.connect(parent.toggle_theme)
+    parent.addAction(theme_shortcut)
 
-    # --- Analyse scientifique ---
-    analysis_menu = menu_bar.addMenu("&Analyse")
-    # Le tableau de bord scientifique reste accessible depuis le bouton
-    # « Outils d'analyse » de la barre principale : pas de doublon ici.
-    temporal_action = QAction("📈 Analyse temporelle", parent)
-    temporal_action.triggered.connect(parent._show_temporal_analysis)
-    analysis_menu.addAction(temporal_action)
+    # Le tableau de bord et l'analyse temporelle sont accessibles depuis
+    # les commandes principales et la navigation latérale.
 
-    # --- Historique ---
-    history_menu = menu_bar.addMenu("&Historique")
-    history_action = QAction("📜 Voir l'historique", parent)
-    history_action.triggered.connect(parent._show_history)
-    history_menu.addAction(history_action)
+    # --- Journal ---
+    history_menu = menu_bar.addMenu("&Journal")
     event_log_action = QAction("🧾 Journal des événements", parent)
     event_log_action.setShortcut("Ctrl+Shift+L")
     event_log_action.triggered.connect(parent._show_event_log)
