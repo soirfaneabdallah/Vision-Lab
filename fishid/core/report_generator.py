@@ -19,7 +19,7 @@ class FishIDPDF(FPDF):
         self.author = author
 
     def header(self):
-        if os.path.exists(self.logo_path):
+        if self.logo_path and os.path.exists(self.logo_path):
             self.image(self.logo_path, x=10, y=5, h=20)
         self.set_font("Helvetica", "B", 18)
         self.set_text_color(30, 60, 120)
@@ -56,7 +56,7 @@ class ReportGenerator:
             from fishid.utils import find_asset_path
             self.logo_path = find_asset_path("assets/logos/icon.png")
 
-    def generate(self, stats: dict, best_images: dict, filename="rapport_fishid.pdf"):
+    def generate(self, stats: dict, best_images: dict, filename="rapport_fishid.pdf", analysis_data=None):
         pdf = FishIDPDF(self.logo_path, self.author)
         pdf.alias_nb_pages()
         pdf.add_page()
@@ -123,6 +123,9 @@ class ReportGenerator:
             pdf.cell(35, 7, f"{entry['abundance']:.1f} %", border=1, align="C")
             pdf.ln()
         pdf.ln(8)
+
+        if analysis_data is not None:
+            self._add_scientific_analysis(pdf, analysis_data)
 
         # --- Meilleures images – grille adaptative, centrée et sans débordement ---
         if best_images:
@@ -227,6 +230,134 @@ class ReportGenerator:
                 idx += n_per_line
 
             pdf.set_x(margin)
+
+    @staticmethod
+    def _add_scientific_analysis(pdf, analysis_data):
+        """Ajoute les métriques d'évaluation humaine et les figures scientifiques."""
+        summary = getattr(analysis_data, "evaluation_summary", {}) or {}
+        metrics = getattr(analysis_data, "classification_metrics", None)
+        evaluation = getattr(analysis_data, "df_evaluation", None)
+        detections = getattr(analysis_data, "df_detections", None)
+        matrix = getattr(analysis_data, "confusion_matrix", None)
+        temporal = getattr(analysis_data, "df_temporal_agg", None)
+
+        if detections is not None and not detections.empty:
+            pdf.set_font("Helvetica", "B", 13)
+            pdf.set_text_color(30, 60, 120)
+            pdf.cell(0, 9, "Données d'observation", ln=True)
+            pdf.set_font("Helvetica", "", 10)
+            pdf.set_text_color(40, 40, 40)
+            pdf.multi_cell(0, 6, f"Observations intégrées à l'analyse : {len(detections)}")
+            sources = detections.source.astype(str).value_counts().to_dict() if "source" in detections else {}
+            if sources:
+                pdf.multi_cell(0, 6, "Origine des observations : " + "; ".join(f"{key} : {value}" for key, value in sorted(sources.items())))
+            pdf.ln(3)
+
+        if summary and int(summary.get("n_samples", 0) or 0) > 0:
+            if pdf.get_y() > pdf.h - pdf.b_margin - 48:
+                pdf.add_page()
+            pdf.set_font("Helvetica", "B", 13)
+            pdf.set_text_color(30, 60, 120)
+            pdf.cell(0, 9, "Évaluation de la classification", ln=True)
+            pdf.set_font("Helvetica", "", 10)
+            pdf.set_text_color(40, 40, 40)
+            pdf.multi_cell(0, 6,
+                "Les métriques ci-dessous sont calculées uniquement sur les annotations "
+                "humaines appariées à une prédiction du modèle. Elles ne représentent "
+                "pas une mesure sur toutes les détections non vérifiées.")
+            pdf.ln(2)
+            values = (
+                ("Échantillons évalués", str(int(summary.get("n_samples", 0)))),
+                ("Accuracy", f"{float(summary.get('accuracy', 0.0)):.1%}"),
+                ("Précision macro", f"{float(summary.get('macro_precision', 0.0)):.1%}"),
+                ("Rappel macro", f"{float(summary.get('macro_recall', 0.0)):.1%}"),
+                ("F1 macro", f"{float(summary.get('macro_f1_score', 0.0)):.1%}"),
+                ("F1 pondéré", f"{float(summary.get('weighted_f1_score', 0.0)):.1%}"),
+            )
+            for label, value in values:
+                pdf.cell(65, 7, label, border=1)
+                pdf.cell(45, 7, value, border=1, align="C")
+                pdf.ln()
+            pdf.ln(4)
+
+            if metrics is not None and not metrics.empty:
+                pdf.set_font("Helvetica", "B", 11)
+                pdf.cell(0, 8, "Métriques par classe", ln=True)
+                widths = (58, 27, 27, 27, 27)
+                headers = ("Classe", "Support", "Précision", "Rappel", "F1-score")
+                pdf.set_font("Helvetica", "B", 8)
+                pdf.set_fill_color(230, 240, 250)
+                for width, label in zip(widths, headers):
+                    pdf.cell(width, 7, label, border=1, fill=True, align="C")
+                pdf.ln()
+                pdf.set_font("Helvetica", "", 8)
+                for row in metrics.itertuples(index=False):
+                    if pdf.get_y() > pdf.h - pdf.b_margin - 12:
+                        pdf.add_page()
+                    pdf.cell(widths[0], 7, str(row.class_name)[:28], border=1)
+                    pdf.cell(widths[1], 7, str(int(row.support)), border=1, align="C")
+                    pdf.cell(widths[2], 7, f"{float(row.precision):.1%}", border=1, align="C")
+                    pdf.cell(widths[3], 7, f"{float(row.recall):.1%}", border=1, align="C")
+                    pdf.cell(widths[4], 7, f"{float(row.f1_score):.1%}", border=1, align="C")
+                    pdf.ln()
+                pdf.ln(4)
+
+            if evaluation is not None and not evaluation.empty and {"y_true", "y_pred"}.issubset(evaluation.columns):
+                errors = evaluation[evaluation.y_true.astype(str) != evaluation.y_pred.astype(str)]
+                pdf.set_font("Helvetica", "B", 11)
+                pdf.cell(0, 8, f"Erreurs de classification : {len(errors)}", ln=True)
+                if not errors.empty:
+                    grouped = errors.groupby(["y_true", "y_pred"]).size().sort_values(ascending=False).head(12)
+                    pdf.set_font("Helvetica", "B", 8)
+                    pdf.set_fill_color(230, 240, 250)
+                    pdf.cell(70, 7, "Classe de référence", border=1, fill=True)
+                    pdf.cell(70, 7, "Classe prédite", border=1, fill=True)
+                    pdf.cell(24, 7, "Effectif", border=1, fill=True, align="C")
+                    pdf.ln()
+                    pdf.set_font("Helvetica", "", 8)
+                    for (truth, predicted), count in grouped.items():
+                        if pdf.get_y() > pdf.h - pdf.b_margin - 12:
+                            pdf.add_page()
+                        pdf.cell(70, 7, str(truth)[:34], border=1)
+                        pdf.cell(70, 7, str(predicted)[:34], border=1)
+                        pdf.cell(24, 7, str(int(count)), border=1, align="C")
+                        pdf.ln()
+                pdf.ln(4)
+
+        def add_figure(figure, title):
+            if figure is None:
+                return
+            temporary_path = None
+            try:
+                with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as temporary:
+                    temporary_path = temporary.name
+                figure.savefig(temporary_path, dpi=180, bbox_inches="tight")
+                pdf.add_page()
+                pdf.set_font("Helvetica", "B", 13)
+                pdf.set_text_color(30, 60, 120)
+                pdf.cell(0, 9, title, ln=True)
+                pdf.image(temporary_path, x=15, w=180)
+            finally:
+                figure.clear()
+                if temporary_path and os.path.exists(temporary_path):
+                    os.remove(temporary_path)
+
+        if matrix is not None and not matrix.empty:
+            try:
+                from fishid.core.publication import build_confusion_matrix_figure
+                add_figure(build_confusion_matrix_figure(matrix), "Matrice de confusion")
+            except Exception:
+                pass
+        if temporal is not None and not temporal.empty:
+            try:
+                from fishid.core.publication import build_publication_figure
+                add_figure(build_publication_figure(
+                    temporal, plot_type="line",
+                    title="Évolution temporelle des observations",
+                    interval_label="Temps (s)",
+                ), "Analyse temporelle")
+            except Exception:
+                pass
 
         # Sauvegarde
         os.makedirs(self.output_dir, exist_ok=True)

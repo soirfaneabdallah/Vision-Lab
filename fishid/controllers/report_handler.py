@@ -17,12 +17,14 @@ class ReportHandler:
         get_author,
         get_video_name,
         get_research_metadata=None,
+        get_analysis_manager=None,
     ):
         self.duplicate_checker = duplicate_checker
         self.detections_panel = detections_panel
         self.get_author = get_author
         self.get_video_name = get_video_name
         self.get_research_metadata = get_research_metadata or (lambda: {})
+        self.get_analysis_manager = get_analysis_manager or (lambda: None)
 
     def export_report(self, parent_widget):
         stats = self.detections_panel.get_all_stats()
@@ -55,7 +57,8 @@ class ReportHandler:
             research_metadata=self.get_research_metadata(),
         )
         try:
-            generator.generate(stats, best_images, filename=tmp_name)
+            generator.generate(stats, best_images, filename=tmp_name,
+                               analysis_data=self.get_analysis_manager())
         except Exception as e:
             QMessageBox.critical(parent_widget, "Erreur", f"Impossible de générer l'aperçu : {e}")
             if logo_dst:

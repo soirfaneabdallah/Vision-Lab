@@ -251,6 +251,7 @@ class FishIDApp(QMainWindow):
                 "dataset": self.app_settings.get("research_dataset", ""),
                 "protocol": self.app_settings.get("research_protocol", ""),
             },
+            get_analysis_manager=lambda: self.analysis_manager,
         )
         self.history_handler = HistoryHandler(self.session_history)
         self.settings_handler = SettingsHandler(
