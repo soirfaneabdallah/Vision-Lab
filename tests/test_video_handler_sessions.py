@@ -54,6 +54,7 @@ class VideoHandlerSessionIdentityTests(unittest.TestCase):
             file_reader = Mock()
             handler_stub = SimpleNamespace(
                 session_save_guard=lambda: False,
+                _session_save_allowed=lambda: False,
                 stop_processing=Mock(),
                 video_reader_cam=Mock(),
                 video_reader_file=file_reader,
