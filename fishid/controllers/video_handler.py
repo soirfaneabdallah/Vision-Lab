@@ -319,6 +319,8 @@ class VideoHandler(QObject):
         if not self._session_save_allowed():
             return False
         self.stop_processing()
+        if not self._session_save_allowed():
+            return False
 
         self.current_reader = reader or self.video_reader_cam
 
@@ -349,6 +351,8 @@ class VideoHandler(QObject):
         if not self._session_save_allowed():
             return False
         self.stop_processing()
+        if not self._session_save_allowed():
+            return False
         self.video_reader_cam.pause()
         self.video_reader_file.close()
         self.current_reader = self.video_reader_file
