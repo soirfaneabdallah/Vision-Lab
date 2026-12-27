@@ -457,28 +457,7 @@ QPushButton#subtleButton:hover {
     border-color: $accent;
 }
 
-/* Commandes segmentées des paramètres */
-QPushButton#modeChoice {
-    min-height: 38px;
-    min-width: 112px;
-    padding: 7px 13px;
-    background: $button;
-    color: $muted;
-    border: 1px solid $line;
-    border-radius: 8px;
-    font-weight: 650;
-}
-QPushButton#modeChoice:hover {
-    background: $hover;
-    color: $text;
-    border-color: $accent;
-}
-QPushButton#modeChoice:checked {
-    background: $selection;
-    color: $accent;
-    border: 1px solid $accent;
-    font-weight: 750;
-}
+/* Contrôle de thème dans les paramètres */
 QPushButton#themeToggle {
     min-height: 38px;
     padding: 7px 14px;
