@@ -341,8 +341,9 @@ class Shell(QWidget):
             visible += int(matches)
 
         total = self.table.rowCount()
+        filters_active = bool(needle) or selected_mode != "all"
         self.session_count.setText(
-            f"{visible} / {total} session(s)" if needle else
+            f"{visible} / {total} session(s)" if filters_active else
             f"{total} session(s)"
         )
         self.export_sessions_button.setEnabled(visible > 0)
