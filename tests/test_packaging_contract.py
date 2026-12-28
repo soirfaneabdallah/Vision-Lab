@@ -50,7 +50,7 @@ class PackagingContractTests(unittest.TestCase):
 
     def test_installer_rebuilds_when_cloudflared_is_missing_or_invalid(self):
         script = (ROOT / "build_installer.ps1").read_text(encoding="utf-8")
-        self.assertIn('Join-Path $AppDirectory "tools\\\\cloudflared.exe"', script)
+        self.assertIn('Join-Path $AppDirectory "tools\\cloudflared.exe"', script)
         self.assertIn("$NeedsBuild = $Rebuild -or", script)
         self.assertIn("$PackagedHash -ne $CloudflaredSha256", script)
         self.assertIn("L'installateur ne peut pas être créé.", script)
@@ -138,7 +138,7 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn('$CloudflaredVersion = "2026.12.1"', script)
         self.assertIn('$CloudflaredSha256 = "a2d069c637a199e208a83fc38247ae7cccd128d90d2335ed74f31224cb83db3b"', script)
         self.assertIn("cloudflared-windows-amd64.exe", script)
-        self.assertIn("tools\\\\cloudflared.exe", script)
+        self.assertIn("tools\\cloudflared.exe", script)
         self.assertIn("Fish inference: OK", script)
         self.assertIn("Waste inference: OK", script)
 
