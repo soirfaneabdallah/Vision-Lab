@@ -65,6 +65,25 @@ class RemoteCameraTest(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             tunnel.start("http://127.0.0.1:5001")
 
+    def test_cloudflare_automatically_prepares_missing_binary(self):
+        from fishid.core.cloudflare_tunnel import CloudflareTunnel
+
+        with patch(
+            "fishid.core.cloudflare_tunnel.Path.is_file",
+            return_value=False,
+        ), patch(
+            "fishid.core.cloudflare_tunnel.shutil.which",
+            return_value=None,
+        ), patch.object(
+            CloudflareTunnel,
+            "_download_cloudflared",
+            return_value="C:/Users/test/AppData/Local/Vision Lab/tools/cloudflared.exe",
+        ) as download:
+            executable = CloudflareTunnel.resolve_executable()
+
+        self.assertTrue(executable.endswith("cloudflared.exe"))
+        download.assert_called_once_with()
+
     def test_https_frame_upload(self):
         os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
         server = RemoteCameraServer(host="127.0.0.1", port=5761, https_port=5762)
