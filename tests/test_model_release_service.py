@@ -96,6 +96,46 @@ class PublishedModelReleaseTests(unittest.TestCase):
             self.assertTrue((installed / "waste.onnx").is_file())
             self.assertTrue((installed / "visionlab_model.json").is_file())
 
+    def test_fish_release_requires_labels_from_the_same_version(self):
+        model = {
+            "pipeline": "fish",
+            "version": "3.0.0",
+            "components": {
+                "dinov2": "backbone.onnx",
+                "fish": "classifier.onnx",
+            },
+            "files": [],
+        }
+        with self.assertRaises(ModelReleaseError):
+            _validate_manifest_model(model, {"tag_name": "v3", "assets": []})
+
+    def test_download_rejects_untrusted_redirect_target(self):
+        data = b"verified-model"
+
+        class _RedirectedResponse(_Response):
+            def geturl(self):
+                return "https://attacker.example/collect"
+
+        model = {
+            "pipeline": "waste",
+            "version": "3.0.0",
+            "components": {"waste_direct": "waste.onnx"},
+            "files": [{
+                "filename": "waste.onnx",
+                "url": "https://github.com/owner/repo/releases/download/v3/waste.onnx",
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "size_bytes": len(data),
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp, patch(
+            "urllib.request.urlopen", return_value=_RedirectedResponse(data)
+        ):
+            with self.assertRaises(ModelReleaseError):
+                download_model_version(model, tmp)
+            self.assertFalse(
+                (Path(tmp) / "versions" / "waste" / "3.0.0").exists()
+            )
+
     def test_hash_mismatch_does_not_leave_an_installed_version(self):
         data = b"bad-model"
         model = {
