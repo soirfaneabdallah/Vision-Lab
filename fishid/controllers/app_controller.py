@@ -19,6 +19,7 @@ from PySide6.QtCore import QSettings
 DEFAULT_SETTINGS = {
     "mode": "fish",
     "frame_interval": 10,
+    "event_gap_frames": 5,
     "review_each_prediction": False,
     "conf_threshold": 0.4,
     "anomaly_threshold": 0.9,
