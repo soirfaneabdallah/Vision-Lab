@@ -14,11 +14,11 @@ import re
 from pathlib import Path
 
 ALLOWED_COMPONENTS = {
-    "fish": {"dinov2", "fish", "anomaly", "yolo"},
-    "waste": {"waste_direct", "yolo"},
+    "fish": {"dinov2", "fish", "fish_labels", "anomaly"},
+    "waste": {"waste_direct"},
 }
 REQUIRED_COMPONENTS = {
-    "fish": {"dinov2", "fish"},
+    "fish": {"dinov2", "fish", "fish_labels"},
     "waste": {"waste_direct"},
 }
 
