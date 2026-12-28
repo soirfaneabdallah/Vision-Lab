@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
-    QRadioButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout,
+    QRadioButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from fishid.core.dataset_sharing import (
@@ -55,7 +55,6 @@ class DatasetShareDialog(QDialog):
         self.tabs = QTabWidget()
         root.addWidget(self.tabs, 1)
         files_tab = QWidget()
-        from PySide6.QtWidgets import QWidget
         files_layout = QVBoxLayout(files_tab)
         toolbar = QHBoxLayout()
         self.search = QLineEdit()
