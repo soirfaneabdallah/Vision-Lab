@@ -338,11 +338,14 @@ class FishIDApp(QMainWindow):
             return
         self._model_update_worker = _ModelUpdateCheckWorker(self)
         self._model_update_worker.completed.connect(self._on_published_model_updates_checked)
+        self._model_update_worker.finished.connect(self._on_model_update_worker_finished)
         self._model_update_worker.finished.connect(self._model_update_worker.deleteLater)
         self._model_update_worker.start()
 
-    def _on_published_model_updates_checked(self, payload):
+    def _on_model_update_worker_finished(self):
         self._model_update_worker = None
+
+    def _on_published_model_updates_checked(self, payload):
         if not isinstance(payload, dict) or not payload.get("success"):
             logger.info(
                 "Vérification des modèles publiés ignorée : %s",
@@ -1958,6 +1961,18 @@ class FishIDApp(QMainWindow):
         if reply != QMessageBox.StandardButton.Yes:
             event.ignore()
             return
+
+        update_worker = getattr(self, "_model_update_worker", None)
+        if update_worker is not None and update_worker.isRunning():
+            if not update_worker.wait(16000):
+                QMessageBox.warning(
+                    self,
+                    "Vérification des modèles",
+                    "La vérification des publications GitHub est toujours en cours. "
+                    "Attendez sa fin avant de quitter.",
+                )
+                event.ignore()
+                return
 
         if hasattr(self, "settings_handler") and not self.settings_handler.shutdown():
             QMessageBox.warning(
