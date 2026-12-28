@@ -79,7 +79,7 @@ function New-VisionLabArtwork {
 
             $titleFont = [System.Drawing.Font]::new(
                 'Segoe UI', [single]($Width * 0.052),
-                [System.Drawing.FontStyle]::Semibold,
+                [System.Drawing.FontStyle]::Bold,
                 [System.Drawing.GraphicsUnit]::Pixel
             )
             $subtitleFont = [System.Drawing.Font]::new(
