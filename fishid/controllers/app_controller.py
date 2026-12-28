@@ -102,9 +102,9 @@ def _is_safe_legacy_data_path(path_value: object) -> bool:
 def _migrate_legacy_installed_settings(target: QSettings) -> None:
     """Migre les préférences des versions installées sans importer le dossier dev.
 
-    Les chemins de stockage ne sont repris que s'ils se trouvent déjà dans
-    %LOCALAPPDATA%\\Vision Lab. Un ancien chemin relatif (par ex. ./output) ou
-    un chemin du dépôt de développement est volontairement ignoré.
+    Les chemins AppData et les emplacements externes existants avec marqueurs
+    Vision Lab sont conservés. Les chemins relatifs et ceux du dépôt source
+    sont volontairement ignorés.
     """
     if target.value(MIGRATION_KEY, False, type=bool):
         return
