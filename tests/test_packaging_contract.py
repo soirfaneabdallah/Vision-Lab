@@ -12,7 +12,10 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn('contents_directory="."', spec)
         self.assertIn('"dinov2_backbone.onnx.data"', spec)
         self.assertIn("DINO_DATA_SHA256", spec)
-        self.assertIn('collect_tree("assets") + collect_tree("models") + collect_tree("docs")', spec)
+        self.assertIn('collect_tree("assets") + collect_model_assets() + collect_tree("docs")', spec)
+        self.assertIn("BUNDLED_MODEL_FILES", spec)
+        self.assertIn('"classifier_waste_direct.json"', spec)
+        self.assertNotIn('collect_tree("models")', spec)
         self.assertNotIn('collect_tree("output")', spec)
         self.assertNotIn('collect_tree("history")', spec)
         self.assertNotIn('collect_tree("projects")', spec)
@@ -37,6 +40,9 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn('PROFILE_APPLICATION = "Vision Lab"', controller)
         self.assertIn('DEVELOPMENT_ORGANIZATION = "VisionLabDevelopment"', controller)
         self.assertIn('"theme": "dark"', controller)
+        self.assertIn('"mode": "fish"', controller)
+        self.assertIn('"conf_threshold": 0.4', controller)
+        self.assertIn('"report_author": "Vision Lab"', controller)
         self.assertIn('"event_gap_frames": 5', controller)
         self.assertIn('"output_dir": ""', controller)
         self.assertIn('"project_library_dir": ""', controller)
@@ -61,6 +67,9 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn("Remove-Item -Recurse -Force $Directory", script)
         self.assertIn("SmokeProfileDirectory", script)
         self.assertIn("Remove-Item -Recurse -Force $SmokeModelsDirectory, $SmokeProfileDirectory", script)
+        self.assertIn("$UnexpectedModelEntries", script)
+        self.assertIn("$ForbiddenRuntimeDirectories", script)
+        self.assertIn("$ForbiddenRuntimeFiles", script)
         self.assertNotIn('Join-Path $Root "output"', script)
         self.assertNotIn('Join-Path $Root "history"', script)
 
@@ -75,14 +84,23 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn("prepare_installer_assets.ps1", build)
         self.assertIn("Toujours régénérer les bitmaps", build)
 
-    def test_splash_screen_uses_a_minimal_professional_layout(self):
+    def test_splash_screen_uses_compact_animated_layout_and_charter_priority(self):
         splash = (ROOT / "fishid" / "ui" / "splash_screen.py").read_text(encoding="utf-8")
+        self.assertIn("WIDTH = 560", splash)
+        self.assertIn("HEIGHT = 360", splash)
         self.assertIn("assets/logos/icon.png", splash)
         self.assertIn("POISSONS RÉCIFAUX", splash)
         self.assertIn("DÉCHETS MÉNAGERS", splash)
-        self.assertNotIn("QConicalGradient", splash)
-        self.assertNotIn("QRadialGradient", splash)
-        self.assertNotIn("drawEllipse", splash)
+        self.assertIn("QConicalGradient", splash)
+        self.assertIn("QRadialGradient", splash)
+        self.assertIn("drawEllipse", splash)
+        self.assertIn('"Charter"', splash)
+        self.assertIn("self._display_font_family = _resolve_display_font()", splash)
+
+    def test_startup_does_not_write_a_fake_event_history_entry(self):
+        main_window = (ROOT / "fishid" / "main_window.py").read_text(encoding="utf-8")
+        self.assertNotIn("Journal d'événements initialisé", main_window)
+        self.assertIn('"Projet activé"', main_window)
 
     def test_root_build_script_runs_exe_then_installer(self):
         script = (ROOT / "build.ps1").read_text(encoding="utf-8")
