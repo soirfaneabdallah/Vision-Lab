@@ -3,7 +3,7 @@ import ssl
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import urllib.request
 
 import cv2
@@ -21,6 +21,30 @@ class RemoteCameraTest(unittest.TestCase):
             CameraHandler._hide_ngrok_console()
 
         self.assertFalse(pyngrok_process._has_console())
+
+    def test_ngrok_subprocess_proxy_forces_hidden_windows_creation(self):
+        from types import SimpleNamespace
+        from fishid.controllers.camera_handler import _HiddenSubprocessProxy
+
+        startup_info = SimpleNamespace(dwFlags=0, wShowWindow=0)
+        popen = Mock(return_value="process")
+        subprocess_module = SimpleNamespace(
+            CREATE_NO_WINDOW=0x08000000,
+            STARTF_USESHOWWINDOW=1,
+            SW_HIDE=0,
+            STARTUPINFO=Mock(return_value=startup_info),
+            Popen=popen,
+        )
+        proxy = _HiddenSubprocessProxy(subprocess_module)
+
+        with patch("fishid.controllers.camera_handler.os.name", "nt"):
+            result = proxy.Popen(["ngrok", "http", "5001"], creationflags=0)
+
+        self.assertEqual(result, "process")
+        kwargs = popen.call_args.kwargs
+        self.assertEqual(kwargs["creationflags"], 0x08000000)
+        self.assertEqual(kwargs["startupinfo"].dwFlags, 1)
+        self.assertEqual(kwargs["startupinfo"].wShowWindow, 0)
 
     def test_https_frame_upload(self):
         os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
