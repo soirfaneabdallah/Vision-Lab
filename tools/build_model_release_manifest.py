@@ -3,7 +3,8 @@
 Example:
 python tools/build_model_release_manifest.py --pipeline fish --version 2.0.0 \
   --directory path/to/export --component dinov2=dinov2_backbone.onnx \
-  --component fish=classifier_fish.onnx --ram-gb 8 --disk-gb 2 --vram-gb 4
+  --component fish=classifier_fish.onnx \
+  --component fish_labels=classifier_fish.names --ram-gb 8 --disk-gb 2 --vram-gb 4
 """
 from __future__ import annotations
 
