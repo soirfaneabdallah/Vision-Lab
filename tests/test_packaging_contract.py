@@ -12,7 +12,9 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn('contents_directory="."', spec)
         self.assertIn('"dinov2_backbone.onnx.data"', spec)
         self.assertIn("DINO_DATA_SHA256", spec)
-        self.assertIn('"sklearn", "pyngrok"', spec)
+        self.assertIn('for package in ("onnxruntime", "supervision", "trackers", "sklearn")', spec)
+        self.assertIn('CLOUDFLARED = os.path.join(ROOT, "tools", "cloudflared.exe")', spec)
+        self.assertIn('binaries: list[tuple[str, str]] = [(CLOUDFLARED, "tools")]', spec)
         self.assertIn('collect_tree("assets") + collect_model_assets() + collect_tree("docs")', spec)
         self.assertIn("BUNDLED_MODEL_FILES", spec)
         self.assertIn("EXCLUDED_RUNTIME_DIRS", spec)
@@ -45,6 +47,13 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn("RegDeleteKeyIncludingSubkeys(HKCU, 'Software\\VisionLab\\Vision Lab')", installer)
         self.assertNotIn("DownloadTemporaryFile", installer)
         self.assertNotIn("DinoDataURL", installer)
+
+    def test_installer_rebuilds_when_cloudflared_is_missing_or_invalid(self):
+        script = (ROOT / "build_installer.ps1").read_text(encoding="utf-8")
+        self.assertIn('Join-Path $AppDirectory "tools\\\\cloudflared.exe"', script)
+        self.assertIn("$NeedsBuild = $Rebuild -or", script)
+        self.assertIn("$PackagedHash -ne $CloudflaredSha256", script)
+        self.assertIn("L'installateur ne peut pas être créé.", script)
 
     def test_runtime_settings_use_clean_defaults_for_a_new_installed_profile(self):
         controller = (ROOT / "fishid" / "controllers" / "app_controller.py").read_text(encoding="utf-8")
@@ -126,7 +135,10 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn("88342528", script)
         self.assertIn("Get-FileHash -Algorithm SHA256", script)
         self.assertIn("VisionLab.exe", script)
-        self.assertIn('"pyngrok.process", "pyngrok.ngrok", "pyngrok.conf"', script)
+        self.assertIn('$CloudflaredVersion = "2026.12.1"', script)
+        self.assertIn('$CloudflaredSha256 = "a2d069c637a199e208a83fc38247ae7cccd128d90d2335ed74f31224cb83db3b"', script)
+        self.assertIn("cloudflared-windows-amd64.exe", script)
+        self.assertIn("tools\\\\cloudflared.exe", script)
         self.assertIn("Fish inference: OK", script)
         self.assertIn("Waste inference: OK", script)
 
