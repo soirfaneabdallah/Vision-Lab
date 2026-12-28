@@ -123,6 +123,7 @@ class ModelVersionStore:
                         "name": str(manifest.get("name") or directory.name),
                         "description": str(manifest.get("description") or ""),
                         "components": components,
+                        "requirements": manifest.get("requirements", {}),
                         "installed": not missing,
                         "missing_files": missing,
                         "directory": str(directory),
@@ -228,7 +229,16 @@ def assess_hardware_compatibility(requirements: dict[str, Any] | None, hardware:
     compare("RAM", requirements.get("ram_gb"), memory.get("available_gb"), "Go")
     compare("Espace disque", requirements.get("disk_gb"), disk.get("free_gb"), "Go")
     devices = gpu.get("devices", [])
-    available_vram = max((float(item.get("total_vram_gb", 0) or 0) for item in devices if isinstance(item, dict)), default=None) if isinstance(devices, list) else None
+    vram_values = []
+    if isinstance(devices, list):
+        for item in devices:
+            if not isinstance(item, dict):
+                continue
+            try:
+                vram_values.append(float(item.get("total_vram_gb", 0) or 0))
+            except (TypeError, ValueError):
+                continue
+    available_vram = max(vram_values) if vram_values else None
     compare("VRAM", requirements.get("vram_gb"), available_vram, "Go")
     if requirements.get("gpu") is True and not devices:
         warnings.append("Le modèle recommande un GPU, mais aucun GPU compatible n'a été détecté.")
