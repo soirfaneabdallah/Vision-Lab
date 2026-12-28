@@ -212,7 +212,7 @@ class DatasetShareDialog(QDialog):
         total = sum(item["size"] for item in self.entries if item["path"] in selected)
         self.summary.setText(
             f"{len(selected)} fichier(s) sélectionné(s) / {len(self.entries)} · "
-            f"{self._format_size(total)} avant compression · annotations humaines conservées"
+            f"{self._format_size(total)} avant compression · annotations humaines : {'incluses' if 'annotations.json' in selected else 'exclues'}"
         )
 
     def _make_archive(self, destination: str) -> dict:
