@@ -223,7 +223,6 @@ try {
     if ($Report -notmatch "Fish inference: OK" -or $Report -notmatch "Waste inference: OK") {
         throw "Le rapport ne confirme pas les inférences des deux pipelines. $Report"
     }
-    Copy-Item -Force $VerificationPath (Join-Path $AppDirectory "build-verification.txt")
     Write-Host "Smoke test de l'exécutable : OK" -ForegroundColor Green
 } finally {
     Remove-Item Env:\VISIONLAB_VERIFICATION_PATH -ErrorAction SilentlyContinue
