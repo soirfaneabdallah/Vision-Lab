@@ -220,6 +220,15 @@ class DatasetStudioDialog(QDialog):
         warning.setObjectName("muted")
         consent_layout.addWidget(warning)
         construction_layout.addWidget(consent_group)
+        construction_hint = QLabel(
+            "Important : les résultats de l'Active Learning sont des suggestions, pas des annotations humaines. "
+            "Pour construire le dataset, revoyez les images dans le lecteur, enregistrez les corrections, "
+            "puis revenez dans cet atelier."
+        )
+        construction_hint.setWordWrap(True)
+        construction_hint.setObjectName("muted")
+        construction_hint.setStyleSheet("padding:10px;border-radius:6px;background:rgba(120,130,145,0.08);")
+        construction_layout.addWidget(construction_hint)
         construction_layout.addStretch(1)
         construction_scroll = QScrollArea()
         construction_scroll.setWidgetResizable(True)
@@ -247,8 +256,9 @@ class DatasetStudioDialog(QDialog):
         active_group = QGroupBox("Active Learning — revue des images incertaines")
         active_layout = QVBoxLayout(active_group)
         active_intro = QLabel(
-            "Évaluez un dossier d'images non annotées avec le classifieur chargé, "
-            "puis priorisez les exemples à corriger dans le lecteur."
+            "Évaluez les images avec le modèle, puis sélectionnez un candidat à revoir. "
+            "Le bouton de revue ferme cet atelier et ouvre l'image dans le lecteur. "
+            "Enregistrez-y la correction, puis rouvrez l'atelier pour construire le dataset."
         )
         active_intro.setWordWrap(True)
         active_layout.addWidget(active_intro)
@@ -266,7 +276,7 @@ class DatasetStudioDialog(QDialog):
         self.export_review_button.setEnabled(False)
         self.export_review_button.clicked.connect(self._export_active_learning_queue)
         active_actions.addWidget(self.export_review_button, 0, 1)
-        self.open_review_image_button = QPushButton("Annoter l'image sélectionnée")
+        self.open_review_image_button = QPushButton("Revoir / annoter l'image sélectionnée")
         self.open_review_image_button.setEnabled(False)
         self.open_review_image_button.clicked.connect(self._open_selected_review_image)
         active_actions.addWidget(self.open_review_image_button, 1, 0, 1, 2)
