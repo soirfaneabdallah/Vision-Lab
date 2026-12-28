@@ -15,15 +15,21 @@ DINO_DATA_FILENAME = "dinov2_backbone.onnx.data"
 DINO_DATA_SIZE = 88342528
 DINO_DATA_SHA256 = "be262910b67687076ec54b9d21c08d4dd3a96a62478eeecc6c68082ce07611cc"
 
-REQUIRED = [
+# Liste blanche stricte : uniquement les poids et métadonnées de modèles
+# livrés par Vision Lab. Aucun modèle entraîné localement, checkpoint,
+# historique ou artefact utilisateur ne doit entrer dans l'exécutable.
+BUNDLED_MODEL_FILES = [
     "dinov2_backbone.onnx",
     DINO_DATA_FILENAME,
     "classifier_fish.onnx",
     "classifier_fish.names",
     "classifier_waste_direct.onnx",
+    "classifier_waste_direct.json",
     "model_det_fish.pkl",
     "registry.json",
 ]
+REQUIRED = BUNDLED_MODEL_FILES
+
 missing = [
     name for name in REQUIRED
     if not os.path.isfile(os.path.join(MODELS_DIR, name))
@@ -69,7 +75,15 @@ def collect_tree(folder: str) -> list[tuple[str, str]]:
     return collected
 
 
-datas = collect_tree("assets") + collect_tree("models") + collect_tree("docs")
+def collect_model_assets() -> list[tuple[str, str]]:
+    """Collecte exclusivement la liste blanche des ressources de modèles."""
+    return [
+        (os.path.join(MODELS_DIR, filename), "models")
+        for filename in BUNDLED_MODEL_FILES
+    ]
+
+
+datas = collect_tree("assets") + collect_model_assets() + collect_tree("docs")
 binaries: list[tuple[str, str]] = []
 hiddenimports = [
     "PySide6.QtSvg",
