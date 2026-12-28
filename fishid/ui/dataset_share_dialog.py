@@ -1,192 +1,325 @@
-"""Review and filter every file before preparing a public or confidential share."""
+"""File-by-file review and real transfer dialog for Vision Lab datasets."""
 from __future__ import annotations
 
+import os
+import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QListWidget,
-    QListWidgetItem, QMessageBox, QPushButton, QRadioButton, QVBoxLayout,
+    QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout, QGroupBox,
+    QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPushButton,
+    QRadioButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout,
 )
 
-from fishid.core.dataset_sharing import list_shareable_files, create_selected_share_archive
+from fishid.core.dataset_sharing import (
+    create_selected_share_archive, list_shareable_files,
+    publish_dataset_github_release, send_dataset_email,
+)
 
 
 class DatasetShareDialog(QDialog):
-    """Explicit file-level sharing review; never modifies the source archive."""
+    """Explicitly review each file, then save, publish, or email a filtered ZIP."""
 
     def __init__(self, parent, source_archive: str):
         super().__init__(parent)
         self.source_archive = str(source_archive)
-        self.setWindowTitle("Contrôle des données à partager — Vision Lab")
-        self.resize(760, 650)
-        self.setMinimumSize(640, 500)
+        self.setWindowTitle("Partage sécurisé d'un dataset — Vision Lab")
+        self.resize(980, 760)
+        self.setMinimumSize(820, 640)
         self.entries = list_shareable_files(self.source_archive)
+        self._temp_archive = None
 
-        layout = QVBoxLayout(self)
-        title = QLabel("Vérifier et sélectionner les données")
-        title.setStyleSheet("font-size:20px;font-weight:700;")
-        layout.addWidget(title)
+        root = QVBoxLayout(self)
+        title = QLabel("Préparer le partage du dataset")
+        title.setObjectName("heading")
+        title.setStyleSheet("font-size:22px;font-weight:700;")
+        root.addWidget(title)
         intro = QLabel(
-            "Décochez chaque fichier que vous ne souhaitez pas transmettre. "
-            "Les fichiers exclus resteront intacts dans votre dataset local. "
-            "Le paquet partagé sera une nouvelle archive indépendante."
+            "Vérifiez les fichiers un par un, choisissez une destination, puis confirmez le transfert. "
+            "Le dataset source ne sera jamais modifié."
         )
         intro.setWordWrap(True)
-        layout.addWidget(intro)
-
-        toolbar = QHBoxLayout()
-        self.select_all = QPushButton("Tout sélectionner")
-        self.select_all.clicked.connect(lambda: self._set_all(True))
-        toolbar.addWidget(self.select_all)
-        self.select_none = QPushButton("Tout désélectionner")
-        self.select_none.clicked.connect(lambda: self._set_all(False))
-        toolbar.addWidget(self.select_none)
-        toolbar.addStretch()
-        layout.addLayout(toolbar)
-
-        self.file_list = QListWidget()
-        for entry in self.entries:
-            size_mb = entry["size"] / (1024 * 1024)
-            label = f'{entry["path"]}  ·  {size_mb:.2f} Mo  ·  {entry["category"]}'
-            item = QListWidgetItem(label)
-            item.setData(Qt.UserRole, entry["path"])
-            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-            item.setCheckState(
-                Qt.Checked if entry["selected_by_default"] else Qt.Unchecked
-            )
-            self.file_list.addItem(item)
-        layout.addWidget(self.file_list, 1)
-
-        self.predictions = QCheckBox(
-            "Inclure les prédictions originales du modèle (annotations.json)"
-        )
-        self.predictions.setChecked(False)
-        self.predictions.setToolTip(
-            "Décochez cette option pour ne pas transmettre les sorties brutes du modèle."
-        )
-        layout.addWidget(self.predictions)
-
-        self.metadata = QCheckBox(
-            "Inclure le nom du projet et les métadonnées de recherche"
-        )
-        self.metadata.setChecked(True)
-        layout.addWidget(self.metadata)
-
-        destination_label = QLabel("Destination prévue")
-        destination_label.setStyleSheet("font-weight:700;")
-        layout.addWidget(destination_label)
-        destination_row = QHBoxLayout()
-        self.github = QRadioButton("GitHub — partage public")
-        self.email = QRadioButton("E-mail — transmission confidentielle")
-        self.github.setChecked(True)
-        destination_row.addWidget(self.github)
-        destination_row.addWidget(self.email)
-        layout.addLayout(destination_row)
+        intro.setObjectName("muted")
+        root.addWidget(intro)
 
         privacy = QLabel(
-            "Attention : GitHub public rendra les fichiers accessibles publiquement. "
-            "Pour les données confidentielles, choisissez e-mail et vérifiez le destinataire "
-            "ainsi que la protection de l'archive. Aucun transfert n'est déclenché ici."
+            "Confidentialité : les annotations humaines sont conservées pour garantir l'utilité scientifique. "
+            "Les prédictions du modèle et les métadonnées de recherche peuvent être retirées. "
+            "Les fichiers non cochés ne seront pas inclus."
         )
         privacy.setWordWrap(True)
-        privacy.setStyleSheet("color:#C58A2A;")
-        layout.addWidget(privacy)
+        privacy.setStyleSheet("padding:10px;border-radius:6px;background:rgba(190,140,40,0.12);")
+        root.addWidget(privacy)
 
-        self.summary = QLabel("")
-        layout.addWidget(self.summary)
-        self.file_list.itemChanged.connect(self._refresh_summary)
+        self.tabs = QTabWidget()
+        root.addWidget(self.tabs, 1)
+        files_tab = QWidget()
+        from PySide6.QtWidgets import QWidget
+        files_layout = QVBoxLayout(files_tab)
+        toolbar = QHBoxLayout()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Rechercher un fichier…")
+        self.search.textChanged.connect(self._filter_rows)
+        toolbar.addWidget(self.search, 1)
+        self.category = QComboBox()
+        self.category.addItems(["Toutes les catégories", "Images", "Annotations", "Documentation", "Autres fichiers"])
+        self.category.currentTextChanged.connect(self._filter_rows)
+        toolbar.addWidget(self.category)
+        self.select_all = QPushButton("Tout cocher")
+        self.select_all.clicked.connect(lambda: self._set_all(True))
+        toolbar.addWidget(self.select_all)
+        self.select_none = QPushButton("Tout décocher")
+        self.select_none.clicked.connect(lambda: self._set_all(False))
+        toolbar.addWidget(self.select_none)
+        files_layout.addLayout(toolbar)
+
+        self.file_table = QTableWidget(0, 4)
+        self.file_table.setHorizontalHeaderLabels(["Inclure", "Fichier", "Catégorie", "Taille"])
+        self.file_table.verticalHeader().hide()
+        self.file_table.setAlternatingRowColors(True)
+        self.file_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.file_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.file_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        self.file_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.file_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.file_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        for entry in self.entries:
+            row = self.file_table.rowCount()
+            self.file_table.insertRow(row)
+            check = QTableWidgetItem()
+            check.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+            check.setCheckState(Qt.CheckState.Checked if entry["selected_by_default"] else Qt.CheckState.Unchecked)
+            check.setData(Qt.ItemDataRole.UserRole, entry["path"])
+            self.file_table.setItem(row, 0, check)
+            name = QTableWidgetItem(entry["path"])
+            name.setToolTip(entry["path"])
+            self.file_table.setItem(row, 1, name)
+            self.file_table.setItem(row, 2, QTableWidgetItem(entry["category"]))
+            self.file_table.setItem(row, 3, QTableWidgetItem(self._format_size(entry["size"])))
+        self.file_table.itemChanged.connect(self._refresh_summary)
+        files_layout.addWidget(self.file_table, 1)
+
+        options = QGroupBox("Options de confidentialité — communes à GitHub et à l'e-mail")
+        options_layout = QVBoxLayout(options)
+        self.predictions = QCheckBox("Inclure les prédictions originales du modèle")
+        self.predictions.setChecked(False)
+        self.predictions.setToolTip("Désactivé : le champ model_prediction est retiré des annotations.")
+        self.metadata = QCheckBox("Inclure le nom du projet et les métadonnées de recherche")
+        self.metadata.setChecked(False)
+        options_layout.addWidget(self.predictions)
+        options_layout.addWidget(self.metadata)
+        files_layout.addWidget(options)
+        self.tabs.addTab(files_tab, "1. Fichiers")
+
+        github_tab = QWidget()
+        github_form = QFormLayout(github_tab)
+        self.github_repo = QLineEdit()
+        self.github_repo.setPlaceholderText("proprietaire/nom-du-depot")
+        self.github_tag = QLineEdit("dataset-v1.0")
+        self.github_name = QLineEdit()
+        self.github_name.setPlaceholderText("Nom affiché de la release (facultatif)")
+        github_form.addRow("Dépôt GitHub", self.github_repo)
+        github_form.addRow("Tag de release", self.github_tag)
+        github_form.addRow("Nom de la release", self.github_name)
+        token_ready = bool(os.environ.get("VISION_LAB_GITHUB_TOKEN"))
+        self.github_status = QLabel(
+            "Jeton détecté : VISION_LAB_GITHUB_TOKEN est configuré."
+            if token_ready else
+            "Jeton manquant : configurez VISION_LAB_GITHUB_TOKEN dans l'environnement Windows."
+        )
+        self.github_status.setWordWrap(True)
+        github_form.addRow("Configuration", self.github_status)
+        note = QLabel(
+            "Le ZIP sera publié comme fichier joint à une GitHub Release (pas dans l'historique Git). "
+            "La visibilité suit celle du dépôt : une release d'un dépôt public est téléchargeable publiquement."
+        )
+        note.setWordWrap(True)
+        github_form.addRow(note)
+        self.tabs.addTab(github_tab, "2. GitHub")
+
+        email_tab = QWidget()
+        email_form = QFormLayout(email_tab)
+        self.recipient = QLineEdit()
+        self.recipient.setPlaceholderText("destinataire@exemple.org")
+        self.email_subject = QLineEdit("Dataset Vision Lab")
+        email_form.addRow("Adresse du destinataire", self.recipient)
+        email_form.addRow("Objet", self.email_subject)
+        smtp_ready = all(os.environ.get(key) for key in (
+            "VISION_LAB_SMTP_HOST", "VISION_LAB_SMTP_USER", "VISION_LAB_SMTP_PASSWORD"
+        ))
+        self.email_status = QLabel(
+            "Configuration SMTP détectée." if smtp_ready else
+            "Configuration SMTP incomplète. Définissez VISION_LAB_SMTP_HOST, "
+            "VISION_LAB_SMTP_PORT, VISION_LAB_SMTP_USER, VISION_LAB_SMTP_PASSWORD "
+            "et éventuellement VISION_LAB_SMTP_FROM."
+        )
+        self.email_status.setWordWrap(True)
+        email_form.addRow("Configuration", self.email_status)
+        self.tabs.addTab(email_tab, "3. E-mail")
+
+        self.summary = QLabel()
+        self.summary.setObjectName("muted")
+        root.addWidget(self.summary)
+        footer = QHBoxLayout()
+        self.save_button = QPushButton("Enregistrer le ZIP filtré…")
+        self.save_button.clicked.connect(self._save_archive)
+        footer.addWidget(self.save_button)
+        footer.addStretch(1)
+        self.transfer_button = QPushButton("Transférer maintenant")
+        self.transfer_button.setObjectName("primary")
+        self.transfer_button.clicked.connect(self._transfer)
+        footer.addWidget(self.transfer_button)
+        close = QPushButton("Fermer")
+        close.clicked.connect(self.reject)
+        footer.addWidget(close)
+        root.addLayout(footer)
         self._refresh_summary()
 
-        actions = QHBoxLayout()
-        prepare = QPushButton("Préparer l'archive sélectionnée…")
-        prepare.setObjectName("primary")
-        prepare.clicked.connect(self._prepare)
-        actions.addWidget(prepare)
-        close = QPushButton("Annuler")
-        close.clicked.connect(self.reject)
-        actions.addWidget(close)
-        layout.addLayout(actions)
+    @staticmethod
+    def _format_size(size: int) -> str:
+        return f"{size / 1048576:.2f} Mio" if size >= 1048576 else f"{size / 1024:.1f} Kio"
+
+    def _selected_paths(self) -> list[str]:
+        paths = []
+        for row in range(self.file_table.rowCount()):
+            item = self.file_table.item(row, 0)
+            if item.checkState() == Qt.CheckState.Checked:
+                paths.append(str(item.data(Qt.ItemDataRole.UserRole)))
+        return paths
 
     def _set_all(self, checked: bool):
-        for index in range(self.file_list.count()):
-            self.file_list.item(index).setCheckState(
-                Qt.Checked if checked else Qt.Unchecked
+        self.file_table.blockSignals(True)
+        for row in range(self.file_table.rowCount()):
+            self.file_table.item(row, 0).setCheckState(
+                Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
             )
+        self.file_table.blockSignals(False)
         self._refresh_summary()
 
-    def _selected_paths(self):
-        return [
-            self.file_list.item(index).data(Qt.UserRole)
-            for index in range(self.file_list.count())
-            if self.file_list.item(index).checkState() == Qt.Checked
-        ]
+    def _filter_rows(self, *_):
+        query = self.search.text().strip().casefold()
+        category = self.category.currentText()
+        for row in range(self.file_table.rowCount()):
+            path = self.file_table.item(row, 1).text().casefold()
+            row_category = self.file_table.item(row, 2).text()
+            visible = (not query or query in path) and (
+                category == "Toutes les catégories" or category == row_category
+            )
+            self.file_table.setRowHidden(row, not visible)
 
     def _refresh_summary(self, *_):
-        selected = self._selected_paths()
-        total = sum(
-            item["size"] for item in self.entries if item["path"] in selected
-        )
+        selected = set(self._selected_paths())
+        total = sum(item["size"] for item in self.entries if item["path"] in selected)
         self.summary.setText(
-            f"{len(selected)} fichier(s) sélectionné(s) sur {len(self.entries)} "
-            f"· {total / (1024 * 1024):.2f} Mo avant compression"
+            f"{len(selected)} fichier(s) sélectionné(s) / {len(self.entries)} · "
+            f"{self._format_size(total)} avant compression · annotations humaines conservées"
         )
 
-    def _prepare(self):
+    def _make_archive(self, destination: str) -> dict:
         selected = self._selected_paths()
         if not selected:
-            QMessageBox.warning(
-                self, "Sélection vide",
-                "Sélectionnez au moins un fichier avant de continuer.",
-            )
-            return
-        if self.github.isChecked():
-            warning = (
-                "Vous préparez un paquet destiné à un dépôt GitHub public. "
-                "Tout fichier inclus pourra être consulté et téléchargé publiquement. "
-                "Confirmez-vous avoir vérifié chaque fichier ?"
-            )
-        else:
-            warning = (
-                "Vous préparez un paquet destiné à un envoi confidentiel par e-mail. "
-                "Vérifiez le destinataire et protégez l'archive avant son envoi. "
-                "Confirmez-vous avoir vérifié chaque fichier ?"
-            )
-        if QMessageBox.question(
-            self, "Confirmation de partage", warning,
-            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
-        ) != QMessageBox.Yes:
-            return
+            raise ValueError("Cochez au moins un fichier à partager.")
+        return create_selected_share_archive(
+            self.source_archive, destination, selected,
+            include_model_predictions=self.predictions.isChecked(),
+            include_research_metadata=self.metadata.isChecked(),
+        )
 
-        default_name = Path(self.source_archive).stem + (
-            "_public_selection.zip" if self.github.isChecked()
-            else "_confidential_selection.zip"
+    def _save_archive(self):
+        default = Path(self.source_archive).stem + "_share_filtered.zip"
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Enregistrer le paquet filtré", default, "Archive ZIP (*.zip)"
         )
-        destination, _ = QFileDialog.getSaveFileName(
-            self, "Enregistrer le paquet filtré", default_name, "Archive ZIP (*.zip)"
-        )
-        if not destination:
+        if not path:
             return
-        if not destination.lower().endswith(".zip"):
-            destination += ".zip"
+        if not path.lower().endswith(".zip"):
+            path += ".zip"
         try:
-            manifest = create_selected_share_archive(
-                self.source_archive,
-                destination,
-                selected,
-                include_model_predictions=self.predictions.isChecked(),
-                include_research_metadata=self.metadata.isChecked(),
-            )
+            result = self._make_archive(path)
         except (OSError, ValueError, RuntimeError) as exc:
             QMessageBox.critical(self, "Préparation impossible", str(exc))
             return
-        target = "GitHub public" if self.github.isChecked() else "e-mail confidentiel"
         QMessageBox.information(
-            self, "Paquet filtré prêt",
-            f"Archive préparée pour : {target}\n"
-            f"Fichiers inclus : {len(manifest['shared_files'])}\n"
-            f"Archive : {destination}\n\n"
-            "Aucun transfert n'a été effectué. Vous pouvez encore vérifier le contenu "
-            "de cette archive avant de la publier ou de l'envoyer.",
+            self, "Archive créée",
+            f"Paquet filtré enregistré :\n{path}\n"
+            f"{len(result['shared_files'])} fichier(s) inclus. Aucun transfert effectué.",
         )
-        self.accept()
+
+    def _transfer(self):
+        selected = self._selected_paths()
+        if not selected:
+            QMessageBox.warning(self, "Sélection vide", "Cochez au moins un fichier.")
+            return
+        github = self.tabs.currentIndex() == 1
+        if github:
+            repo, tag = self.github_repo.text().strip(), self.github_tag.text().strip()
+            if not repo or not tag:
+                QMessageBox.warning(self, "Informations manquantes", "Indiquez le dépôt et le tag GitHub.")
+                return
+            token = os.environ.get("VISION_LAB_GITHUB_TOKEN", "")
+            if not token:
+                QMessageBox.warning(self, "Jeton absent", "Configurez VISION_LAB_GITHUB_TOKEN avant le transfert.")
+                return
+            destination = f"GitHub Release : {repo} · {tag}"
+        else:
+            recipient = self.recipient.text().strip()
+            if not recipient:
+                QMessageBox.warning(self, "Destinataire manquant", "Indiquez l'adresse e-mail du destinataire.")
+                return
+            destination = f"Courriel vers : {recipient}"
+        warning = (
+            f"Vous allez transmettre {len(selected)} fichier(s) sélectionné(s) vers {destination}.\n\n"
+            "Vérifiez les droits, la confidentialité et les options de retrait des prédictions/métadonnées. "
+            "Cette action transmet réellement les données. Continuer ?"
+        )
+        if QMessageBox.question(
+            self, "Confirmer le transfert", warning,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        ) != QMessageBox.StandardButton.Yes:
+            return
+
+        temp = tempfile.NamedTemporaryFile(prefix="visionlab_share_", suffix=".zip", delete=False)
+        temp.close()
+        self._temp_archive = temp.name
+        self.transfer_button.setEnabled(False)
+        self.save_button.setEnabled(False)
+        try:
+            self._make_archive(self._temp_archive)
+            if github:
+                result = publish_dataset_github_release(
+                    self._temp_archive, repo, tag, token,
+                    release_name=self.github_name.text().strip() or None,
+                )
+                details = (
+                    f"Release : {result['release_url']}\n"
+                    f"Téléchargement : {result['download_url'] or 'URL non fournie'}"
+                )
+            else:
+                host = os.environ.get("VISION_LAB_SMTP_HOST", "")
+                port = int(os.environ.get("VISION_LAB_SMTP_PORT", "587"))
+                username = os.environ.get("VISION_LAB_SMTP_USER", "")
+                password = os.environ.get("VISION_LAB_SMTP_PASSWORD", "")
+                sender = os.environ.get("VISION_LAB_SMTP_FROM", username)
+                use_tls = os.environ.get("VISION_LAB_SMTP_USE_TLS", "true").lower() not in {"0", "false", "no"}
+                limit = float(os.environ.get("VISION_LAB_SMTP_MAX_ATTACHMENT_MB", "20"))
+                result = send_dataset_email(
+                    self._temp_archive, recipient, host, port, username, password,
+                    sender=sender, use_tls=use_tls, max_attachment_mb=limit,
+                    subject=self.email_subject.text().strip(),
+                )
+                details = f"Message envoyé à {result['recipient']} avec {self._format_size(result['size'])} en pièce jointe."
+            QMessageBox.information(self, "Transfert terminé", details)
+            self.accept()
+        except (OSError, ValueError, RuntimeError, KeyError) as exc:
+            QMessageBox.critical(self, "Transfert échoué", str(exc))
+        finally:
+            self.transfer_button.setEnabled(True)
+            self.save_button.setEnabled(True)
+            if self._temp_archive and Path(self._temp_archive).exists():
+                try:
+                    Path(self._temp_archive).unlink()
+                except OSError:
+                    pass
+            self._temp_archive = None
