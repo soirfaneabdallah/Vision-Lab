@@ -26,6 +26,30 @@ from fishid.ui.camera_dialog import CameraDialog
 logging.getLogger("pyngrok").setLevel(logging.CRITICAL)
 
 
+class _HiddenSubprocessProxy:
+    """Proxy subprocess that forces child console programs to stay invisible."""
+
+    def __init__(self, subprocess_module):
+        self._subprocess = subprocess_module
+
+    def __getattr__(self, name):
+        return getattr(self._subprocess, name)
+
+    def Popen(self, *args, **kwargs):
+        if os.name == "nt":
+            kwargs["creationflags"] = (
+                int(kwargs.get("creationflags", 0))
+                | self._subprocess.CREATE_NO_WINDOW
+            )
+            startupinfo = kwargs.get("startupinfo")
+            if startupinfo is None:
+                startupinfo = self._subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= self._subprocess.STARTF_USESHOWWINDOW
+            startupinfo.wShowWindow = self._subprocess.SW_HIDE
+            kwargs["startupinfo"] = startupinfo
+        return self._subprocess.Popen(*args, **kwargs)
+
+
 class CameraHandler:
     def __init__(
         self,
@@ -200,10 +224,26 @@ class CameraHandler:
             return ""
         try:
             from pyngrok import ngrok, conf
+            import pyngrok.process as pyngrok_process
+            import subprocess
+
             self._hide_ngrok_console()
             conf.get_default().log_level = "CRITICAL"
-            # Ne pas tuer un tunnel ngrok qui pourrait être utilisé ailleurs.
-            tunnel = ngrok.connect(addr=f"127.0.0.1:{self.remote_server.port}", proto="http")
+
+            # Le test _has_console de pyngrok seul n'est pas suffisant dans
+            # toutes les configurations Windows/PyInstaller. On enveloppe
+            # uniquement le module subprocess utilisé par pyngrok pendant
+            # le lancement synchrone du processus, puis on restaure sa valeur.
+            original_subprocess = pyngrok_process.subprocess
+            pyngrok_process.subprocess = _HiddenSubprocessProxy(subprocess)
+            try:
+                # Ne pas tuer un tunnel ngrok qui pourrait être utilisé ailleurs.
+                tunnel = ngrok.connect(
+                    addr=f"127.0.0.1:{self.remote_server.port}",
+                    proto="http",
+                )
+            finally:
+                pyngrok_process.subprocess = original_subprocess
             self._ngrok_started = True
             self._ngrok_public_url = tunnel.public_url
             return tunnel.public_url.replace("http://", "https://", 1)
