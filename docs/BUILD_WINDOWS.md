@@ -69,7 +69,7 @@ Le paquet PyInstaller utilise une structure sans sous-dossier `_internal` : les 
 
 ## Installation sur le poste du laboratoire
 
-L'installateur utilise l'assistant moderne Inno Setup, l'icône Vision Lab, les raccourcis Windows, le choix de l'emplacement et les langues française et anglaise. Il s'installe sans demander de droits administrateur.
+Les visuels `installer-small.bmp` et `installer-panel.bmp` sont générés automatiquement par `prepare_installer_assets.ps1` et ne doivent pas être édités manuellement. L'installateur utilise un assistant Inno Setup personnalisé : panneau latéral bleu nuit avec le logo, bannière carrée, typographie Segoe UI, pages de bienvenue et de fin personnalisées, lien vers le dépôt, icônes du produit pour les raccourcis et le désinstalleur, et langues française et anglaise. Sur Inno Setup 6.6+, le thème Polar peut suivre le thème clair/sombre de Windows. Il s'installe sans demander de droits administrateur.
 
 Tous les modèles intégrés sont contenus dans l'installateur : **aucun téléchargement réseau n'est nécessaire pendant l'installation**. Les nouveaux modèles téléchargés depuis une Release sont conservés séparément sous :
 
