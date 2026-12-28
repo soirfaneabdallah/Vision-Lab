@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout,
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QProgressBar,
     QPushButton, QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout,
-    QTabWidget, QGroupBox, QGridLayout, QWidget, QScrollArea, QTextEdit,
+    QTabWidget, QGroupBox, QGridLayout, QWidget, QScrollArea, QTextEdit, QFrame,
 )
 
 from fishid.ui.dataset_share_dialog import DatasetShareDialog
@@ -234,7 +234,7 @@ class DatasetStudioDialog(QDialog):
         construction_layout.addStretch(1)
         construction_scroll = QScrollArea()
         construction_scroll.setWidgetResizable(True)
-        construction_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        construction_scroll.setFrameShape(QFrame.Shape.NoFrame)
         construction_scroll.setWidget(construction_tab)
         self.tabs.addTab(construction_scroll, "Construction")
 
@@ -307,7 +307,7 @@ class DatasetStudioDialog(QDialog):
         review_layout.addWidget(active_group, 1)
         review_scroll = QScrollArea()
         review_scroll.setWidgetResizable(True)
-        review_scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        review_scroll.setFrameShape(QFrame.Shape.NoFrame)
         review_scroll.setWidget(review_tab)
         self.tabs.addTab(review_scroll, "Qualité & Active Learning")
 
