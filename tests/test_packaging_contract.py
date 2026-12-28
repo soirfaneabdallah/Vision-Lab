@@ -33,7 +33,7 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn('DEVELOPMENT_ORGANIZATION = "VisionLabDevelopment"', controller)
         self.assertIn('PROFILE_APPLICATION = "Vision Lab"', controller)
         self.assertIn("def _migrate_legacy_installed_settings", controller)
-        self.assertIn("def _is_inside_user_data", controller)
+        self.assertIn("def _is_safe_legacy_data_path", controller)
         self.assertIn('MIGRATION_KEY = "_internal/profile_migration_v1"', controller)
         self.assertIn('"project_library_dir": ""', controller)
         self.assertIn('"active_project_id": ""', controller)
