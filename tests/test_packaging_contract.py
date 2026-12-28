@@ -28,6 +28,18 @@ class PackagingContractTests(unittest.TestCase):
         self.assertNotIn("DownloadTemporaryFile", installer)
         self.assertNotIn("DinoDataURL", installer)
 
+    def test_runtime_settings_separate_development_and_installed_profiles(self):
+        controller = (ROOT / "fishid" / "controllers" / "app_controller.py").read_text(encoding="utf-8")
+        self.assertIn('DEVELOPMENT_ORGANIZATION = "VisionLabDevelopment"', controller)
+        self.assertIn('PROFILE_APPLICATION = "Vision Lab"', controller)
+        self.assertIn("def _migrate_legacy_installed_settings", controller)
+        self.assertIn("def _is_inside_user_data", controller)
+        self.assertIn('MIGRATION_KEY = "_internal/profile_migration_v1"', controller)
+        self.assertIn('"project_library_dir": ""', controller)
+        self.assertIn('"active_project_id": ""', controller)
+        self.assertIn("target.sync()", controller)
+        self.assertIn("settings.sync()", controller)
+
     def test_professional_installer_artwork_is_generated_from_application_logo(self):
         script = (ROOT / "prepare_installer_assets.ps1").read_text(encoding="utf-8")
         self.assertIn("assets\\logos\\icon.ico", script)
