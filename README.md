@@ -345,9 +345,9 @@ Toute contribution doit préserver la reproductibilité des expériences et docu
 
 ## 15. Licence et citation
 
-Les conditions de réutilisation et de distribution du projet sont définies par la licence présente dans le dépôt.
+**Aucun fichier `LICENSE` ni licence SPDX n'est actuellement déclaré dans ce dépôt.** Il ne faut donc pas supposer que le code, les poids de modèles ou les ressources tierces sont librement redistribuables. Avant une diffusion externe à un laboratoire ou une publication publique, l'auteur/responsable du projet doit choisir et ajouter une licence explicite pour le code, puis vérifier séparément les licences et conditions de redistribution de chaque modèle, jeu de données, poids pré-entraîné et ressource embarquée.
 
-Pour toute utilisation scientifique, il est recommandé de citer le dépôt et de préciser la version utilisée, les modèles employés et les protocoles expérimentaux.
+Pour toute utilisation scientifique autorisée, il est recommandé de citer le dépôt et de préciser la version utilisée, les modèles employés et les protocoles expérimentaux.
 
 ---
 
