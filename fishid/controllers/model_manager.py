@@ -472,9 +472,12 @@ class ModelManager:
                 try:
                     manifest = self.version_store.read_manifest(pipeline, version)
                     directory = self.version_store.version_dir(pipeline, version)
+                    declared_files = manifest.get(
+                        "files", list(manifest["components"].values())
+                    )
                     if any(
                         not (directory / filename).is_file()
-                        for filename in manifest["components"].values()
+                        for filename in declared_files
                     ):
                         valid_selection.pop(pipeline, None)
                 except Exception:
