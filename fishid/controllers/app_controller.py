@@ -50,7 +50,7 @@ def _is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
 
 
-def _settings_store() -> QSettings:
+def get_settings_store() -> QSettings:
     """Retourne le profil propre à l'application installée ou au développement."""
     if _is_frozen():
         return QSettings(PROFILE_ORGANIZATION, PROFILE_APPLICATION)
@@ -87,7 +87,7 @@ def load_settings():
 
     Les mises à jour conservent le profil distribué « VisionLab/Vision Lab ».
     """
-    settings = _settings_store()
+    settings = get_settings_store()
     values = {}
     for key, default in DEFAULT_SETTINGS.items():
         value = settings.value(key, default)
