@@ -1,5 +1,5 @@
 ; Vision Lab - Installateur Windows professionnel
-; Le dossier dist\\VisionLab est autonome : tous les modèles intégrés,
+; Le dossier dist\VisionLab est autonome : tous les modèles intégrés,
 ; y compris dinov2_backbone.onnx.data, ont été vérifiés par build_exe.ps1.
 ; L'installation elle-même fonctionne hors ligne.
 
@@ -12,12 +12,12 @@
 #define MyAppURL "https://github.com/soirfaneabdallah/Vision-Lab"
 #define MyAppExeName "VisionLab.exe"
 
-#ifnexist "dist\\VisionLab\\VisionLab.exe"
-  #error "dist\\VisionLab\\VisionLab.exe est introuvable. Lancez d'abord .\\build_exe.ps1."
+#ifnexist "dist\VisionLab\VisionLab.exe"
+  #error "dist\VisionLab\VisionLab.exe est introuvable. Lancez d'abord .\build_exe.ps1."
 #endif
 
-#ifnexist "dist\\VisionLab\\models\\dinov2_backbone.onnx.data"
-  #error "Le fichier models\\dinov2_backbone.onnx.data est absent du bundle. Relancez .\\build_exe.ps1."
+#ifnexist "dist\VisionLab\models\dinov2_backbone.onnx.data"
+  #error "Le fichier models\dinov2_backbone.onnx.data est absent du bundle. Relancez .\build_exe.ps1."
 #endif
 
 [Setup]
@@ -38,7 +38,7 @@ VersionInfoVersion={#MyAppVersion}.0
 
 ; Installation par utilisateur : aucun droit administrateur n'est exigé.
 PrivilegesRequired=lowest
-DefaultDirName={autopf}\\{#MyAppName}
+DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 DisableDirPage=no
@@ -58,19 +58,19 @@ ArchitecturesInstallIn64BitMode=x64
 
 WizardStyle=modern
 ShowLanguageDialog=auto
-SetupIconFile=assets\\logos\\icon.ico
-UninstallDisplayIcon={app}\\{#MyAppExeName}
+SetupIconFile=assets\logos\icon.ico
+UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
 CloseApplications=yes
 RestartApplications=no
 
-OutputDir=dist\\installer
+OutputDir=dist\installer
 OutputBaseFilename=VisionLab_Setup_v{#MyAppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 
 [Languages]
-Name: "french"; MessagesFile: "compiler:Languages\\French.isl"
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
@@ -88,15 +88,15 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 ; Copie complète du bundle PyInstaller, ressources, bibliothèques natives et modèles compris.
-Source: "dist\\VisionLab\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\VisionLab\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\\{#MyAppName}"; Filename: "{app}\\{#MyAppExeName}"; WorkingDir: "{app}"
-Name: "{autodesktop}\\{#MyAppName}"; Filename: "{app}\\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
-Name: "{group}\\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{app}\\{#MyAppExeName}"; Description: "{cm:LaunchDescription}"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchDescription}"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
 
 [Code]
 var
@@ -104,7 +104,7 @@ var
 
 function DataDirectory(): String;
 begin
-  Result := ExpandConstant('{localappdata}\\Vision Lab');
+  Result := ExpandConstant('{localappdata}\Vision Lab');
 end;
 
 function InitializeUninstall(): Boolean;
