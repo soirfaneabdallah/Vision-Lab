@@ -864,8 +864,6 @@ button {
             } else {
                 fetch("/stop", {
                     method: "POST",
-                    headers: {
-                    },
                     body: payload,
                     keepalive: true,
                     cache: "no-store"
@@ -1350,8 +1348,6 @@ button {
 
                 const response = await fetch("/frame", {
                     method: "POST",
-                    headers: {
-                    },
                     body: blob,
                     cache: "no-store"
                 });
