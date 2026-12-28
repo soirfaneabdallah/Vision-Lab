@@ -20,6 +20,15 @@ class PackagingContractTests(unittest.TestCase):
         self.assertNotIn('collect_tree("history")', spec)
         self.assertNotIn('collect_tree("projects")', spec)
 
+    def test_runtime_user_data_is_ignored_by_git(self):
+        ignored = (ROOT / ".gitignore").read_text(encoding="utf-8")
+        for directory in (
+            "/output/", "/history/", "/projects/", "/experiments/",
+            "/annotations/", "/logs/", "/models/versions/",
+        ):
+            self.assertIn(directory, ignored)
+        self.assertIn("/models/active_model_versions.json", ignored)
+
     def test_installer_is_self_contained_and_uses_application_branding(self):
         installer = (ROOT / "VisionLab_Setup.iss").read_text(encoding="utf-8")
         self.assertIn("#pragma code_page 65001", installer)
