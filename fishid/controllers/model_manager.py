@@ -51,6 +51,12 @@ class ModelManager:
             user_models_dir,
         )
         self.user_models_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            from fishid.core.model_version_store import ModelVersionStore
+            self.version_store = ModelVersionStore(self.user_models_dir)
+        except Exception:
+            logger.exception("Gestionnaire de versions de modèles indisponible.")
+            self.version_store = None
         self._active_detector_relpath = self._normalise_active_detector_path(
             active_detector_path
         )
@@ -269,6 +275,25 @@ class ModelManager:
         return str(model_path)
 
     def _model_path(self, key: str) -> str:
+        # Les versions explicitement activées sont prioritaires sur les poids
+        # intégrés. Chaque pipeline conserve sa propre sélection.
+        if self.version_store is not None:
+            pipeline = "fish" if key in {"dinov2", "fish", "anomaly"} else (
+                "waste" if key in {"waste", "waste_direct"} else None
+            )
+            component = "waste_direct" if key == "waste" else key
+            if pipeline:
+                try:
+                    versioned_path = self.version_store.get_component_path(
+                        pipeline, component
+                    )
+                    if versioned_path is not None:
+                        return str(versioned_path)
+                except Exception:
+                    logger.warning(
+                        "Version active ignorée pour %s.", key, exc_info=True
+                    )
+
         if key == "yolo":
             configured = self._configured_active_detector_path()
             if configured:
@@ -508,7 +533,13 @@ class ModelManager:
         # - le pipeline poissons dispose de DINOv2 et de son classifieur ;
         # - ou le classifieur direct déchets est disponible.
         # Noms d'espèces : une ligne par classe, dans l'ordre d'entraînement. Jamais inventés.
-        names_file = os.path.join(self.models_dir, "classifier_fish.names")
+        fish_model_path = Path(self._model_path("fish"))
+        versioned_names = fish_model_path.with_name("classifier_fish.names")
+        names_file = str(
+            versioned_names
+            if versioned_names.is_file()
+            else Path(self.models_dir) / "classifier_fish.names"
+        )
         classifier = self.get_classifier("fish")
         self.species_names_loaded = os.path.isfile(names_file) and classifier is not None
         if self.species_names_loaded:
