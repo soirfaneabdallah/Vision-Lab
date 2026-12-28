@@ -3,6 +3,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 from pathlib import Path
 
 from PIL import Image
@@ -90,6 +91,44 @@ class DatasetSharingTests(unittest.TestCase):
         )
         self.assertNotIn("annotations.json", manifest["shared_files"])
         self.assertTrue(inspect_dataset_archive(str(target)))
+
+    def test_github_release_upload_streams_the_filtered_zip(self):
+        release = {
+            "html_url": "https://github.com/example/data/releases/tag/v1",
+            "upload_url": "https://uploads.github.com/repos/example/data/releases/1/assets{?name,label}",
+            "assets": [],
+        }
+        upload_response = patch(
+            "fishid.core.dataset_sharing.requests.post"
+        )
+        with patch("fishid.core.dataset_sharing._github_request", return_value=release), upload_response as post:
+            post.return_value.raise_for_status.return_value = None
+            post.return_value.json.return_value = {
+                "name": self.source.name,
+                "browser_download_url": "https://github.com/example/data/releases/download/v1/source.zip",
+            }
+            result = publish_dataset_github_release(
+                str(self.source), "example/data", "v1", "test-token"
+            )
+        self.assertEqual(result["repository"], "example/data")
+        self.assertTrue(result["download_url"].endswith("source.zip"))
+        self.assertTrue(hasattr(post.call_args.kwargs["data"], "read"))
+
+    def test_email_sends_zip_through_starttls(self):
+        with patch("fishid.core.dataset_sharing.smtplib.SMTP") as smtp:
+            server = smtp.return_value.__enter__.return_value
+            result = send_dataset_email(
+                str(self.source), "receiver@example.org", "smtp.example.org", 587,
+                "sender@example.org", "dummy-password", max_attachment_mb=1,
+            )
+            server.starttls.assert_called_once()
+            server.login.assert_called_once_with("sender@example.org", "dummy-password")
+            server.send_message.assert_called_once()
+            message = server.send_message.call_args.args[0]
+            attachments = list(message.iter_attachments())
+        self.assertEqual(result["recipient"], "receiver@example.org")
+        self.assertEqual(len(attachments), 1)
+        self.assertEqual(attachments[0].get_content_type(), "application/zip")
 
     def test_github_rejects_invalid_repository_before_network_access(self):
         with self.assertRaises(ValueError):
