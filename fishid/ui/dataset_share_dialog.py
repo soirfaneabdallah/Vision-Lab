@@ -44,7 +44,7 @@ class DatasetShareDialog(QDialog):
         root.addWidget(intro)
 
         privacy = QLabel(
-            "Confidentialité : les annotations humaines sont conservées pour garantir l'utilité scientifique. "
+            "Confidentialité : vous pouvez exclure chaque fichier, y compris les annotations humaines. "
             "Les prédictions du modèle et les métadonnées de recherche peuvent être retirées. "
             "Les fichiers non cochés ne seront pas inclus."
         )
