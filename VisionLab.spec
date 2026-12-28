@@ -129,7 +129,7 @@ hiddenimports = [
 ]
 
 # Dépendances chargées dynamiquement ou contenant des ressources natives.
-for package in ("onnxruntime", "supervision", "trackers", "sklearn"):
+for package in ("onnxruntime", "supervision", "trackers", "sklearn", "pyngrok"):
     package_datas, package_binaries, package_hiddenimports = collect_all(package)
     datas += package_datas
     binaries += package_binaries
