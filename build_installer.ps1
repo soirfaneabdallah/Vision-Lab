@@ -1,4 +1,5 @@
-﻿[CmdletBinding()]
+#requires -Version 5.1
+[CmdletBinding()]
 param(
     [ValidatePattern('^\d+\.\d+\.\d+$')]
     [string]$Version = "1.0.1",
@@ -17,25 +18,33 @@ Write-Host "============================================================" -Foreg
 $AppDirectory = Join-Path $Root "dist\VisionLab"
 $ExecutablePath = Join-Path $AppDirectory "VisionLab.exe"
 $IssPath = Join-Path $Root "VisionLab_Setup.iss"
+$ArtworkScript = Join-Path $Root "prepare_installer_assets.ps1"
 
 if (-not (Test-Path $IssPath -PathType Leaf)) {
     throw "Fichier Inno Setup introuvable : VisionLab_Setup.iss."
 }
+if (-not (Test-Path $ArtworkScript -PathType Leaf)) {
+    throw "Le générateur des visuels de l'installateur est absent : $ArtworkScript."
+}
 
-# Génère les panneaux bitmap depuis le véritable logo ICO si nécessaire.
+# Toujours régénérer les bitmaps : aucun visuel ne doit rester obsolète.
+Write-Host "Génération des visuels haute définition de l'installateur..." -ForegroundColor Cyan
+& $ArtworkScript
+if ($LASTEXITCODE -ne 0) {
+    throw "La génération des visuels de l'installateur a échoué."
+}
+
 $SmallArtwork = Join-Path $Root "assets\logos\installer-small.bmp"
 $PanelArtwork = Join-Path $Root "assets\logos\installer-panel.bmp"
-if (-not (Test-Path $SmallArtwork -PathType Leaf) -or -not (Test-Path $PanelArtwork -PathType Leaf)) {
-    $ArtworkScript = Join-Path $Root "prepare_installer_assets.ps1"
-    if (-not (Test-Path $ArtworkScript -PathType Leaf)) {
-        throw "Le générateur de visuels de l'installateur est absent : $ArtworkScript."
+foreach ($Artwork in @($SmallArtwork, $PanelArtwork)) {
+    if (-not (Test-Path $Artwork -PathType Leaf)) {
+        throw "Visuel de l'installateur absent : $Artwork."
     }
-    Write-Host "Préparation de l'identité visuelle de l'installateur..." -ForegroundColor Cyan
-    & $ArtworkScript
+    if ((Get-Item $Artwork).Length -lt 100KB) {
+        throw "Visuel de l'installateur anormalement petit : $Artwork."
+    }
 }
-if (-not (Test-Path $SmallArtwork -PathType Leaf) -or -not (Test-Path $PanelArtwork -PathType Leaf)) {
-    throw "Les visuels du wizard Inno Setup n'ont pas été générés."
-}
+
 if ($Rebuild -or -not (Test-Path $ExecutablePath -PathType Leaf)) {
     Write-Host "Aucun exécutable disponible : construction de Vision Lab..." -ForegroundColor Yellow
     & (Join-Path $Root "build_exe.ps1")
@@ -44,7 +53,6 @@ if (-not (Test-Path $ExecutablePath -PathType Leaf)) {
     throw "dist\VisionLab\VisionLab.exe est absent. Lancez build_exe.ps1."
 }
 
-# Recherche Inno Setup 6/7 sans supposer un emplacement unique.
 $CompilerCommand = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
 $CompilerPath = if ($CompilerCommand) { $CompilerCommand.Source } else { $null }
 if (-not $CompilerPath) {
@@ -89,5 +97,5 @@ Write-Host ("Taille : {0:N1} Mio" -f ($InstallerFile.Length / 1MB))
 Write-Host "SHA-256 : $Hash"
 Write-Host "Somme de contrôle : $ChecksumPath"
 Write-Host ""
-Write-Host "Important : l'installateur contient les modèles intégrés et ne requiert pas Internet pour l'installation." -ForegroundColor Green
-Write-Host "La signature Authenticode, nécessaire pour afficher un éditeur vérifié, n'est pas incluse dans cette étape."
+Write-Host "L'installateur contient les modèles intégrés et ne requiert pas Internet pour l'installation." -ForegroundColor Green
+Write-Host "La signature Authenticode n'est pas incluse dans cette étape."
