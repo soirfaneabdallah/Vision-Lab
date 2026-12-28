@@ -4,6 +4,8 @@
 
 La configuration actuelle produit une édition **inférence** de Vision Lab. Elle charge les modèles ONNX intégrés, analyse les pipelines Poissons et Déchets, utilise les outils de vidéo/annotation/dataset disponibles et peut télécharger des versions de modèles lorsqu'une Release conforme est publiée.
 
+Le paquet de construction `requirements-build.txt` utilise actuellement `onnxruntime` standard, sans fournisseur CUDA/TensorRT. **L'installateur par défaut est donc CPU-only pour l'inférence ONNX** : la présence d'une carte NVIDIA ne suffit pas à activer l'accélération GPU. Une édition GPU séparée devra être construite et validée avec `onnxruntime-gpu` et les versions CUDA/cuDNN compatibles avec les postes ciblés. Le diagnostic matériel avertit désormais lorsqu'une carte est présente mais qu'aucun fournisseur GPU ONNX n'est disponible.
+
 Les frameworks d'entraînement (PyTorch, TensorFlow, Ultralytics et Transformers) ne sont volontairement pas inclus dans l'exécutable d'inférence afin de limiter la taille et les dépendances. **Cette édition ne permet pas d'entraîner un modèle depuis l'interface.** L'entraînement, l'évaluation et l'export ONNX automatisés constituent un chantier fonctionnel distinct ; il ne faut pas présenter cette fonction comme disponible dans l'installateur ci-dessous.
 
 ## Prérequis du poste de construction
