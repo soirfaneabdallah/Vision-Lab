@@ -23,7 +23,7 @@ class ModelVersionStoreTests(unittest.TestCase):
     def install_fixture(self, pipeline="fish", version="1.0.0", components=None):
         directory = self.store.version_dir(pipeline, version)
         directory.mkdir(parents=True)
-        components = components or {"dinov2": "backbone.onnx", "fish": "classifier.onnx"}
+        components = components or {"dinov2": "backbone.onnx", "fish": "classifier.onnx", "fish_labels": "fish.names"}
         for filename in components.values():
             (directory / filename).write_bytes(b"model")
         (directory / self.store.MANIFEST_NAME).write_text(json.dumps({
@@ -94,7 +94,7 @@ class ModelVersionStoreTests(unittest.TestCase):
             "schema_version": "1.0",
             "pipeline": "fish",
             "version": "1.2",
-            "components": {"dinov2": "backbone.onnx", "fish": "classifier.onnx"},
+            "components": {"dinov2": "backbone.onnx", "fish": "classifier.onnx", "fish_labels": "fish.names"},
             "files": ["backbone.onnx", "classifier.onnx", "backbone.onnx.data"],
         }), encoding="utf-8")
         result = self.store.list_installed("fish")[0]
