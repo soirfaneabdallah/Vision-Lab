@@ -38,7 +38,7 @@ class VersionedRuntimePathTests(unittest.TestCase):
     def test_fish_backbone_and_classifier_resolve_to_active_version(self):
         directory = self.add_version(
             "fish", "2.0.0",
-            {"dinov2": "dinov2_backbone.onnx", "fish": "classifier_fish.onnx"},
+            {"dinov2": "dinov2_backbone.onnx", "fish": "classifier_fish.onnx", "fish_labels": "classifier_fish.names"},
         )
         backbone_path = Path(self.manager._model_path("dinov2"))
         classifier_path = Path(self.manager._model_path("fish"))
@@ -46,6 +46,9 @@ class VersionedRuntimePathTests(unittest.TestCase):
         self.assertEqual(classifier_path.name, "classifier_fish.onnx")
         self.assertEqual(backbone_path.parent.name, "2.0.0")
         self.assertEqual(classifier_path.parent.name, "2.0.0")
+        names_path = Path(self.manager.version_store.get_component_path("fish", "fish_labels"))
+        self.assertEqual(names_path.name, "classifier_fish.names")
+        self.assertEqual(names_path.parent.name, "2.0.0")
 
     def test_waste_direct_classifier_resolves_to_active_version(self):
         directory = self.add_version(
