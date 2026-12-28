@@ -26,9 +26,9 @@ function Invoke-Native {
     }
 }
 
-function Test-Python312 {
+function Test-PythonBuild {
     param([string]$Executable, [string[]]$PrefixArguments)
-    & $Executable @PrefixArguments -c "import struct,sys; assert sys.version_info[:2] == (3,12), sys.version; assert struct.calcsize('P') == 8, 'Python 64 bits requis'"
+    & $Executable @PrefixArguments -c "import struct,sys; assert sys.version_info[:2] in ((3,12),(3,13)), sys.version; assert struct.calcsize('P') == 8, 'Python 64 bits requis'"
     return ($LASTEXITCODE -eq 0)
 }
 
@@ -52,22 +52,27 @@ if ($running) {
     throw "Fermez Vision Lab avant de reconstruire dist/ et build/."
 }
 
-# Choix explicite de Python 3.12 x64, la même version que la CI Windows.
+# Choix explicite de Python 3.13 x64, avec compatibilité Python 3.12.
 $BasePython = $null
 $BasePythonPrefix = @()
 $PyLauncher = Get-Command "py.exe" -ErrorAction SilentlyContinue
-if ($PyLauncher -and (Test-Python312 -Executable $PyLauncher.Source -PrefixArguments @("-3.12"))) {
-    $BasePython = $PyLauncher.Source
-    $BasePythonPrefix = @("-3.12")
+if ($PyLauncher) {
+    foreach ($Version in @("3.13", "3.12")) {
+        if (Test-PythonBuild -Executable $PyLauncher.Source -PrefixArguments @("-$Version")) {
+            $BasePython = $PyLauncher.Source
+            $BasePythonPrefix = @("-$Version")
+            break
+        }
+    }
 }
 if (-not $BasePython) {
     $PythonCommand = Get-Command "python.exe" -ErrorAction SilentlyContinue
-    if ($PythonCommand -and (Test-Python312 -Executable $PythonCommand.Source -PrefixArguments @())) {
+    if ($PythonCommand -and (Test-PythonBuild -Executable $PythonCommand.Source -PrefixArguments @())) {
         $BasePython = $PythonCommand.Source
     }
 }
 if (-not $BasePython) {
-    throw "Python 3.12 64 bits est requis. Installez Python 3.12 x64 puis relancez."
+    throw "Python 3.12 ou 3.13 64 bits est requis. Installez l'une de ces versions puis relancez."
 }
 
 # Vérifie la présence et l'intégrité du sidecar DINOv2 avant le packaging.
@@ -131,7 +136,7 @@ $VenvDirectory = Join-Path $Root ".venv-build"
 $VenvPython = Join-Path $VenvDirectory "Scripts\python.exe"
 $RecreateVenv = $Force -or -not (Test-Path $VenvPython)
 if (-not $RecreateVenv) {
-    & $VenvPython -c "import struct,sys; assert sys.version_info[:2] == (3,12); assert struct.calcsize('P') == 8, 'Python 64 bits requis'"
+    & $VenvPython -c "import struct,sys; assert sys.version_info[:2] in ((3,12),(3,13)); assert struct.calcsize('P') == 8, 'Python 64 bits requis'"
     if ($LASTEXITCODE -ne 0) { $RecreateVenv = $true }
 }
 if ($RecreateVenv -and (Test-Path $VenvDirectory)) {
