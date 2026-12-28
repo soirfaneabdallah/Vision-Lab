@@ -58,5 +58,24 @@ jobs:
             }
           }
 
+      - name: Generate and inspect branded installer artwork
+        shell: powershell
+        run: |
+          .\prepare_installer_assets.ps1
+          Add-Type -AssemblyName System.Drawing
+          $small = [System.Drawing.Image]::FromFile((Join-Path $PWD "assets\\logos\\installer-small.bmp"))
+          $panel = [System.Drawing.Image]::FromFile((Join-Path $PWD "assets\\logos\\installer-panel.bmp"))
+          try {
+            if ($small.Width -ne 256 -or $small.Height -ne 256) {
+              throw "Unexpected small installer artwork dimensions."
+            }
+            if ($panel.Width -ne 240 -or $panel.Height -ne 459) {
+              throw "Unexpected installer panel dimensions."
+            }
+          } finally {
+            $small.Dispose()
+            $panel.Dispose()
+          }
+
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
