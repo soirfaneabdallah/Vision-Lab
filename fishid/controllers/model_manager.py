@@ -146,6 +146,10 @@ class ModelManager:
         if explicit_dir:
             return Path(explicit_dir).expanduser().resolve()
 
+        environment_override = os.environ.get("VISIONLAB_USER_MODELS_DIR")
+        if environment_override:
+            return Path(environment_override).expanduser().resolve()
+
         if getattr(sys, "frozen", False):
             local_appdata = os.environ.get("LOCALAPPDATA")
             if local_appdata:
