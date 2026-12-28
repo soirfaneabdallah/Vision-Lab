@@ -1,6 +1,5 @@
 import os
 import ssl
-import subprocess
 import sys
 import tempfile
 import time
@@ -17,96 +16,80 @@ from fishid.controllers.camera_handler import CameraHandler
 
 
 class RemoteCameraTest(unittest.TestCase):
-    def test_cloudflare_extracts_quick_tunnel_url(self):
-        from fishid.core.cloudflare_tunnel import _URL_PATTERN
-        match = _URL_PATTERN.search("Your quick Tunnel has been created! https://quiet-river.trycloudflare.com")
-        self.assertIsNotNone(match)
-        self.assertEqual(match.group(0), "https://quiet-river.trycloudflare.com")
+    def test_ngrok_creates_public_https_url_using_stable_flow(self):
+        from fishid.controllers.camera_handler import CameraHandler
 
-    def test_cloudflare_starts_silently_and_returns_public_url(self):
-        from fishid.core.cloudflare_tunnel import CloudflareTunnel
-        import io
-        fake_process = Mock()
-        fake_process.stdout = io.StringIO("INF Starting tunnel\nhttps://vision-lab-test.trycloudflare.com\n")
-        fake_process.poll.return_value = None
-        fake_process.terminate = Mock()
-        fake_process.wait = Mock()
-        with patch("fishid.core.cloudflare_tunnel.subprocess.Popen", return_value=fake_process) as popen:
-            with patch.object(CloudflareTunnel, "resolve_executable", return_value="C:/tools/cloudflared.exe"):
-                tunnel = CloudflareTunnel(startup_timeout=2)
-                url = tunnel.start("http://127.0.0.1:5001")
-                self.assertEqual(url, "https://vision-lab-test.trycloudflare.com")
-                args, kwargs = popen.call_args
-                self.assertEqual(args[0], ["C:/tools/cloudflared.exe", "--no-autoupdate", "tunnel", "--url", "http://127.0.0.1:5001"])
-                self.assertIn("creationflags", kwargs)
-                tunnel.stop()
-                fake_process.terminate.assert_called_once()
+        handler = object.__new__(CameraHandler)
+        handler.remote_server = SimpleNamespace(port=5001)
+        handler._ngrok_error = ""
+        handler._ngrok_started = False
+        handler._ngrok_public_url = ""
 
-    def test_windows_launch_options_hide_console(self):
-        from fishid.core.cloudflare_tunnel import CloudflareTunnel
-
-        if os.name != "nt":
-            self.skipTest("Le masquage de console est spécifique à Windows.")
-
-        options = CloudflareTunnel._popen_options()
-        self.assertEqual(
-            options["creationflags"],
-            subprocess.CREATE_NO_WINDOW,
+        fake_ngrok = SimpleNamespace(
+            connect=Mock(return_value=SimpleNamespace(
+                public_url="http://vision-lab.ngrok-free.app"
+            ))
         )
-        startup_info = options["startupinfo"]
-        self.assertTrue(
-            startup_info.dwFlags & subprocess.STARTF_USESHOWWINDOW
+        fake_conf = SimpleNamespace(
+            get_default=Mock(return_value=SimpleNamespace(log_level=None))
         )
-        self.assertEqual(startup_info.wShowWindow, subprocess.SW_HIDE)
+        fake_package = ModuleType("pyngrok")
+        fake_package.ngrok = fake_ngrok
+        fake_package.conf = fake_conf
 
-    def test_cloudflare_missing_binary_reports_actionable_error(self):
-        from fishid.core.cloudflare_tunnel import CloudflareTunnel
-        tunnel = CloudflareTunnel(executable="missing-cloudflared.exe")
-        with self.assertRaises(FileNotFoundError):
-            tunnel.start("http://127.0.0.1:5001")
+        with patch.dict(sys.modules, {"pyngrok": fake_package}), patch.object(
+            CameraHandler, "_check_internet", return_value=True
+        ):
+            url = handler._create_public_url()
 
-    def test_cloudflare_automatically_prepares_missing_binary(self):
-        from fishid.core.cloudflare_tunnel import CloudflareTunnel
+        self.assertEqual(url, "https://vision-lab.ngrok-free.app")
+        fake_ngrok.connect.assert_called_once_with(
+            addr="127.0.0.1:5001",
+            proto="http",
+        )
+        self.assertTrue(handler._ngrok_started)
+        self.assertEqual(handler._ngrok_public_url, "http://vision-lab.ngrok-free.app")
 
-        with patch(
-            "fishid.core.cloudflare_tunnel.Path.is_file",
-            return_value=False,
-        ), patch(
-            "fishid.core.cloudflare_tunnel.shutil.which",
-            return_value=None,
-        ), patch.object(
-            CloudflareTunnel,
-            "_download_cloudflared",
-            return_value="C:/Users/test/AppData/Local/Vision Lab/tools/cloudflared.exe",
-        ) as download:
-            executable = CloudflareTunnel.resolve_executable()
+    def test_ngrok_requires_internet_and_does_not_fall_back_to_local_wifi(self):
+        from fishid.controllers.camera_handler import CameraHandler
 
-        self.assertTrue(executable.endswith("cloudflared.exe"))
-        download.assert_called_once_with()
+        handler = object.__new__(CameraHandler)
+        handler.remote_server = SimpleNamespace(port=5001)
+        handler._ngrok_error = ""
+        handler._ngrok_started = False
+        handler._ngrok_public_url = ""
 
-    def test_cloudflare_download_checks_hash_before_installing(self):
-        import hashlib
-        import io
-        from fishid.core import cloudflare_tunnel
+        with patch.object(CameraHandler, "_check_internet", return_value=False):
+            url = handler._create_public_url()
 
-        if os.name != "nt":
-            self.skipTest("Le téléchargement automatique est spécifique à Windows.")
+        self.assertEqual(url, "")
+        self.assertIn("Aucune connexion Internet", handler._ngrok_error)
+        self.assertFalse(handler._ngrok_started)
 
-        payload = b"MZVisionLabTestBinary"
-        expected_hash = hashlib.sha256(payload).hexdigest()
+    def test_ngrok_tunnel_is_disconnected_when_camera_stops(self):
+        from fishid.controllers.camera_handler import CameraHandler
 
-        with tempfile.TemporaryDirectory() as directory:
-            with patch.dict(os.environ, {"LOCALAPPDATA": directory}), patch(
-                "fishid.core.cloudflare_tunnel._CLOUDFLARED_SHA256",
-                expected_hash,
-            ), patch(
-                "fishid.core.cloudflare_tunnel.urllib.request.urlopen",
-                return_value=io.BytesIO(payload),
-            ):
-                executable = cloudflare_tunnel.CloudflareTunnel._download_cloudflared()
+        handler = object.__new__(CameraHandler)
+        handler._remote_stop_timer = Mock()
+        handler.remote_server_active = False
+        handler._ngrok_started = True
+        handler._ngrok_public_url = "http://vision-lab.ngrok-free.app"
+        handler.video_reader = Mock()
+        handler.remote_server = Mock()
+        handler.app_status = Mock()
 
-            with open(executable, "rb") as downloaded:
-                self.assertEqual(downloaded.read(), payload)
+        fake_ngrok = SimpleNamespace(disconnect=Mock())
+        fake_package = ModuleType("pyngrok")
+        fake_package.ngrok = fake_ngrok
+
+        with patch.dict(sys.modules, {"pyngrok": fake_package}):
+            handler.stop_remote_camera()
+
+        fake_ngrok.disconnect.assert_called_once_with(
+            "http://vision-lab.ngrok-free.app"
+        )
+        self.assertFalse(handler._ngrok_started)
+        self.assertEqual(handler._ngrok_public_url, "")
 
     def test_https_frame_upload(self):
         os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
