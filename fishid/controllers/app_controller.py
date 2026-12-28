@@ -98,7 +98,7 @@ def load_settings():
 
 def save_settings(settings_dict):
     """Enregistre uniquement les paramètres explicitement pris en charge."""
-    settings = _settings_store()
+    settings = get_settings_store()
     for key, value in settings_dict.items():
         if key in DEFAULT_SETTINGS:
             settings.setValue(key, value)
