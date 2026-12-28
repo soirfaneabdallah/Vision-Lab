@@ -86,6 +86,22 @@ class ModelVersionStoreTests(unittest.TestCase):
         self.store.set_active("waste", "2.0")
         self.assertEqual(self.store.get_selection(), {"fish": "1.0", "waste": "2.0"})
 
+    def test_missing_auxiliary_file_marks_version_incomplete(self):
+        directory = self.store.version_dir("fish", "1.2")
+        directory.mkdir(parents=True)
+        (directory / "backbone.onnx").write_bytes(b"model")
+        (directory / self.store.MANIFEST_NAME).write_text(json.dumps({
+            "schema_version": "1.0",
+            "pipeline": "fish",
+            "version": "1.2",
+            "components": {"dinov2": "backbone.onnx", "fish": "classifier.onnx"},
+            "files": ["backbone.onnx", "classifier.onnx", "backbone.onnx.data"],
+        }), encoding="utf-8")
+        result = self.store.list_installed("fish")[0]
+        self.assertFalse(result["installed"])
+        self.assertIn("classifier.onnx", result["missing_files"])
+        self.assertIn("backbone.onnx.data", result["missing_files"])
+
     def test_invalid_pipeline_is_rejected(self):
         with self.assertRaises(ModelVersionError):
             self.store.version_dir("../fish", "1.0")
