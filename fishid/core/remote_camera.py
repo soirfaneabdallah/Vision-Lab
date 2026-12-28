@@ -865,7 +865,6 @@ button {
                 fetch("/stop", {
                     method: "POST",
                     headers: {
-                        "ngrok-skip-browser-warning": "1"
                     },
                     body: payload,
                     keepalive: true,
@@ -1352,7 +1351,6 @@ button {
                 const response = await fetch("/frame", {
                     method: "POST",
                     headers: {
-                        "ngrok-skip-browser-warning": "1"
                     },
                     body: blob,
                     cache: "no-store"
