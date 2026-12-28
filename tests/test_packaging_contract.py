@@ -37,6 +37,7 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn('PROFILE_APPLICATION = "Vision Lab"', controller)
         self.assertIn('DEVELOPMENT_ORGANIZATION = "VisionLabDevelopment"', controller)
         self.assertIn('"theme": "dark"', controller)
+        self.assertIn('"event_gap_frames": 5', controller)
         self.assertIn('"output_dir": ""', controller)
         self.assertIn('"project_library_dir": ""', controller)
         self.assertIn('"active_project_id": ""', controller)
