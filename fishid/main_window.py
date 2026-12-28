@@ -84,6 +84,19 @@ os.environ["OPENCV_FFMPEG_LOGLEVEL"] = "-8"
 logger = logging.getLogger(__name__)
 
 
+class _ModelUpdateCheckWorker(QThread):
+    """Vérifie en arrière-plan les versions de modèles publiées."""
+
+    completed = Signal(object)
+
+    def run(self):
+        try:
+            from fishid.services.model_release_service import fetch_published_models
+            self.completed.emit({"success": True, "catalog": fetch_published_models()})
+        except Exception as exc:
+            self.completed.emit({"success": False, "error": str(exc)})
+
+
 class FishIDApp(QMainWindow):
     """Fenêtre principale de l'application Vision Lab."""
 
@@ -315,6 +328,60 @@ class FishIDApp(QMainWindow):
         self.annotations_enabled = True
         self.muted = True
         self._install_global_shortcuts()
+
+        self._model_update_worker = None
+        # Vérification différée : elle ne retarde pas l'ouverture de la fenêtre.
+        QTimer.singleShot(2500, self._check_published_model_updates)
+
+    def _check_published_model_updates(self):
+        if self._model_update_worker is not None and self._model_update_worker.isRunning():
+            return
+        self._model_update_worker = _ModelUpdateCheckWorker(self)
+        self._model_update_worker.completed.connect(self._on_published_model_updates_checked)
+        self._model_update_worker.finished.connect(self._model_update_worker.deleteLater)
+        self._model_update_worker.start()
+
+    def _on_published_model_updates_checked(self, payload):
+        self._model_update_worker = None
+        if not isinstance(payload, dict) or not payload.get("success"):
+            logger.info(
+                "Vérification des modèles publiés ignorée : %s",
+                payload.get("error", "réponse invalide") if isinstance(payload, dict) else "réponse invalide",
+            )
+            return
+        store = getattr(self.model_manager, "version_store", None)
+        if store is None:
+            return
+        models = payload.get("catalog", {}).get("models", [])
+        updates = []
+        for model in models:
+            pipeline = model.get("pipeline")
+            version = model.get("version")
+            if pipeline not in {"fish", "waste"} or not version:
+                continue
+            installed_versions = {
+                item.get("version")
+                for item in store.list_installed(pipeline)
+                if item.get("installed")
+            }
+            if version not in installed_versions:
+                updates.append(model)
+        if not updates:
+            return
+        lines = [
+            f"• {item.get('name') or item.get('id')} — "
+            f"{item.get('pipeline')} · {item.get('version')}"
+            for item in updates
+        ]
+        QMessageBox.information(
+            self,
+            "Nouveaux modèles Vision Lab",
+            "De nouvelles versions de modèles sont disponibles sur GitHub :\n\n"
+            + "\n".join(lines)
+            + "\n\nVous pouvez les consulter et les télécharger dans "
+            "Paramètres → Gestion des modèles → Publications du projet Vision Lab. "
+            "Aucun modèle ne sera remplacé automatiquement.",
+        )
 
     def _install_global_shortcuts(self):
         """Centralise les raccourcis globaux et évite d'intercepter la saisie texte."""
