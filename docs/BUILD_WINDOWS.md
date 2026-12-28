@@ -58,6 +58,33 @@ Pour recréer l'environnement de construction et réinstaller toutes ses dépend
 
 Ne pas utiliser `-SkipTests` pour une livraison de laboratoire, sauf diagnostic exceptionnel documenté.
 
+## Garantie d'un premier démarrage vierge
+
+Le paquet EXE n'embarque pas les données de travail du poste de construction. Le
+fichier `VisionLab.spec` utilise une liste blanche pour le dossier `models` :
+seuls les poids de référence, leurs étiquettes, le sidecar DINOv2 vérifié et le
+registre public des modèles sont distribués. Les modèles ajoutés localement,
+versions installées, sélections de modèles, checkpoints et historiques ne sont
+pas collectés.
+
+Les paramètres d'un profil neuf prennent les valeurs de `DEFAULT_SETTINGS`
+(par exemple auteur des rapports « Vision Lab », mode initial Poissons, thème
+sombre, seuils par défaut et accélération GPU désactivée). Les chemins de sortie
+sont résolus dans le profil utilisateur au premier lancement. Les registres de
+sessions, expériences, annotations, événements et projets commencent sans
+entrée ; leurs fichiers de données ne sont créés qu'au premier enregistrement.
+L'initialisation du journal ne crée plus artificiellement un événement.
+
+Après PyInstaller, `build_exe.ps1` vérifie le contenu du dossier `models`,
+rejette les répertoires de travail à la racine du paquet et recherche les
+principaux fichiers d'historique. Les tests unitaires vérifient également les
+valeurs par défaut et l'état vide des magasins.
+
+**Important :** cette garantie concerne le contenu distribué et un profil
+utilisateur neuf. Une mise à jour d'une installation existante conserve
+volontairement les préférences et données locales de cet utilisateur ; elles ne
+sont pas supprimées par la reconstruction de l'EXE.
+
 ## Fichiers produits
 
 | Fichier | Fonction |
