@@ -171,7 +171,20 @@ if missing:
     raise SystemExit("Dépendances runtime indisponibles:\n" + "\n".join(missing))
 print("Import runtime : OK")
 '@
-Invoke-Native -Executable $VenvPython -Arguments @("-c", $ImportProbe) -FailureMessage "Le contrôle des imports runtime a échoué"
+# Transmet le script de contrôle dans un fichier UTF-8 temporaire.
+# Cela évite les pertes de guillemets lors du passage d'un bloc Python multilignes
+# comme argument natif à python.exe depuis Windows PowerShell.
+$ImportProbePath = Join-Path $env:TEMP ("VisionLab-import-probe-" + [Guid]::NewGuid().ToString("N") + ".py")
+try {
+    [System.IO.File]::WriteAllText(
+        $ImportProbePath,
+        $ImportProbe,
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    Invoke-Native -Executable $VenvPython -Arguments @($ImportProbePath) -FailureMessage "Le contrôle des imports runtime a échoué"
+} finally {
+    Remove-Item -Force $ImportProbePath -ErrorAction SilentlyContinue
+}
 
 if (-not $SkipTests) {
     Write-Host "Exécution des tests automatisés..." -ForegroundColor Cyan
