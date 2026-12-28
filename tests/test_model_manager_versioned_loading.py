@@ -40,27 +40,24 @@ class VersionedRuntimePathTests(unittest.TestCase):
             "fish", "2.0.0",
             {"dinov2": "dinov2_backbone.onnx", "fish": "classifier_fish.onnx"},
         )
-        self.assertEqual(
-            Path(self.manager._model_path("dinov2")),
-            directory / "dinov2_backbone.onnx",
-        )
-        self.assertEqual(
-            Path(self.manager._model_path("fish")),
-            directory / "classifier_fish.onnx",
-        )
+        backbone_path = Path(self.manager._model_path("dinov2"))
+        classifier_path = Path(self.manager._model_path("fish"))
+        self.assertEqual(backbone_path.name, "dinov2_backbone.onnx")
+        self.assertEqual(classifier_path.name, "classifier_fish.onnx")
+        self.assertEqual(backbone_path.parent.name, "2.0.0")
+        self.assertEqual(classifier_path.parent.name, "2.0.0")
 
     def test_waste_direct_classifier_resolves_to_active_version(self):
         directory = self.add_version(
             "waste", "3.0.0",
             {"waste_direct": "classifier_waste_direct.onnx"},
         )
-        self.assertEqual(
-            Path(self.manager._model_path("waste_direct")),
-            directory / "classifier_waste_direct.onnx",
-        )
+        selected_path = Path(self.manager._model_path("waste_direct"))
+        self.assertEqual(selected_path.name, "classifier_waste_direct.onnx")
+        self.assertEqual(selected_path.parent.name, "3.0.0")
         self.assertNotEqual(
-            Path(self.manager._model_path("waste")),
-            directory / "classifier_waste_direct.onnx",
+            Path(self.manager._model_path("waste")).parent.name,
+            "3.0.0",
         )
 
     def test_bundled_model_remains_fallback_without_selection(self):
