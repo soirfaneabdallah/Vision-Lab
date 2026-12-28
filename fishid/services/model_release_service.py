@@ -179,8 +179,27 @@ def download_model_version(
     if target.exists():
         raise ModelReleaseError(f"La version {pipeline} {version} existe déjà.")
     files = model.get("files")
-    if not isinstance(files, list) or not files:
-        raise ModelReleaseError("Aucun fichier à télécharger.")
+    components = model.get("components")
+    required = {"dinov2", "fish"} if pipeline == "fish" else {"waste_direct"}
+    allowed = {"dinov2", "fish", "anomaly", "yolo"} if pipeline == "fish" else {"waste_direct", "yolo"}
+    if not isinstance(files, list) or not files or not isinstance(components, dict):
+        raise ModelReleaseError("Aucun fichier ou composant à télécharger.")
+    if not required.issubset(components) or not set(components).issubset(allowed):
+        raise ModelReleaseError("Les composants obligatoires du pipeline sont absents ou invalides.")
+    declared_names = set()
+    for entry in files:
+        if not isinstance(entry, dict):
+            raise ModelReleaseError("Entrée de fichier de modèle invalide.")
+        filename = entry.get("filename")
+        if not isinstance(filename, str) or not _SIMPLE_NAME_RE.fullmatch(filename) or filename in declared_names:
+            raise ModelReleaseError(f"Nom de fichier invalide ou dupliqué : {filename!r}")
+        declared_names.add(filename)
+        if not _SHA256_RE.fullmatch(str(entry.get("sha256", ""))):
+            raise ModelReleaseError(f"SHA-256 invalide pour {filename}.")
+        if isinstance(entry.get("size_bytes"), bool) or not isinstance(entry.get("size_bytes"), int) or entry["size_bytes"] < 0:
+            raise ModelReleaseError(f"Taille invalide pour {filename}.")
+    if not set(components.values()).issubset(declared_names):
+        raise ModelReleaseError("Un composant référence un fichier absent.")
     staging = Path(tempfile.mkdtemp(prefix=f".{pipeline}-{version}-", dir=target.parent))
     try:
         for entry in files:
@@ -231,15 +250,18 @@ def download_model_version(
             json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
-        # Validate the exact manifest and every required artifact before commit.
-        temporary_target = store.version_dir(pipeline, version)
+        # Validate every required artifact before committing the directory.
         for filename in manifest["components"].values():
             if not (staging / filename).is_file():
                 raise ModelReleaseError(f"Composant requis absent après téléchargement : {filename}")
         if target.exists():
             raise ModelReleaseError("La version a été installée entre-temps.")
         os.replace(staging, target)
-        store.read_manifest(pipeline, version)
+        try:
+            store.read_manifest(pipeline, version)
+        except Exception:
+            shutil.rmtree(target, ignore_errors=True)
+            raise
         return {"success": True, "pipeline": pipeline, "version": version, "directory": str(target)}
     except Exception:
         shutil.rmtree(staging, ignore_errors=True)
