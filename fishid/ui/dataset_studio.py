@@ -203,7 +203,6 @@ class DatasetStudioDialog(QDialog):
             "Je confirme disposer des droits et autorisations nécessaires pour partager "
             "les images, les annotations et les métadonnées de ce dataset."
         )
-        self.consent.setWordWrap(True)
         consent_layout.addWidget(self.consent)
         warning = QLabel(
             "Les images sources, annotations humaines et informations de provenance sont "
