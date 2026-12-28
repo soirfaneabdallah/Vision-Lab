@@ -864,6 +864,9 @@ button {
             } else {
                 fetch("/stop", {
                     method: "POST",
+                    headers: {
+                        "ngrok-skip-browser-warning": "1"
+                    },
                     body: payload,
                     keepalive: true,
                     cache: "no-store"
@@ -1348,6 +1351,9 @@ button {
 
                 const response = await fetch("/frame", {
                     method: "POST",
+                    headers: {
+                        "ngrok-skip-browser-warning": "1"
+                    },
                     body: blob,
                     cache: "no-store"
                 });
