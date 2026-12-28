@@ -517,7 +517,7 @@ class SettingsHandler:
         store = getattr(self.model_manager, "version_store", None)
         pipeline = dialog.selected_model_pipeline()
         version = dialog.selected_model_version()
-        if store is None or not pipeline or not version:
+        if store is None or not pipeline:
             return
 
         video_handler = getattr(self.parent, "video_handler", None)
@@ -537,7 +537,12 @@ class SettingsHandler:
 
         previous = store.get_selection()
         try:
-            store.set_active(pipeline, version)
+            if version is None:
+                selection = store.get_selection()
+                selection.pop(pipeline, None)
+                store.restore_selection(selection)
+            else:
+                store.set_active(pipeline, version)
             loaded = self.model_manager.load_models(
                 use_gpu=bool(self.app_settings.get("use_gpu", False))
             )
@@ -574,8 +579,13 @@ class SettingsHandler:
             self._refresh_installed_model_versions()
             return
 
+        active_label = (
+            f"version {version}"
+            if version is not None
+            else "modèle intégré"
+        )
         dialog.model_version_status_label.setText(
-            f"Version {version} activée pour le pipeline "
+            f"{active_label.capitalize()} activé pour le pipeline "
             + ("Poissons." if pipeline == "fish" else "Déchets.")
         )
         dialog.update_active_detector_display(self.model_manager)
@@ -583,7 +593,7 @@ class SettingsHandler:
         status_bar = getattr(self.parent, "app_status", None)
         if status_bar is not None and hasattr(status_bar, "set_ready"):
             status_bar.set_ready(
-                f"Modèle {pipeline} {version} activé."
+                f"Modèle {pipeline} {active_label} activé."
             )
 
     # ==================================================================
