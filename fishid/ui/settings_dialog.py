@@ -633,6 +633,37 @@ class SettingsDialog(QDialog):
 
         local_layout.addLayout(model_actions)
 
+        # Sélection indépendante de la version active de chaque pipeline.
+        version_group = QGroupBox("Versions installées et modèle actif")
+        version_layout = QHBoxLayout(version_group)
+        version_layout.addWidget(QLabel("Pipeline"))
+        self.model_pipeline_combo = QComboBox()
+        self.model_pipeline_combo.addItem("Poissons", "fish")
+        self.model_pipeline_combo.addItem("Déchets", "waste")
+        self.model_pipeline_combo.setToolTip(
+            "Les versions des pipelines poissons et déchets sont indépendantes."
+        )
+        version_layout.addWidget(self.model_pipeline_combo)
+        version_layout.addWidget(QLabel("Version installée"))
+        self.model_version_combo = QComboBox()
+        self.model_version_combo.setMinimumWidth(150)
+        self.model_version_combo.setToolTip(
+            "Seules les versions complètes présentes sur cet ordinateur sont proposées."
+        )
+        version_layout.addWidget(self.model_version_combo, 1)
+        self.activate_model_version_button = QPushButton("Utiliser cette version")
+        self.activate_model_version_button.setProperty("class", "controlButton")
+        self.activate_model_version_button.setEnabled(False)
+        version_layout.addWidget(self.activate_model_version_button)
+        local_layout.addWidget(version_group)
+
+        self.model_version_status_label = QLabel(
+            "Les versions téléchargées apparaîtront ici."
+        )
+        self.model_version_status_label.setWordWrap(True)
+        self.model_version_status_label.setObjectName("muted")
+        local_layout.addWidget(self.model_version_status_label)
+
         self.model_progress_bar = QProgressBar()
         self.model_progress_bar.setRange(0, 100)
         self.model_progress_bar.setValue(0)
@@ -1840,6 +1871,52 @@ class SettingsDialog(QDialog):
         self.model_progress_bar.setValue(0)
         self.model_progress_bar.hide()
         self.model_progress_label.setText(message)
+
+    def set_installed_model_versions(self, entries, pipeline="fish", active_version=None):
+        """Affiche les versions complètes installées pour un pipeline."""
+        pipeline_index = self.model_pipeline_combo.findData(pipeline)
+        if pipeline_index >= 0:
+            self.model_pipeline_combo.blockSignals(True)
+            self.model_pipeline_combo.setCurrentIndex(pipeline_index)
+            self.model_pipeline_combo.blockSignals(False)
+
+        self.model_version_combo.clear()
+        valid_entries = [
+            item for item in (entries or [])
+            if item.get("pipeline") == pipeline
+            and item.get("installed")
+            and not item.get("error")
+        ]
+        for item in valid_entries:
+            label = f"{item.get('name') or item.get('version')} · {item.get('version')}"
+            self.model_version_combo.addItem(label, item.get("version"))
+
+        active_index = self.model_version_combo.findData(active_version)
+        if active_index >= 0:
+            self.model_version_combo.setCurrentIndex(active_index)
+        self.activate_model_version_button.setEnabled(
+            self.model_version_combo.count() > 0
+            and self.model_version_combo.currentData() != active_version
+        )
+        if not valid_entries:
+            self.model_version_status_label.setText(
+                "Aucune version complète installée pour ce pipeline. "
+                "Le modèle intégré reste utilisé."
+            )
+        elif active_version:
+            self.model_version_status_label.setText(
+                f"Version active : {active_version}. Les autres versions restent disponibles."
+            )
+        else:
+            self.model_version_status_label.setText(
+                "Aucune version téléchargée n'est activée : Vision Lab utilise son modèle intégré."
+            )
+
+    def selected_model_version(self):
+        return self.model_version_combo.currentData()
+
+    def selected_model_pipeline(self):
+        return self.model_pipeline_combo.currentData()
 
     def selected_model_id(self):
         item = self.model_list.currentItem()
