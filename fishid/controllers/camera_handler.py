@@ -173,9 +173,9 @@ class CameraHandler:
 
         qr_pixmap = self._make_qr(public_url)
         info_text = (
-            "Scannez ce QR code avec votre téléphone.\\n"
+            "Scannez ce QR code avec votre téléphone.\n"
             "La caméra fonctionne via Internet : les deux appareils peuvent "
-            "utiliser des réseaux différents.\\n"
+            "utiliser des réseaux différents.\n"
             "Autorisez l'accès à la caméra lorsque le navigateur le demande."
         )
 
@@ -272,6 +272,6 @@ class CameraHandler:
     @staticmethod
     def _is_valid_url(url):
         return re.match(
-            r"^https?://[^/]+(?::\\d+)?(?:/.*)?$",
+            r"^https?://[^/]+(?::\d+)?(?:/.*)?$",
             url.strip(),
         ) is not None
