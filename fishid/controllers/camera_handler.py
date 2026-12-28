@@ -8,7 +8,6 @@ import re
 import sys
 
 import cv2
-import requests
 from PySide6.QtCore import QThread, QTimer, Qt
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
@@ -233,13 +232,6 @@ class CameraHandler:
         except Exception:
             pass
         self.app_status("Caméra smartphone arrêtée")
-
-    def _check_internet(self):
-        try:
-            requests.get("https://www.google.com/generate_204", timeout=2.5)
-            return True
-        except requests.RequestException:
-            return False
 
     @staticmethod
     def _is_valid_url(url):
