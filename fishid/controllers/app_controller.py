@@ -66,15 +66,35 @@ def _local_user_data_root() -> Path:
     return (base / "Vision Lab").resolve()
 
 
-def _is_inside_user_data(path_value: object) -> bool:
-    """N'accepte la migration des anciens chemins que depuis AppData Vision Lab."""
+def _is_safe_legacy_data_path(path_value: object) -> bool:
+    """Valide un ancien emplacement sans réimporter le dossier du dépôt.
+
+    Les données locales standards sont sous AppData. Un emplacement externe
+    choisi explicitement par l'utilisateur est également conservé s'il existe
+    déjà et contient des marqueurs Vision Lab. Tout chemin du dépôt, de build
+    ou d'exécution source est refusé.
+    """
     raw = str(path_value or "").strip()
     if not raw:
         return False
     try:
         candidate = Path(os.path.expandvars(os.path.expanduser(raw))).resolve()
-        root = _local_user_data_root()
-        return candidate == root or root in candidate.parents
+        user_root = _local_user_data_root()
+        if candidate == user_root or user_root in candidate.parents:
+            return True
+
+        source_root = Path(__file__).resolve().parents[2]
+        if candidate == source_root or source_root in candidate.parents:
+            return False
+
+        markers = (
+            candidate / "session_history.json",
+            candidate / "annotations",
+            candidate / "projects",
+            candidate / "experiments",
+            candidate / "sessions",
+        )
+        return candidate.is_dir() and any(marker.exists() for marker in markers)
     except (OSError, RuntimeError, ValueError):
         return False
 
@@ -98,7 +118,7 @@ def _migrate_legacy_installed_settings(target: QSettings) -> None:
 
     for key, value in legacy_values.items():
         if key in {"output_dir", "project_library_dir"}:
-            if _is_inside_user_data(value):
+            if _is_safe_legacy_data_path(value):
                 target.setValue(key, value)
             continue
         if key == "active_project_id":
@@ -111,8 +131,8 @@ def _migrate_legacy_installed_settings(target: QSettings) -> None:
     legacy_library = legacy.value("project_library_dir", "")
     legacy_output = legacy.value("output_dir", "")
     accepted_library = (
-        legacy_library if _is_inside_user_data(legacy_library)
-        else legacy_output if _is_inside_user_data(legacy_output)
+        legacy_library if _is_safe_legacy_data_path(legacy_library)
+        else legacy_output if _is_safe_legacy_data_path(legacy_output)
         else ""
     )
     legacy_project_id = str(legacy.value("active_project_id", "") or "").strip()
