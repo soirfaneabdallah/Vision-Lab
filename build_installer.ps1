@@ -21,6 +21,21 @@ $IssPath = Join-Path $Root "VisionLab_Setup.iss"
 if (-not (Test-Path $IssPath -PathType Leaf)) {
     throw "Fichier Inno Setup introuvable : VisionLab_Setup.iss."
 }
+
+# Génère les panneaux bitmap depuis le véritable logo ICO si nécessaire.
+$SmallArtwork = Join-Path $Root "assets\\logos\\installer-small.bmp"
+$PanelArtwork = Join-Path $Root "assets\\logos\\installer-panel.bmp"
+if (-not (Test-Path $SmallArtwork -PathType Leaf) -or -not (Test-Path $PanelArtwork -PathType Leaf)) {
+    $ArtworkScript = Join-Path $Root "prepare_installer_assets.ps1"
+    if (-not (Test-Path $ArtworkScript -PathType Leaf)) {
+        throw "Le générateur de visuels de l'installateur est absent : $ArtworkScript."
+    }
+    Write-Host "Préparation de l'identité visuelle de l'installateur..." -ForegroundColor Cyan
+    & $ArtworkScript
+}
+if (-not (Test-Path $SmallArtwork -PathType Leaf) -or -not (Test-Path $PanelArtwork -PathType Leaf)) {
+    throw "Les visuels du wizard Inno Setup n'ont pas été générés."
+}
 if ($Rebuild -or -not (Test-Path $ExecutablePath -PathType Leaf)) {
     Write-Host "Aucun exécutable disponible : construction de Vision Lab..." -ForegroundColor Yellow
     & (Join-Path $Root "build_exe.ps1")
