@@ -366,7 +366,10 @@ def inspect_dataset_archive(archive_path: str) -> dict:
         if manifest.get("format") != PACKAGE_FORMAT or manifest.get("format_version") != PACKAGE_VERSION:
             raise ValueError("Format de paquet Vision Lab non pris en charge.")
         hashes = manifest.get("files_sha256")
-        if not isinstance(hashes, dict) or not hashes or "annotations.json" not in names:
+        share_without_annotations = bool(manifest.get("share_selection")) and "annotations.json" not in names
+        if not isinstance(hashes, dict) or not hashes or (
+            "annotations.json" not in names and not share_without_annotations
+        ):
             raise ValueError("Le manifeste ou les annotations du paquet sont incomplets.")
         if manifest.get("task") not in {"classification", "detection", "detection_coco"}:
             raise ValueError("Type de dataset non reconnu dans le manifeste.")
