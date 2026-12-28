@@ -14,6 +14,8 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn("DINO_DATA_SHA256", spec)
         self.assertIn('collect_tree("assets") + collect_model_assets() + collect_tree("docs")', spec)
         self.assertIn("BUNDLED_MODEL_FILES", spec)
+        self.assertIn("EXCLUDED_RUNTIME_DIRS", spec)
+        self.assertIn("EXCLUDED_RUNTIME_FILES", spec)
         self.assertIn('"classifier_waste_direct.json"', spec)
         self.assertNotIn('collect_tree("models")', spec)
         self.assertNotIn('collect_tree("output")', spec)
