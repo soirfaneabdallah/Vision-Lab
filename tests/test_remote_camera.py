@@ -1,8 +1,10 @@
 import os
 import ssl
+import sys
 import tempfile
 import time
 import unittest
+from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 import urllib.request
 
@@ -22,29 +24,72 @@ class RemoteCameraTest(unittest.TestCase):
 
         self.assertFalse(pyngrok_process._has_console())
 
-    def test_ngrok_subprocess_proxy_forces_hidden_windows_creation(self):
-        from types import SimpleNamespace
-        from fishid.controllers.camera_handler import _HiddenSubprocessProxy
+    def test_public_tunnel_uses_pyngrok_native_subprocess(self):
+        handler = CameraHandler.__new__(CameraHandler)
+        handler.remote_server = SimpleNamespace(port=5761)
+        handler._ngrok_started = False
+        handler._ngrok_public_url = ""
 
-        startup_info = SimpleNamespace(dwFlags=0, wShowWindow=0)
-        popen = Mock(return_value="process")
-        subprocess_module = SimpleNamespace(
-            CREATE_NO_WINDOW=0x08000000,
-            STARTF_USESHOWWINDOW=1,
-            SW_HIDE=0,
-            STARTUPINFO=Mock(return_value=startup_info),
-            Popen=popen,
+        tunnel = SimpleNamespace(public_url="http://visionlab-test.ngrok-free.app")
+        connect = Mock(return_value=tunnel)
+        fake_ngrok = SimpleNamespace(connect=connect)
+        config = SimpleNamespace(log_level="INFO")
+        fake_conf = SimpleNamespace(get_default=Mock(return_value=config))
+
+        fake_pyngrok = ModuleType("pyngrok")
+        fake_pyngrok.ngrok = fake_ngrok
+        fake_pyngrok.conf = fake_conf
+        fake_process = ModuleType("pyngrok.process")
+        original_subprocess = object()
+        fake_process.subprocess = original_subprocess
+
+        with (
+            patch.dict(sys.modules, {
+                "pyngrok": fake_pyngrok,
+                "pyngrok.process": fake_process,
+            }),
+            patch.object(CameraHandler, "_check_internet", return_value=True),
+            patch.object(CameraHandler, "_hide_ngrok_console") as hide_console,
+        ):
+            public_url = handler._create_public_url()
+
+        self.assertEqual(public_url, "https://visionlab-test.ngrok-free.app")
+        connect.assert_called_once_with(addr="127.0.0.1:5761", proto="http")
+        hide_console.assert_called_once_with()
+        self.assertIs(fake_process.subprocess, original_subprocess)
+        self.assertTrue(handler._ngrok_started)
+        self.assertEqual(handler._ngrok_public_url, tunnel.public_url)
+        self.assertEqual(handler._public_tunnel_error, "")
+
+    def test_public_tunnel_failure_is_preserved_for_diagnostics(self):
+        handler = CameraHandler.__new__(CameraHandler)
+        handler.remote_server = SimpleNamespace(port=5761)
+        handler._ngrok_started = False
+        handler._ngrok_public_url = ""
+
+        fake_ngrok = SimpleNamespace(
+            connect=Mock(side_effect=RuntimeError("ngrok authentication failed"))
         )
-        proxy = _HiddenSubprocessProxy(subprocess_module)
+        fake_pyngrok = ModuleType("pyngrok")
+        fake_pyngrok.ngrok = fake_ngrok
+        fake_pyngrok.conf = SimpleNamespace(
+            get_default=Mock(return_value=SimpleNamespace(log_level="INFO"))
+        )
+        fake_process = ModuleType("pyngrok.process")
 
-        with patch("fishid.controllers.camera_handler.os.name", "nt"):
-            result = proxy.Popen(["ngrok", "http", "5001"], creationflags=0)
+        with (
+            patch.dict(sys.modules, {
+                "pyngrok": fake_pyngrok,
+                "pyngrok.process": fake_process,
+            }),
+            patch.object(CameraHandler, "_check_internet", return_value=True),
+            patch.object(CameraHandler, "_hide_ngrok_console"),
+        ):
+            public_url = handler._create_public_url()
 
-        self.assertEqual(result, "process")
-        kwargs = popen.call_args.kwargs
-        self.assertEqual(kwargs["creationflags"], 0x08000000)
-        self.assertEqual(kwargs["startupinfo"].dwFlags, 1)
-        self.assertEqual(kwargs["startupinfo"].wShowWindow, 0)
+        self.assertEqual(public_url, "")
+        self.assertIn("authentication failed", handler._public_tunnel_error)
+        self.assertFalse(handler._ngrok_started)
 
     def test_https_frame_upload(self):
         os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
