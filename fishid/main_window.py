@@ -330,9 +330,6 @@ class FishIDApp(QMainWindow):
         self._install_global_shortcuts()
 
         self._model_update_worker = None
-        # Vérification différée : elle ne retarde pas l'ouverture de la fenêtre.
-        QTimer.singleShot(2500, self._check_published_model_updates)
-
     def _check_published_model_updates(self):
         if self._model_update_worker is not None and self._model_update_worker.isRunning():
             return
