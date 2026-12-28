@@ -245,6 +245,7 @@ def download_model_version(
             "description": model.get("description", ""),
             "requirements": model.get("requirements", {}),
             "components": model.get("components", {}),
+            "files": [entry["filename"] for entry in files],
         }
         (staging / ModelVersionStore.MANIFEST_NAME).write_text(
             json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
