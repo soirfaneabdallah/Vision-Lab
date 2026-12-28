@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -104,15 +105,16 @@ class SettingsHandler:
     # Initialisation du service de gestion des modèles
     # ==================================================================
     def _ensure_model_management_service(self) -> bool:
-        """
-        Initialise le service à partir du registre situé dans models/.
+        """Initialise le catalogue dans le stockage utilisateur inscriptible.
 
-        Le service ne charge aucun modèle ONNX ou Pickle en mémoire.
+        Le répertoire PyInstaller peut être situé dans Program Files et ne doit
+        jamais servir de destination aux téléchargements. Le registre et les
+        petits fichiers de modèles intégrés sont copiés dans la bibliothèque
+        locale de l'utilisateur ; le sidecar DINOv2 volumineux reste distant
+        et conserve sa vérification SHA-256.
         """
-
         if self.model_management_service is not None:
             return True
-
         if self.model_service_error:
             return False
 
@@ -121,26 +123,71 @@ class SettingsHandler:
                 ModelManagementService,
             )
 
-            project_root = Path(__file__).resolve().parents[2]
-            models_dir = project_root / "models"
+            bundled_models_dir = Path(
+                self.model_manager.models_dir
+            ).expanduser().resolve()
+            user_models_dir = Path(
+                self.model_manager.user_models_dir
+            ).expanduser().resolve()
 
-            if not models_dir.is_dir():
+            if not bundled_models_dir.is_dir():
                 raise FileNotFoundError(
-                    f"Le dossier des modèles est introuvable : {models_dir}"
+                    f"Le dossier des modèles intégrés est introuvable : "
+                    f"{bundled_models_dir}"
                 )
 
-            self.model_management_service = ModelManagementService(
-                models_dir=models_dir
-            )
+            registry_source = bundled_models_dir / "registry.json"
+            if not registry_source.is_file():
+                raise FileNotFoundError(
+                    f"Registre intégré introuvable : {registry_source}"
+                )
 
+            user_models_dir.mkdir(parents=True, exist_ok=True)
+
+            # Le registre est une ressource de l'application : actualiser sa
+            # copie locale à chaque ouverture du service.
+            registry_target = user_models_dir / "registry.json"
+            if registry_source.resolve() != registry_target.resolve():
+                shutil.copy2(registry_source, registry_target)
+
+            # Préparer les modèles intégrés légers déclarés comme ressources
+            # locales dans registry.json. Le sidecar DINOv2 (environ 84 Mio)
+            # n'est pas dupliqué : sa source GitHub vérifiée reste la référence.
+            try:
+                registry = json.loads(
+                    registry_source.read_text(encoding="utf-8")
+                )
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise RuntimeError(
+                    f"Lecture du registre intégré impossible : {exc}"
+                ) from exc
+
+            required_local_names = {
+                str(file_info.get("filename"))
+                for model in registry.get("models", [])
+                if isinstance(model, dict)
+                for file_info in model.get("files", [])
+                if isinstance(file_info, dict)
+                and file_info.get("filename")
+                and not isinstance(file_info.get("source"), dict)
+            }
+            required_local_names.add("classifier_waste_direct.json")
+
+            for filename in sorted(required_local_names):
+                source = bundled_models_dir / filename
+                destination = user_models_dir / filename
+                if source.is_file() and not destination.exists():
+                    shutil.copy2(source, destination)
+
+            self.model_management_service = ModelManagementService(
+                models_dir=user_models_dir
+            )
             return True
 
         except Exception as exc:
             self.model_service_error = str(exc)
-
             return False
 
-    # ==================================================================
     # Ouverture des paramètres
     # ==================================================================
     def show(self):
