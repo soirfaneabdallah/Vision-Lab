@@ -10,7 +10,7 @@ import sys
 
 import cv2
 
-from PySide6.QtCore import QSettings, QThread, Qt, QTimer
+from PySide6.QtCore import QSettings, QThread, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
