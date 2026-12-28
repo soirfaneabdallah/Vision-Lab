@@ -463,6 +463,29 @@ class ModelManager:
     ) -> bool:
         """Charge les modèles disponibles sans bloquer sur les options absentes."""
 
+        # Vérifier l'intégrité de chaque version sélectionnée avant de
+        # résoudre les chemins : ne jamais mélanger une version et le bundle.
+        if self.version_store is not None:
+            selected = self.version_store.get_selection()
+            valid_selection = dict(selected)
+            for pipeline, version in selected.items():
+                try:
+                    manifest = self.version_store.read_manifest(pipeline, version)
+                    directory = self.version_store.version_dir(pipeline, version)
+                    if any(
+                        not (directory / filename).is_file()
+                        for filename in manifest["components"].values()
+                    ):
+                        valid_selection.pop(pipeline, None)
+                except Exception:
+                    valid_selection.pop(pipeline, None)
+            if valid_selection != selected:
+                logger.warning(
+                    "Versions locales incomplètes désactivées : %s",
+                    sorted(set(selected) - set(valid_selection)),
+                )
+                self.version_store.restore_selection(valid_selection)
+
         self.unload_all()
 
         self._use_gpu = bool(use_gpu)
