@@ -2152,6 +2152,10 @@ class SettingsDialog(QDialog):
         self._active_model_version = active_version
         self.model_version_combo.blockSignals(True)
         self.model_version_combo.clear()
+        self.model_version_combo.addItem(
+            "Modèle intégré · fourni avec Vision Lab",
+            None,
+        )
         valid_entries = [
             item for item in (entries or [])
             if item.get("pipeline") == pipeline
@@ -2169,8 +2173,7 @@ class SettingsDialog(QDialog):
         self._update_activate_model_version_state()
         if not valid_entries:
             self.model_version_status_label.setText(
-                "Aucune version complète installée pour ce pipeline. "
-                "Le modèle intégré reste utilisé."
+                "Aucune version supplémentaire installée. Le modèle intégré est disponible."
             )
         elif active_version:
             self.model_version_status_label.setText(
