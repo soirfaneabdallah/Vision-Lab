@@ -268,6 +268,8 @@ Le point d'entrée doit initialiser l'application Qt, charger les composants né
 
 Vision Lab peut exploiter un GPU NVIDIA compatible afin d'accélérer les opérations d'inférence et de traitement.
 
+Dans l'installateur Windows standard construit avec `requirements-build.txt`, ONNX Runtime est actuellement la variante CPU : l'application reste utilisable sur CPU, mais l'accélération CUDA/TensorRT n'est pas incluse dans ce paquet. Une édition GPU dédiée nécessite un runtime ONNX GPU et les bibliothèques CUDA/cuDNN compatibles.
+
 L'utilisation effective du GPU dépend :
 
 - De la disponibilité des pilotes.
