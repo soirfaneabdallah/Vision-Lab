@@ -60,8 +60,17 @@ def build_manifest(args: argparse.Namespace) -> dict:
     if missing:
         raise ValueError("Composants obligatoires absents : " + ", ".join(sorted(missing)))
 
+    all_filenames = set(components.values())
+    for filename in args.file:
+        candidate = Path(filename)
+        if candidate.is_absolute() or candidate.name != filename or filename in {"", ".", ".."}:
+            raise ValueError(f"Nom de fichier interdit : {filename!r}")
+        if not (directory / filename).is_file():
+            raise FileNotFoundError(f"Fichier de modèle absent : {directory / filename}")
+        all_filenames.add(filename)
+
     files = []
-    for filename in sorted(set(components.values())):
+    for filename in sorted(all_filenames):
         path = directory / filename
         files.append({
             "filename": filename,
@@ -102,6 +111,7 @@ def main() -> int:
     parser.add_argument("--name")
     parser.add_argument("--description", default="")
     parser.add_argument("--component", action="append", default=[], help="Composant KEY=FILENAME (répétable).")
+    parser.add_argument("--file", action="append", default=[], help="Fichier supplémentaire à publier (ex. données ONNX externes ou labels).")
     parser.add_argument("--ram-gb", type=float)
     parser.add_argument("--disk-gb", type=float)
     parser.add_argument("--vram-gb", type=float)
