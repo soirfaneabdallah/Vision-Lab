@@ -91,6 +91,15 @@ class ModelVersionStore:
             if candidate.is_absolute() or candidate.name != filename or filename in {".", ".."} or "\x00" in filename:
                 raise ModelVersionError(f"Nom de fichier dangereux : {filename!r}")
             normalized[key] = filename
+        required = {"dinov2", "fish"} if pipeline == "fish" else {"waste_direct"}
+        missing_required = required.difference(normalized)
+        if missing_required:
+            raise ModelVersionError(
+                "Manifeste incomplet pour le pipeline "
+                + pipeline
+                + " : "
+                + ", ".join(sorted(missing_required))
+            )
         payload["components"] = normalized
         return payload
 
@@ -163,6 +172,23 @@ class ModelVersionStore:
         temporary.write_text(json.dumps(selection, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         temporary.replace(self.selection_path)
         return selection
+
+    def restore_selection(self, selection: dict[str, str]) -> dict[str, str]:
+        """Restore a previously captured selection after a failed runtime load."""
+        normalized = {}
+        for pipeline, version in (selection or {}).items():
+            pipeline = self._safe_pipeline(pipeline)
+            version = self._safe_version(version)
+            self.read_manifest(pipeline, version)
+            normalized[pipeline] = version
+        self.selection_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.selection_path.with_suffix(".tmp")
+        temporary.write_text(
+            json.dumps(normalized, indent=2, ensure_ascii=False) + "\\n",
+            encoding="utf-8",
+        )
+        temporary.replace(self.selection_path)
+        return normalized
 
     def get_component_path(self, pipeline: str, component: str) -> Path | None:
         pipeline = self._safe_pipeline(pipeline)
