@@ -205,8 +205,8 @@ english.UninstallTitle=Uninstalling Vision Lab
 french.UninstallDescription=Suppression de l'application Vision Lab de cet ordinateur.
 english.UninstallDescription=Removing the Vision Lab application from this computer.
 
-french.DeleteData=Souhaitez-vous également supprimer les données de Vision Lab (résultats, paramètres et fichiers du dossier de données utilisateur) ?%n%nCette opération est définitive. Choisissez Non pour conserver vos données.
-english.DeleteData=Do you also want to delete Vision Lab data (results, settings and files in the user data folder)?%n%nThis action cannot be undone. Choose No to keep your data.
+french.DeleteData=Souhaitez-vous également supprimer les données et paramètres de Vision Lab (modèles téléchargés, projets, annotations, résultats, journaux et préférences) ?%n%nCette opération est définitive. Choisissez Non pour conserver vos données.
+english.DeleteData=Do you also want to delete Vision Lab data and settings (downloaded models, projects, annotations, results, logs and preferences)?%n%nThis action cannot be undone. Choose No to keep your data.
 
 french.DeleteDataFailed=Certains fichiers de données n'ont pas pu être supprimés. Ils peuvent être utilisés par une autre application ou protégés par Windows.
 english.DeleteDataFailed=Some data files could not be deleted. They may be in use by another application or protected by Windows.
@@ -352,7 +352,13 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if (CurUninstallStep = usPostUninstall) and DeleteUserData then
   begin
-    if not DelTree(DataDirectory(), True, True, True) then
-      MsgBox(CustomMessage('DeleteDataFailed'), mbError, MB_OK);
+    begin
+      if not DelTree(DataDirectory(), True, True, True) then
+        MsgBox(CustomMessage('DeleteDataFailed'), mbError, MB_OK);
+
+      { Qt QSettings utilise ces deux emplacements HKCU pour les préférences. }
+      RegDeleteKeyIncludingSubkeys(HKCU, 'Software\\VisionLab\\Settings');
+      RegDeleteKeyIncludingSubkeys(HKCU, 'Software\\VisionLab\\Vision Lab');
+    end;
   end;
 end;
