@@ -49,7 +49,7 @@ class DatasetSharingTests(unittest.TestCase):
 
     def test_selected_archive_excludes_unselected_and_can_remove_metadata(self):
         files = list_shareable_files(str(self.source))
-        selected = [item["path"] for item in files if item["category"] in {"images", "annotations"}]
+        selected = [item["path"] for item in files if item["category"] in {"images", "annotations", "documentation"}]
         target = self.root / "filtered.zip"
         manifest = create_selected_share_archive(
             str(self.source), str(target), selected,
@@ -66,6 +66,10 @@ class DatasetSharingTests(unittest.TestCase):
             rows = json.loads(package.read("annotations.json").decode("utf-8"))
             self.assertTrue(rows)
             self.assertNotIn("model_prediction", rows[0])
+            readme = package.read("README.md").decode("utf-8")
+            self.assertNotIn("Sensitive campaign", readme)
+            self.assertNotIn("Private Lab", readme)
+            self.assertIn("excluded from this shared package", readme)
             self.assertIn("manifest.json", package.namelist())
 
     def test_empty_or_unknown_selection_is_rejected(self):
