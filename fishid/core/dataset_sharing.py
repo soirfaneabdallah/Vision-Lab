@@ -27,16 +27,16 @@ def list_shareable_files(archive_path: str) -> list[dict]:
                 continue
             name = info.filename
             if name.startswith("images/"):
-                category = "Images"
+                category = "images"
             elif name.startswith("labels/") or name in {"data.yaml", "annotations.json"}:
-                category = "Annotations"
+                category = "annotations"
             elif name == "README.md":
-                category = "Documentation"
+                category = "documentation"
             else:
-                category = "Autres fichiers"
+                category = "other"
             entries.append({
                 "path": name, "size": info.file_size, "category": category,
-                "selected_by_default": category in {"Images", "Annotations", "Documentation"},
+                "selected_by_default": category in {"images", "annotations", "documentation"},
             })
     return entries
 
