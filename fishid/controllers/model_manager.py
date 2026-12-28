@@ -78,6 +78,7 @@ class ModelManager:
 
         self._loaded = False
         self._use_gpu = False
+        self._version_fallback_in_progress = False
 
         logger.info("Dossier des modèles : %s", self.models_dir)
 
@@ -556,6 +557,31 @@ class ModelManager:
         )
 
         waste_pipeline_ok = self.states["waste_direct"]
+
+        # Si une version sélectionnée ne se charge plus (fichier altéré,
+        # runtime incompatible, matériel modifié), revenir aux modèles
+        # intégrés sans laisser une sélection cassée persistante.
+        if self.version_store is not None and not self._version_fallback_in_progress:
+            selected = self.version_store.get_selection()
+            fallback = dict(selected)
+            if "fish" in selected and not fish_pipeline_ok:
+                fallback.pop("fish", None)
+            if "waste" in selected and not waste_pipeline_ok:
+                fallback.pop("waste", None)
+            if fallback != selected:
+                logger.warning(
+                    "Une version sélectionnée est inutilisable ; retour au modèle intégré : %s",
+                    sorted(set(selected) - set(fallback)),
+                )
+                self._version_fallback_in_progress = True
+                try:
+                    self.version_store.restore_selection(fallback)
+                    return self.load_models(
+                        use_gpu=use_gpu,
+                        status_callback=status_callback,
+                    )
+                finally:
+                    self._version_fallback_in_progress = False
 
         if not fish_pipeline_ok and not waste_pipeline_ok:
             self.missing = [
