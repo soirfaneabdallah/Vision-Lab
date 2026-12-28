@@ -111,7 +111,7 @@ class ModelVersionStore:
                 or candidate.is_absolute()
                 or candidate.name != filename
                 or filename in {"", ".", ".."}
-                or "\\x00" in filename
+                or "\x00" in filename
             ):
                 raise ModelVersionError(f"Nom de fichier dangereux : {filename!r}")
             if filename not in safe_files:
