@@ -1,0 +1,237 @@
+[CmdletBinding()]
+param(
+    [switch]$SkipTests,
+    [switch]$Force
+)
+
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "Continue"
+$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $Root
+
+$ModelDataName = "dinov2_backbone.onnx.data"
+$ModelDataUrl = "https://github.com/soirfaneabdallah/Vision-Lab/releases/download/v1.0.0/dinov2_backbone.onnx.data"
+$ModelDataSize = 88342528L
+$ModelDataSha256 = "be262910b67687076ec54b9d21c08d4dd3a96a62478eeecc6c68082ce07611cc"
+
+function Invoke-Native {
+    param(
+        [Parameter(Mandatory = $true)][string]$Executable,
+        [Parameter(Mandatory = $true)][string[]]$Arguments,
+        [Parameter(Mandatory = $true)][string]$FailureMessage
+    )
+    & $Executable @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "$FailureMessage (code de sortie : $LASTEXITCODE)."
+    }
+}
+
+function Test-Python312 {
+    param([string]$Executable, [string[]]$PrefixArguments)
+    & $Executable @PrefixArguments -c "import struct,sys; assert sys.version_info[:2] == (3,12), sys.version; assert struct.calcsize('P') == 8, 'Python 64 bits requis'"
+    return ($LASTEXITCODE -eq 0)
+}
+
+Write-Host ""
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host "  VISION LAB - CONSTRUCTION DE L'APPLICATION WINDOWS" -ForegroundColor Cyan
+Write-Host "============================================================" -ForegroundColor Cyan
+
+if ($env:OS -ne "Windows_NT") {
+    throw "Ce script doit être exécuté sous Windows 64 bits."
+}
+if (-not (Test-Path ".\VisionLab.spec")) {
+    throw "VisionLab.spec introuvable. Lancez le script depuis le dépôt Vision Lab."
+}
+if (-not (Test-Path ".\assets\logos\icon.ico")) {
+    throw "Icône absente : assets\logos\icon.ico."
+}
+
+$running = Get-Process -Name "VisionLab" -ErrorAction SilentlyContinue
+if ($running) {
+    throw "Fermez Vision Lab avant de reconstruire dist/ et build/."
+}
+
+# Choix explicite de Python 3.12 x64, la même version que la CI Windows.
+$BasePython = $null
+$BasePythonPrefix = @()
+$PyLauncher = Get-Command "py.exe" -ErrorAction SilentlyContinue
+if ($PyLauncher -and (Test-Python312 -Executable $PyLauncher.Source -PrefixArguments @("-3.12"))) {
+    $BasePython = $PyLauncher.Source
+    $BasePythonPrefix = @("-3.12")
+}
+if (-not $BasePython) {
+    $PythonCommand = Get-Command "python.exe" -ErrorAction SilentlyContinue
+    if ($PythonCommand -and (Test-Python312 -Executable $PythonCommand.Source -PrefixArguments @())) {
+        $BasePython = $PythonCommand.Source
+    }
+}
+if (-not $BasePython) {
+    throw "Python 3.12 64 bits est requis. Installez Python 3.12 x64 puis relancez."
+}
+
+# Vérifie la présence et l'intégrité du sidecar DINOv2 avant le packaging.
+$ModelsDirectory = Join-Path $Root "models"
+New-Item -ItemType Directory -Force -Path $ModelsDirectory | Out-Null
+$ModelDataPath = Join-Path $ModelsDirectory $ModelDataName
+$NeedsDownload = $true
+if (Test-Path $ModelDataPath) {
+    $Existing = Get-Item $ModelDataPath
+    $ExistingHash = (Get-FileHash -Algorithm SHA256 -Path $ModelDataPath).Hash.ToLowerInvariant()
+    if ($Existing.Length -eq $ModelDataSize -and $ExistingHash -eq $ModelDataSha256) {
+        $NeedsDownload = $false
+        Write-Host "Poids DINOv2 déjà présents et vérifiés." -ForegroundColor Green
+    } else {
+        Write-Warning "Le fichier DINOv2 local est incomplet ou invalide : nouveau téléchargement."
+        Remove-Item -Force $ModelDataPath
+    }
+}
+if ($NeedsDownload) {
+    $TemporaryPath = "$ModelDataPath.download"
+    Remove-Item -Force $TemporaryPath -ErrorAction SilentlyContinue
+    try {
+        Write-Host "Téléchargement des poids DINOv2 (environ 84 Mio)..." -ForegroundColor Yellow
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri $ModelDataUrl -OutFile $TemporaryPath -UseBasicParsing
+        $Downloaded = Get-Item $TemporaryPath
+        $DownloadedHash = (Get-FileHash -Algorithm SHA256 -Path $TemporaryPath).Hash.ToLowerInvariant()
+        if ($Downloaded.Length -ne $ModelDataSize) {
+            throw "Taille incorrecte : $($Downloaded.Length) octets, $ModelDataSize attendus."
+        }
+        if ($DownloadedHash -ne $ModelDataSha256) {
+            throw "SHA-256 incorrect pour $ModelDataName."
+        }
+        Move-Item -Force $TemporaryPath $ModelDataPath
+        Write-Host "Poids DINOv2 téléchargés et vérifiés." -ForegroundColor Green
+    } catch {
+        Remove-Item -Force $TemporaryPath -ErrorAction SilentlyContinue
+        throw "Impossible de préparer le modèle DINOv2 : $($_.Exception.Message)"
+    }
+}
+
+# Vérification de tous les fichiers requis avant de lancer PyInstaller.
+$RequiredModelFiles = @(
+    "dinov2_backbone.onnx",
+    "dinov2_backbone.onnx.data",
+    "classifier_fish.onnx",
+    "classifier_fish.names",
+    "classifier_waste_direct.onnx",
+    "classifier_waste_direct.json",
+    "model_det_fish.pkl",
+    "registry.json"
+)
+$Missing = @($RequiredModelFiles | Where-Object { -not (Test-Path (Join-Path $ModelsDirectory $_) -PathType Leaf) })
+if ($Missing.Count -gt 0) {
+    throw "Modèles requis absents : $($Missing -join ', ')."
+}
+
+# Un environnement dédié empêche les dépendances de recherche/entraînement
+# installées sur le poste de contaminer l'édition d'inférence distribuée.
+$VenvDirectory = Join-Path $Root ".venv-build"
+$VenvPython = Join-Path $VenvDirectory "Scripts\python.exe"
+$RecreateVenv = $Force -or -not (Test-Path $VenvPython)
+if (-not $RecreateVenv) {
+    & $VenvPython -c "import sys; assert sys.version_info[:2] == (3,12)"
+    if ($LASTEXITCODE -ne 0) { $RecreateVenv = $true }
+}
+if ($RecreateVenv -and (Test-Path $VenvDirectory)) {
+    Remove-Item -Recurse -Force $VenvDirectory
+}
+if (-not (Test-Path $VenvPython)) {
+    Invoke-Native -Executable $BasePython -Arguments ($BasePythonPrefix + @("-m", "venv", $VenvDirectory)) -FailureMessage "Création de l'environnement virtuel échouée"
+}
+if (-not (Test-Path $VenvPython)) {
+    throw "L'environnement virtuel n'a pas créé Scripts\python.exe."
+}
+
+Write-Host "Installation des dépendances de construction..." -ForegroundColor Cyan
+Invoke-Native -Executable $VenvPython -Arguments @("-m", "pip", "install", "--upgrade", "pip") -FailureMessage "Mise à jour de pip échouée"
+Invoke-Native -Executable $VenvPython -Arguments @("-m", "pip", "install", "-r", "requirements-build.txt") -FailureMessage "Installation des dépendances échouée"
+
+$ImportProbe = @'
+import importlib
+modules = [
+    "PySide6", "cv2", "numpy", "onnxruntime", "supervision", "trackers",
+    "sklearn", "scipy", "joblib", "pandas", "matplotlib", "PIL",
+    "imagehash", "fpdf", "aiohttp", "cryptography", "pyngrok",
+    "qrcode", "requests", "psutil"
+]
+missing = []
+for name in modules:
+    try:
+        importlib.import_module(name)
+    except Exception as exc:
+        missing.append(f"{name}: {exc}")
+if missing:
+    raise SystemExit("Dépendances runtime indisponibles:\n" + "\n".join(missing))
+print("Import runtime : OK")
+'@
+Invoke-Native -Executable $VenvPython -Arguments @("-c", $ImportProbe) -FailureMessage "Le contrôle des imports runtime a échoué"
+
+if (-not $SkipTests) {
+    Write-Host "Exécution des tests automatisés..." -ForegroundColor Cyan
+    Invoke-Native -Executable $VenvPython -Arguments @("-m", "compileall", "-q", "main.py", "fishid", "tests") -FailureMessage "Compilation syntaxique échouée"
+    Invoke-Native -Executable $VenvPython -Arguments @("-m", "unittest", "discover", "-s", "tests", "-v") -FailureMessage "La suite de tests a échoué"
+}
+
+# Nettoyage contrôlé : ne touche ni aux modèles sources ni aux données utilisateur.
+foreach ($Directory in @((Join-Path $Root "build"), (Join-Path $Root "dist"))) {
+    if (Test-Path $Directory) {
+        Remove-Item -Recurse -Force $Directory
+    }
+}
+Write-Host "Construction PyInstaller..." -ForegroundColor Cyan
+Invoke-Native -Executable $VenvPython -Arguments @("-m", "PyInstaller", "--clean", "--noconfirm", "VisionLab.spec") -FailureMessage "PyInstaller a échoué"
+
+$AppDirectory = Join-Path $Root "dist\VisionLab"
+$ExecutablePath = Join-Path $AppDirectory "VisionLab.exe"
+if (-not (Test-Path $ExecutablePath -PathType Leaf)) {
+    throw "PyInstaller n'a pas produit dist\VisionLab\VisionLab.exe."
+}
+foreach ($Filename in $RequiredModelFiles) {
+    $PackagedPath = Join-Path (Join-Path $AppDirectory "models") $Filename
+    if (-not (Test-Path $PackagedPath -PathType Leaf)) {
+        throw "Ressource absente de l'application packagée : models\$Filename."
+    }
+}
+$PackagedDataHash = (Get-FileHash -Algorithm SHA256 -Path (Join-Path $AppDirectory "models\$ModelDataName")).Hash.ToLowerInvariant()
+if ($PackagedDataHash -ne $ModelDataSha256) {
+    throw "Le fichier DINOv2 présent dans dist n'a pas le SHA-256 attendu."
+}
+
+# Le smoke test lance l'exécutable PyInstaller et exécute réellement les deux
+# pipelines ONNX sur une image synthétique, sans caméra ni interface graphique.
+$VerificationPath = Join-Path $env:TEMP "VisionLab-build-verification.txt"
+Remove-Item -Force $VerificationPath -ErrorAction SilentlyContinue
+$env:VISIONLAB_VERIFICATION_PATH = $VerificationPath
+try {
+    Write-Host "Test de chargement et inférence ONNX dans l'exécutable..." -ForegroundColor Cyan
+    $Process = Start-Process -FilePath $ExecutablePath -ArgumentList @("--verifier") -WorkingDirectory $AppDirectory -PassThru
+    if (-not $Process.WaitForExit(300000)) {
+        $Process.Kill()
+        throw "Le smoke test de l'exécutable dépasse cinq minutes."
+    }
+    $Process.Refresh()
+    if ($Process.ExitCode -ne 0) {
+        $Details = if (Test-Path $VerificationPath) { Get-Content $VerificationPath -Raw } else { "Aucun rapport produit." }
+        throw "Le smoke test a échoué (code $($Process.ExitCode)). $Details"
+    }
+    if (-not (Test-Path $VerificationPath -PathType Leaf)) {
+        throw "L'exécutable n'a pas produit son rapport de vérification."
+    }
+    $Report = Get-Content $VerificationPath -Raw
+    if ($Report -notmatch "Fish inference: OK" -or $Report -notmatch "Waste inference: OK") {
+        throw "Le rapport ne confirme pas les inférences des deux pipelines. $Report"
+    }
+    Copy-Item -Force $VerificationPath (Join-Path $AppDirectory "build-verification.txt")
+    Write-Host "Smoke test de l'exécutable : OK" -ForegroundColor Green
+} finally {
+    Remove-Item Env:\VISIONLAB_VERIFICATION_PATH -ErrorAction SilentlyContinue
+    Remove-Item -Force $VerificationPath -ErrorAction SilentlyContinue
+}
+
+$SizeBytes = (Get-ChildItem $AppDirectory -Recurse -File | Measure-Object -Property Length -Sum).Sum
+Write-Host ""
+Write-Host "Application prête : $ExecutablePath" -ForegroundColor Green
+Write-Host ("Taille du dossier packagé : {0:N1} Mio" -f ($SizeBytes / 1MB))
+Write-Host "Étape suivante : .\build_installer.ps1"
