@@ -357,20 +357,29 @@ class DatasetShareDialog(QDialog):
                 return
             destination = f"Courriel vers : {recipient}"
             username = os.environ.get("VISION_LAB_SMTP_USER", "")
+            try:
+                smtp_port = int(os.environ.get("VISION_LAB_SMTP_PORT", "587"))
+                attachment_limit = float(os.environ.get("VISION_LAB_SMTP_MAX_ATTACHMENT_MB", "20"))
+            except ValueError:
+                QMessageBox.warning(
+                    self, "Configuration SMTP invalide",
+                    "VISION_LAB_SMTP_PORT et VISION_LAB_SMTP_MAX_ATTACHMENT_MB doivent être numériques.",
+                )
+                return
             options = {
                 "recipient": recipient,
                 "host": os.environ.get("VISION_LAB_SMTP_HOST", ""),
-                "port": int(os.environ.get("VISION_LAB_SMTP_PORT", "587")),
+                "port": smtp_port,
                 "username": username,
                 "password": os.environ.get("VISION_LAB_SMTP_PASSWORD", ""),
                 "sender": os.environ.get("VISION_LAB_SMTP_FROM", username),
                 "use_tls": os.environ.get("VISION_LAB_SMTP_USE_TLS", "true").lower() not in {"0", "false", "no"},
-                "max_attachment_mb": float(os.environ.get("VISION_LAB_SMTP_MAX_ATTACHMENT_MB", "20")),
+                "max_attachment_mb": attachment_limit,
                 "subject": self.email_subject.text().strip(),
             }
             destination_key = "email"
         warning = (
-            f"Vous allez transmettre {len(selected)} fichier(s) sélectionné(s) vers {destination}.\\n\\n"
+            f"Vous allez transmettre {len(selected)} fichier(s) sélectionné(s) vers {destination}.\n\n"
             "Vérifiez les droits, la confidentialité et les options de retrait des prédictions/métadonnées. "
             "Cette action transmet réellement les données. Continuer ?"
         )
@@ -402,7 +411,7 @@ class DatasetShareDialog(QDialog):
     def _on_transfer_completed(self, result: dict):
         if result.get("destination") == "github":
             details = (
-                f"Release : {result.get('release_url', '')}\\n"
+                f"Release : {result.get('release_url', '')}\n"
                 f"Téléchargement : {result.get('download_url') or 'URL non fournie'}"
             )
         else:
