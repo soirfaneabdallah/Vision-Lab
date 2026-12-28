@@ -168,12 +168,39 @@ class CameraHandler:
             self.stop_remote_camera()
             self.app_status("Connexion smartphone annulée")
 
+    @staticmethod
+    def _hide_ngrok_console():
+        """Force le processus ngrok à démarrer sans fenêtre console sous Windows.
+
+        pyngrok 8.x n'ajoute CREATE_NO_WINDOW que lorsqu'il estime que le
+        processus parent ne possède pas de console. Une application GUI peut
+        toutefois être lancée depuis un terminal de développement : dans ce
+        cas, ngrok hérite de la détection du terminal et peut afficher sa
+        propre fenêtre. On force donc le chemin silencieux de pyngrok avant
+        toute création du tunnel. Cela ne masque pas la fenêtre principale.
+        """
+        if os.name != "nt":
+            return
+
+        try:
+            import pyngrok.process as pyngrok_process
+
+            # pyngrok 8.1.x utilise ce test juste avant subprocess.Popen().
+            # False entraîne l'ajout de subprocess.CREATE_NO_WINDOW.
+            pyngrok_process._has_console = lambda: False
+        except (ImportError, AttributeError) as exc:
+            logging.getLogger(__name__).warning(
+                "Impossible de configurer le lancement silencieux de ngrok : %s",
+                exc,
+            )
+
     def _create_public_url(self):
         """Retourne un tunnel HTTPS public si ngrok est configuré et disponible."""
         if not self._check_internet():
             return ""
         try:
             from pyngrok import ngrok, conf
+            self._hide_ngrok_console()
             conf.get_default().log_level = "CRITICAL"
             # Ne pas tuer un tunnel ngrok qui pourrait être utilisé ailleurs.
             tunnel = ngrok.connect(addr=f"127.0.0.1:{self.remote_server.port}", proto="http")
