@@ -71,3 +71,6 @@ assets/logos/installer-panel-dark.bmp
 /logs/
 /models/versions/
 /models/active_model_versions.json
+
+# Downloaded and checksum-verified Cloudflare executable.
+tools/cloudflared.exe
