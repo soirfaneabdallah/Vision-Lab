@@ -312,7 +312,7 @@ try {
     Write-Host "  Logo carré : $SmallOutput"
     Write-Host "  Panneau    : $PanelOutput"
     Write-Host ''
-    Write-Host 'Vous pouvez maintenant compiler VisionLab_Installer.iss avec Inno Setup 6.' -ForegroundColor Cyan
+    Write-Host 'Vous pouvez maintenant compiler VisionLab_Setup.iss avec Inno Setup 6.6+ ou 7.' -ForegroundColor Cyan
 }
 finally {
     if ($applicationIconHandle -ne [IntPtr]::Zero) {
