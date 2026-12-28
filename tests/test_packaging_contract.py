@@ -64,13 +64,25 @@ class PackagingContractTests(unittest.TestCase):
         self.assertNotIn('Join-Path $Root "output"', script)
         self.assertNotIn('Join-Path $Root "history"', script)
 
-    def test_professional_installer_artwork_is_generated_from_application_logo(self):
+    def test_installer_artwork_uses_high_resolution_png_and_hidpi_bitmaps(self):
         script = (ROOT / "prepare_installer_assets.ps1").read_text(encoding="utf-8")
-        self.assertIn("assets\\logos\\icon.ico", script)
-        self.assertIn("installer-small.bmp", script)
-        self.assertIn("installer-panel.bmp", script)
+        self.assertIn("assets\\logos\\icon.png", script)
+        self.assertNotIn("assets\\logos\\icon.ico", script)
+        self.assertIn("InterpolationMode]::HighQualityBicubic", script)
+        self.assertIn("-Width 768 -Height 768", script)
+        self.assertIn("-Width 720 -Height 1377", script)
         build = (ROOT / "build_installer.ps1").read_text(encoding="utf-8")
         self.assertIn("prepare_installer_assets.ps1", build)
+        self.assertIn("Toujours régénérer les bitmaps", build)
+
+    def test_splash_screen_uses_a_minimal_professional_layout(self):
+        splash = (ROOT / "fishid" / "ui" / "splash_screen.py").read_text(encoding="utf-8")
+        self.assertIn("assets/logos/icon.png", splash)
+        self.assertIn("POISSONS RÉCIFAUX", splash)
+        self.assertIn("DÉCHETS MÉNAGERS", splash)
+        self.assertNotIn("QConicalGradient", splash)
+        self.assertNotIn("QRadialGradient", splash)
+        self.assertNotIn("drawEllipse", splash)
 
     def test_root_build_script_runs_exe_then_installer(self):
         script = (ROOT / "build.ps1").read_text(encoding="utf-8")
