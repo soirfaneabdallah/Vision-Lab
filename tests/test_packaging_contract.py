@@ -7,11 +7,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PackagingContractTests(unittest.TestCase):
-    def test_pyinstaller_bundle_uses_the_model_manager_resource_layout(self):
+    def test_pyinstaller_bundle_uses_model_manager_resources_only(self):
         spec = (ROOT / "VisionLab.spec").read_text(encoding="utf-8")
         self.assertIn('contents_directory="."', spec)
         self.assertIn('"dinov2_backbone.onnx.data"', spec)
         self.assertIn("DINO_DATA_SHA256", spec)
+        self.assertIn('collect_tree("assets") + collect_tree("models") + collect_tree("docs")', spec)
+        self.assertNotIn('collect_tree("output")', spec)
+        self.assertNotIn('collect_tree("history")', spec)
+        self.assertNotIn('collect_tree("projects")', spec)
 
     def test_installer_is_self_contained_and_uses_application_branding(self):
         installer = (ROOT / "VisionLab_Setup.iss").read_text(encoding="utf-8")
@@ -24,21 +28,32 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn("DeleteUserData", installer)
         self.assertIn("RegDeleteKeyIncludingSubkeys(HKCU, 'Software\\VisionLab\\Settings')", installer)
         self.assertIn("RegDeleteKeyIncludingSubkeys(HKCU, 'Software\\VisionLab\\Vision Lab')", installer)
-        self.assertNotIn("Software\\\\VisionLab", installer)
         self.assertNotIn("DownloadTemporaryFile", installer)
         self.assertNotIn("DinoDataURL", installer)
 
-    def test_runtime_settings_separate_development_and_installed_profiles(self):
+    def test_runtime_settings_use_clean_defaults_for_a_new_installed_profile(self):
         controller = (ROOT / "fishid" / "controllers" / "app_controller.py").read_text(encoding="utf-8")
-        self.assertIn('DEVELOPMENT_ORGANIZATION = "VisionLabDevelopment"', controller)
+        self.assertIn('PROFILE_ORGANIZATION = "VisionLab"', controller)
         self.assertIn('PROFILE_APPLICATION = "Vision Lab"', controller)
-        self.assertIn("def _migrate_legacy_installed_settings", controller)
-        self.assertIn("def _is_safe_legacy_data_path", controller)
-        self.assertIn('MIGRATION_KEY = "_internal/profile_migration_v1"', controller)
+        self.assertIn('DEVELOPMENT_ORGANIZATION = "VisionLabDevelopment"', controller)
+        self.assertIn('"theme": "dark"', controller)
+        self.assertIn('"output_dir": ""', controller)
         self.assertIn('"project_library_dir": ""', controller)
         self.assertIn('"active_project_id": ""', controller)
-        self.assertIn("target.sync()", controller)
+        self.assertIn('value = settings.value(key, default)', controller)
+        self.assertNotIn("_migrate_legacy_installed_settings", controller)
+        self.assertNotIn("LEGACY_ORGANIZATION", controller)
         self.assertIn("settings.sync()", controller)
+
+    def test_build_script_cleans_only_build_artifacts_before_packaging(self):
+        script = (ROOT / "build_exe.ps1").read_text(encoding="utf-8")
+        self.assertIn('Join-Path $Root "build"', script)
+        self.assertIn('Join-Path $Root "dist"', script)
+        self.assertIn("Remove-Item -Recurse -Force $Directory", script)
+        self.assertIn("SmokeProfileDirectory", script)
+        self.assertIn("Remove-Item -Recurse -Force $SmokeModelsDirectory, $SmokeProfileDirectory", script)
+        self.assertNotIn('Join-Path $Root "output"', script)
+        self.assertNotIn('Join-Path $Root "history"', script)
 
     def test_professional_installer_artwork_is_generated_from_application_logo(self):
         script = (ROOT / "prepare_installer_assets.ps1").read_text(encoding="utf-8")
