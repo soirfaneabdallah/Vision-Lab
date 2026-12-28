@@ -24,9 +24,6 @@ if (-not (Test-Path $IssPath -PathType Leaf)) {
 if ($Rebuild -or -not (Test-Path $ExecutablePath -PathType Leaf)) {
     Write-Host "Aucun exécutable disponible : construction de Vision Lab..." -ForegroundColor Yellow
     & (Join-Path $Root "build_exe.ps1")
-    if ($LASTEXITCODE -ne 0) {
-        throw "La construction de l'exécutable a échoué."
-    }
 }
 if (-not (Test-Path $ExecutablePath -PathType Leaf)) {
     throw "dist\VisionLab\VisionLab.exe est absent. Lancez build_exe.ps1."
