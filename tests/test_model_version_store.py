@@ -95,7 +95,7 @@ class ModelVersionStoreTests(unittest.TestCase):
             "pipeline": "fish",
             "version": "1.2",
             "components": {"dinov2": "backbone.onnx", "fish": "classifier.onnx", "fish_labels": "fish.names"},
-            "files": ["backbone.onnx", "classifier.onnx", "backbone.onnx.data"],
+            "files": ["backbone.onnx", "classifier.onnx", "fish.names", "backbone.onnx.data"],
         }), encoding="utf-8")
         result = self.store.list_installed("fish")[0]
         self.assertFalse(result["installed"])
