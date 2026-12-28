@@ -1,8 +1,8 @@
-# Gestion des versions de modèles Vision Lab
+# Gestion et publication des versions de modèles Vision Lab
 
 ## Stockage local
 
-Les modèles téléchargés doivent être conservés dans le répertoire utilisateur de Vision Lab, jamais dans le répertoire temporaire de PyInstaller :
+Les modèles versionnés sont conservés dans le dossier utilisateur de Vision Lab, séparément des ressources embarquées dans PyInstaller :
 
 ```text
 models/
@@ -19,11 +19,11 @@ models/
             └── classifier_waste_direct.onnx
 ```
 
-Sous Windows installé, le gestionnaire de modèles utilise le dossier utilisateur Vision Lab situé sous `%LOCALAPPDATA%\Vision Lab\models`.
+Sous Windows installé, le dossier utilisateur est `%LOCALAPPDATA%\Vision Lab\models`.
 
-## Manifeste obligatoire
+## Manifeste d'une version installée
 
-Chaque version doit contenir `visionlab_model.json`. Le manifeste décrit explicitement les composants runtime. Exemple pour le pipeline poissons :
+Chaque version contient `visionlab_model.json`. Exemple :
 
 ```json
 {
@@ -45,29 +45,70 @@ Chaque version doit contenir `visionlab_model.json`. Le manifeste décrit explic
 }
 ```
 
-Pour le pipeline déchets, le composant obligatoire est `waste_direct`. Le pipeline poissons exige `dinov2` et `fish`. Les composants facultatifs autorisés sont `anomaly` et `yolo` pour poissons, et `yolo` pour déchets.
+Le pipeline poissons exige les composants `dinov2` et `fish`. Le pipeline déchets exige `waste_direct`. Les composants facultatifs autorisés sont `anomaly` et `yolo` pour poissons, et `yolo` pour déchets. Les fichiers doivent être des noms simples sans chemin.
 
-Les noms de fichiers du manifeste doivent être des noms simples, sans chemin absolu, sous-dossier, parent directory ou traversal. Le manifeste doit être cohérent avec le dossier qui le contient : le champ `pipeline` doit être `fish` ou `waste`, et `version` doit correspondre au nom du dossier.
+## Manifeste d'une GitHub Release
 
-## Sélection et retour arrière
+Pour que Vision Lab détecte et propose une nouvelle version, joindre à la GitHub Release un asset nommé exactement `visionlab-models.json`. Les poids doivent être joints comme assets séparés à cette même Release.
 
-Le fichier `active_model_versions.json` conserve une sélection indépendante pour chaque pipeline. Exemple :
+Exemple du contenu de `visionlab-models.json` :
 
 ```json
 {
-  "fish": "2.0.0",
-  "waste": "1.4.0"
+  "schema_version": "1.0",
+  "models": [
+    {
+      "id": "fish-2.0.0",
+      "pipeline": "fish",
+      "version": "2.0.0",
+      "name": "Fish Vision 2.0",
+      "description": "Pipeline poissons validé.",
+      "requirements": {
+        "ram_gb": 8,
+        "disk_gb": 2,
+        "vram_gb": 4,
+        "gpu": false
+      },
+      "components": {
+        "dinov2": "dinov2_backbone.onnx",
+        "fish": "classifier_fish.onnx"
+      },
+      "files": [
+        {
+          "filename": "dinov2_backbone.onnx",
+          "asset_name": "fish-v2-dinov2.onnx",
+          "size_bytes": 123456,
+          "sha256": "REMPLACER_PAR_64_CARACTERES_HEXADECIMAUX"
+        },
+        {
+          "filename": "classifier_fish.onnx",
+          "asset_name": "fish-v2-classifier.onnx",
+          "size_bytes": 123456,
+          "sha256": "REMPLACER_PAR_64_CARACTERES_HEXADECIMAUX"
+        }
+      ]
+    }
+  ]
 }
 ```
 
-La sélection n'est enregistrée qu'après vérification de la présence des composants. Lors de l'activation, Vision Lab tente réellement de charger les modèles. Si le pipeline ne se charge pas, la sélection précédente est restaurée et le runtime recharge la version précédente ou les modèles intégrés.
+Les noms `asset_name` doivent correspondre exactement aux assets de la Release. Les tailles et empreintes SHA-256 doivent être calculées sur les fichiers définitifs. Les valeurs d'exemple ci-dessus sont des placeholders, pas des valeurs publiables.
 
-Les versions précédentes ne sont pas supprimées automatiquement.
+## Détection, téléchargement et activation
 
-## Publication future sur GitHub
+Au démarrage, Vision Lab vérifie les Releases en arrière-plan sans retarder l'ouverture de la fenêtre. Une notification est affichée lorsqu'une version déclarée dans un manifeste n'est pas installée. Dans Paramètres, l'utilisateur peut actualiser le catalogue et télécharger la version choisie.
 
-Pour publier une version, préparer le dossier correspondant et son manifeste, vérifier les poids ONNX et les fichiers de classes, calculer les empreintes SHA-256 des artefacts, puis joindre les fichiers à une GitHub Release. La prochaine étape d'intégration du catalogue distant devra relier les métadonnées de cette Release à ce manifeste et installer les fichiers dans le dossier versionné. Ne pas publier un manifeste sans les fichiers correspondants ni annoncer des exigences matérielles non mesurées.
+Avant le téléchargement, Vision Lab exécute un diagnostic matériel local. Les insuffisances connues et les ressources non vérifiées sont présentées à l'utilisateur ; il peut annuler ou poursuivre. Chaque fichier est téléchargé dans un répertoire temporaire, puis contrôlé par taille et SHA-256. Le dossier de version n'est publié localement qu'après vérification de tous les composants.
 
-## Compatibilité matérielle
+Après téléchargement, le modèle n'est pas activé automatiquement. L'utilisateur choisit séparément la version active des pipelines Poissons et Déchets. Le runtime tente de charger les composants ; si le chargement échoue, la sélection précédente est restaurée. Les versions antérieures et les modèles intégrés ne sont jamais supprimés automatiquement.
 
-Le module `fishid.core.model_version_store.assess_hardware_compatibility` compare les exigences RAM, espace disque et VRAM lorsqu'elles sont renseignées. Une valeur matérielle inconnue est signalée comme inconnue, et non interprétée comme une incompatibilité certaine. Les avertissements ne doivent pas interdire à l'utilisateur de poursuivre.
+La sélection active est conservée dans `active_model_versions.json`.
+
+## Règles de publication
+
+- Publier les poids et le manifeste dans la même GitHub Release.
+- Calculer SHA-256 après export final des fichiers.
+- Indiquer des exigences matérielles mesurées et réalistes.
+- Ne jamais réutiliser une même version pour des poids différents.
+- Vérifier le chargement de chaque pipeline avant de publier la Release.
+- Ne pas supprimer les versions antérieures sans politique de migration explicite.
