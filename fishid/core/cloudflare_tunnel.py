@@ -1,28 +1,40 @@
-"""Gestion silencieuse d'un Cloudflare Quick Tunnel pour la caméra distante."""
+"""Gestion silencieuse et autonome d'un Cloudflare Quick Tunnel."""
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+import urllib.request
 from pathlib import Path
 
 
 _LOGGER = logging.getLogger(__name__)
 _URL_PATTERN = re.compile(
-    r"https://[a-z0-9-]+\.trycloudflare\.com",
+    r"https://[a-z0-9-]+\\.trycloudflare\\.com",
     re.IGNORECASE,
+)
+
+_CLOUDFLARED_VERSION = "2026.12.1"
+_CLOUDFLARED_URL = (
+    "https://github.com/cloudflare/cloudflared/releases/download/"
+    f"{_CLOUDFLARED_VERSION}/cloudflared-windows-amd64.exe"
+)
+_CLOUDFLARED_SHA256 = (
+    "a2d069c637a199e208a83fc38247ae7cccd128d90d2335ed74f31224cb83db3b"
 )
 
 
 class CloudflareTunnel:
     """Démarre, surveille et arrête cloudflared sans fenêtre console."""
 
-    def __init__(self, executable=None, startup_timeout=40.0):
+    def __init__(self, executable=None, startup_timeout=60.0):
         self.executable = executable
         self.startup_timeout = float(startup_timeout)
         self.process = None
@@ -33,8 +45,74 @@ class CloudflareTunnel:
         self._lock = threading.Lock()
 
     @staticmethod
+    def _download_cloudflared():
+        """Télécharge cloudflared dans le profil utilisateur et vérifie son SHA-256."""
+        if os.name != "nt":
+            raise FileNotFoundError(
+                "cloudflared est absent. Le téléchargement automatique est "
+                "pris en charge sur Windows."
+            )
+
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            base_directory = Path(local_app_data)
+        else:
+            base_directory = Path.home() / "AppData" / "Local"
+
+        tools_directory = base_directory / "Vision Lab" / "tools"
+        tools_directory.mkdir(parents=True, exist_ok=True)
+        destination = tools_directory / "cloudflared.exe"
+
+        if destination.is_file():
+            digest = hashlib.sha256(destination.read_bytes()).hexdigest()
+            if digest == _CLOUDFLARED_SHA256:
+                return str(destination)
+            destination.unlink(missing_ok=True)
+
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix="cloudflared-",
+            suffix=".download",
+            dir=str(tools_directory),
+        )
+        os.close(descriptor)
+        temporary_path = Path(temporary_name)
+
+        try:
+            request = urllib.request.Request(
+                _CLOUDFLARED_URL,
+                headers={"User-Agent": "Vision-Lab/1.0"},
+            )
+            with urllib.request.urlopen(request, timeout=90) as response:
+                with temporary_path.open("wb") as output:
+                    shutil.copyfileobj(response, output)
+
+            digest = hashlib.sha256(temporary_path.read_bytes()).hexdigest()
+            if digest != _CLOUDFLARED_SHA256:
+                raise RuntimeError(
+                    "Le contrôle SHA-256 de cloudflared a échoué. "
+                    "Le fichier téléchargé a été rejeté."
+                )
+
+            with temporary_path.open("rb") as binary:
+                if binary.read(2) != b"MZ":
+                    raise RuntimeError(
+                        "Le fichier téléchargé n'est pas un exécutable Windows valide."
+                    )
+
+            os.replace(temporary_path, destination)
+            return str(destination)
+
+        except Exception as exc:
+            temporary_path.unlink(missing_ok=True)
+            raise FileNotFoundError(
+                "Impossible de préparer automatiquement cloudflared. "
+                "Vérifiez la connexion Internet et l'accès à github.com. "
+                f"Détail : {exc}"
+            ) from exc
+
+    @staticmethod
     def resolve_executable(explicit=None):
-        """Retrouve le binaire dans le dépôt ou dans l'application packagée."""
+        """Retrouve le binaire embarqué ou le prépare automatiquement."""
         if explicit:
             candidate = Path(explicit)
             if candidate.is_file():
@@ -67,10 +145,7 @@ class CloudflareTunnel:
         if located:
             return located
 
-        raise FileNotFoundError(
-            "cloudflared.exe est absent. Relancez la construction de Vision Lab "
-            "ou installez cloudflared dans le PATH."
-        )
+        return CloudflareTunnel._download_cloudflared()
 
     @staticmethod
     def _popen_options():
@@ -114,10 +189,7 @@ class CloudflareTunnel:
                         self.public_url = match.group(0)
                     self._url_event.set()
         except (OSError, ValueError):
-            _LOGGER.debug(
-                "Flux de sortie cloudflared fermé.",
-                exc_info=True,
-            )
+            _LOGGER.debug("Flux de sortie cloudflared fermé.", exc_info=True)
         except Exception:
             _LOGGER.exception("Erreur pendant la lecture de cloudflared.")
 
@@ -143,15 +215,10 @@ class CloudflareTunnel:
         ]
 
         try:
-            self.process = subprocess.Popen(
-                command,
-                **self._popen_options(),
-            )
+            self.process = subprocess.Popen(command, **self._popen_options())
         except OSError as exc:
             self.process = None
-            raise RuntimeError(
-                f"Impossible de lancer cloudflared : {exc}"
-            ) from exc
+            raise RuntimeError(f"Impossible de lancer cloudflared : {exc}") from exc
 
         self._reader = threading.Thread(
             target=self._read_output,
@@ -173,7 +240,7 @@ class CloudflareTunnel:
                 break
 
         with self._lock:
-            diagnostic = "\n".join(self.last_output[-8:])
+            diagnostic = "\\n".join(self.last_output[-8:])
 
         self.stop()
 
@@ -211,10 +278,7 @@ class CloudflareTunnel:
                     process.kill()
                     process.wait(timeout=3)
         except (OSError, subprocess.SubprocessError):
-            _LOGGER.debug(
-                "Arrêt de cloudflared impossible.",
-                exc_info=True,
-            )
+            _LOGGER.debug("Arrêt de cloudflared impossible.", exc_info=True)
         finally:
             if reader and reader.is_alive():
                 reader.join(timeout=1.5)
