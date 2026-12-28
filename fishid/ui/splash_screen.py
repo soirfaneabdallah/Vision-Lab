@@ -1,96 +1,129 @@
 # fishid/ui/splash_screen.py
-"""Écran de démarrage Vision Lab : présentation sobre et professionnelle."""
+"""Écran de démarrage Vision Lab : sobre, net et adapté aux écrans HiDPI."""
+
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
 from PySide6.QtWidgets import QApplication, QSplashScreen
 
 from fishid.utils import find_asset_path
 
 
-WIDTH, HEIGHT = 640, 420
-BACKGROUND_TOP = QColor("#14243B")
-BACKGROUND_BOTTOM = QColor("#0B1422")
-ACCENT = QColor("#4B86D8")
+# Dimensions logiques : Qt adapte automatiquement l'affichage selon le DPI.
+SPLASH_WIDTH = 640
+SPLASH_HEIGHT = 420
+BACKGROUND_TOP = QColor("#14243A")
+BACKGROUND_BOTTOM = QColor("#0A1422")
+ACCENT = QColor("#6EA8F2")
+TEXT_PRIMARY = QColor("#F3F6FB")
+TEXT_SECONDARY = QColor("#AABBD0")
+TEXT_MUTED = QColor("#71849D")
 
 
 class SplashScreen(QSplashScreen):
-    """Écran de lancement minimal, sans éléments décoratifs superflus."""
+    """Fenêtre de démarrage compacte, sans modifier l'interface principale."""
 
-    def __init__(self, version: str = "Version 1.0.3") -> None:
-        canvas = QPixmap(WIDTH, HEIGHT)
+    def __init__(self, version: str = "Vision Lab v1.0.3") -> None:
+        # QSplashScreen exige un pixmap de base. Le contenu est peint dans
+        # drawContents afin de conserver une mise en page parfaitement nette.
+        canvas = QPixmap(SPLASH_WIDTH, SPLASH_HEIGHT)
         canvas.fill(Qt.GlobalColor.transparent)
         super().__init__(canvas)
+
         self.setWindowFlags(
             Qt.WindowType.SplashScreen
-            | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedSize(WIDTH, HEIGHT)
+        self.setFixedSize(SPLASH_WIDTH, SPLASH_HEIGHT)
 
         self._logo = self._load_logo()
-        self._version = str(version or "Version 1.0.3")
+        self._version = str(version or "Vision Lab")
         self._message = "Initialisation de Vision Lab…"
-        self._progress_offset = 0.0
+        self._animation_position = 0.0
 
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.setInterval(30)
-        self._timer.timeout.connect(self._advance_loading)
+        self._timer.timeout.connect(self._advance_animation)
         self._timer.start()
 
     @staticmethod
     def _load_logo() -> QPixmap:
-        # Le PNG maître est plus détaillé que l'icône multi-tailles ICO.
-        for asset in (
+        """Charge le meilleur logo disponible et prépare une version HiDPI."""
+        candidates = (
             "assets/logos/icon.png",
             "assets/logos/emblem.png",
             "assets/logos/icon3.png",
-        ):
-            path = find_asset_path(asset)
-            if not path:
+        )
+
+        screen = QApplication.primaryScreen()
+        device_ratio = max(
+            1.0,
+            float(screen.devicePixelRatio()) if screen is not None else 1.0,
+        )
+        target_pixels = round(112 * device_ratio)
+
+        for asset in candidates:
+            asset_path = find_asset_path(asset)
+            if not asset_path:
                 continue
-            source = QPixmap(path)
-            if source.isNull():
+
+            original = QPixmap(asset_path)
+            if original.isNull():
                 continue
-            screen = QApplication.primaryScreen()
-            ratio = max(1.0, float(screen.devicePixelRatio() if screen else 1.0))
-            logo = source.scaled(
-                round(104 * ratio),
-                round(104 * ratio),
+
+            # KeepAspectRatio évite toute déformation du logo.
+            logo = original.scaled(
+                target_pixels,
+                target_pixels,
                 Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation,
             )
-            logo.setDevicePixelRatio(ratio)
+            logo.setDevicePixelRatio(device_ratio)
             return logo
+
         return QPixmap()
 
     @staticmethod
-    def _font(size: int, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
+    def _font(
+        pixel_size: int,
+        weight: QFont.Weight = QFont.Weight.Normal,
+    ) -> QFont:
         font = QFont("Segoe UI")
-        font.setPixelSize(size)
+        font.setPixelSize(pixel_size)
         font.setWeight(weight)
+        font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
         return font
 
-    def _advance_loading(self) -> None:
-        self._progress_offset = (self._progress_offset + 3.0) % 362.0
+    def _advance_animation(self) -> None:
+        # Déplacement continu du segment, sans afficher de faux pourcentage.
+        self._animation_position = (self._animation_position + 2.6) % 430.0
         self.update()
 
     def set_message(self, message: str) -> None:
+        """Actualise le texte d'état depuis le processus de démarrage."""
         self._message = str(message or "")
-        self.repaint()
-        QApplication.processEvents()
-
-    def hideEvent(self, event) -> None:
-        self._timer.stop()
-        super().hideEvent(event)
+        self.update()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
         if not self._timer.isActive():
             self._timer.start()
+
+    def hideEvent(self, event) -> None:
+        self._timer.stop()
+        super().hideEvent(event)
 
     def drawContents(self, painter: QPainter) -> None:
         painter.save()
@@ -100,65 +133,109 @@ class SplashScreen(QSplashScreen):
             | QPainter.RenderHint.TextAntialiasing
         )
 
-        card = QRectF(1, 1, WIDTH - 2, HEIGHT - 2)
-        clip = QPainterPath()
-        clip.addRoundedRect(card, 12, 12)
-        painter.setClipPath(clip)
+        bounds = QRectF(0.5, 0.5, SPLASH_WIDTH - 1, SPLASH_HEIGHT - 1)
 
-        background = QLinearGradient(0, 0, 0, HEIGHT)
+        # Fond bleu nuit discret et contour fin.
+        card_path = QPainterPath()
+        card_path.addRoundedRect(bounds, 14, 14)
+        painter.setClipPath(card_path)
+
+        background = QLinearGradient(0, 0, 0, SPLASH_HEIGHT)
         background.setColorAt(0.0, BACKGROUND_TOP)
         background.setColorAt(1.0, BACKGROUND_BOTTOM)
-        painter.fillRect(card, background)
+        painter.fillRect(bounds, background)
 
+        # Filet supérieur très discret : repère visuel, sans effet lumineux.
+        painter.fillRect(QRectF(18, 0, SPLASH_WIDTH - 36, 2), ACCENT)
+
+        # Logo centré, affiché à sa taille logique.
         if not self._logo.isNull():
-            size = self._logo.deviceIndependentSize()
-            logo_rect = QRectF((WIDTH - size.width()) / 2, 68, size.width(), size.height())
-            painter.drawPixmap(logo_rect, self._logo, QRectF(self._logo.rect()))
+            logo_size = self._logo.deviceIndependentSize()
+            logo_rect = QRectF(
+                (SPLASH_WIDTH - logo_size.width()) / 2,
+                54,
+                logo_size.width(),
+                logo_size.height(),
+            )
+            painter.drawPixmap(
+                logo_rect,
+                self._logo,
+                QRectF(self._logo.rect()),
+            )
 
-        painter.setPen(QColor("#F4F7FB"))
+        # Nom de l'application.
+        painter.setPen(TEXT_PRIMARY)
         painter.setFont(self._font(30, QFont.Weight.DemiBold))
-        painter.drawText(QRectF(35, 190, WIDTH - 70, 43), Qt.AlignmentFlag.AlignCenter, "Vision Lab")
-
-        painter.setPen(QColor("#AABBD1"))
-        painter.setFont(self._font(10, QFont.Weight.Medium))
         painter.drawText(
-            QRectF(35, 235, WIDTH - 70, 22),
+            QRectF(36, 184, SPLASH_WIDTH - 72, 44),
             Qt.AlignmentFlag.AlignCenter,
-            "COMPUTER VISION  |  IMAGE ANALYSIS",
+            "Vision Lab",
         )
 
-        painter.setPen(QColor("#C5D2E2"))
+        # Domaine fonctionnel, en capitales et avec un contraste secondaire.
+        painter.setPen(TEXT_SECONDARY)
+        painter.setFont(self._font(10, QFont.Weight.DemiBold))
+        painter.drawText(
+            QRectF(36, 232, SPLASH_WIDTH - 72, 20),
+            Qt.AlignmentFlag.AlignCenter,
+            "COMPUTER VISION  ·  IMAGE ANALYSIS",
+        )
+
+        painter.setPen(QColor("#C4D0DF"))
         painter.setFont(self._font(11))
         painter.drawText(
-            QRectF(35, 274, WIDTH - 70, 22),
+            QRectF(36, 270, SPLASH_WIDTH - 72, 22),
             Qt.AlignmentFlag.AlignCenter,
             "POISSONS RÉCIFAUX  ·  DÉCHETS MÉNAGERS",
         )
 
-        # Indicateur d'activité fin et discret, sans faux pourcentage.
-        track = QRectF(176, 330, WIDTH - 352, 3)
+        # Barre d'activité fine : elle indique le chargement sans prétendre
+        # représenter un avancement réel.
+        track = QRectF(174, 326, SPLASH_WIDTH - 348, 3)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(255, 255, 255, 32))
+        painter.setBrush(QColor(255, 255, 255, 34))
         painter.drawRoundedRect(track, 1.5, 1.5)
-        segment_width = 74.0
-        left = track.left() + (self._progress_offset / 362.0) * (track.width() + segment_width) - segment_width
-        segment = QRectF(left, track.top(), segment_width, track.height()).intersected(track)
+
+        segment_width = 76.0
+        travel = track.width() + segment_width
+        segment_left = (
+            track.left()
+            + (self._animation_position / 430.0) * travel
+            - segment_width
+        )
+        segment = QRectF(
+            segment_left,
+            track.top(),
+            segment_width,
+            track.height(),
+        ).intersected(track)
         painter.setBrush(ACCENT)
         painter.drawRoundedRect(segment, 1.5, 1.5)
 
-        painter.setPen(QColor("#D0D9E6"))
-        painter.setFont(self._font(11))
+        # Message d'état : une seule ligne pour éviter les changements de layout.
+        painter.setPen(QColor("#D5DEEA"))
+        painter.setFont(self._font(11, QFont.Weight.Medium))
         status = painter.fontMetrics().elidedText(
-            self._message, Qt.TextElideMode.ElideRight, WIDTH - 80
+            self._message,
+            Qt.TextElideMode.ElideRight,
+            SPLASH_WIDTH - 88,
         )
-        painter.drawText(QRectF(40, 346, WIDTH - 80, 22), Qt.AlignmentFlag.AlignCenter, status)
+        painter.drawText(
+            QRectF(44, 342, SPLASH_WIDTH - 88, 22),
+            Qt.AlignmentFlag.AlignCenter,
+            status,
+        )
 
-        painter.setPen(QColor("#74869F"))
+        painter.setPen(TEXT_MUTED)
         painter.setFont(self._font(10))
-        painter.drawText(QRectF(30, 382, WIDTH - 60, 18), Qt.AlignmentFlag.AlignCenter, self._version)
+        painter.drawText(
+            QRectF(30, 382, SPLASH_WIDTH - 60, 18),
+            Qt.AlignmentFlag.AlignCenter,
+            self._version,
+        )
 
         painter.setClipping(False)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor(150, 174, 205, 48), 1))
-        painter.drawRoundedRect(card, 12, 12)
+        painter.setPen(QPen(QColor(153, 176, 204, 55), 1))
+        painter.drawRoundedRect(bounds, 14, 14)
         painter.restore()
