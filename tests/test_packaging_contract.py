@@ -15,12 +15,23 @@ class PackagingContractTests(unittest.TestCase):
 
     def test_installer_is_self_contained_and_uses_application_branding(self):
         installer = (ROOT / "VisionLab_Setup.iss").read_text(encoding="utf-8")
-        self.assertIn("SetupIconFile=assets\\logos\\icon.ico", installer)
+        self.assertIn("#pragma code_page 65001", installer)
+        self.assertIn("SetupIconFile={#MyAppIcon}", installer)
+        self.assertIn("WizardSmallImageFile={#MyAppSmallImage}", installer)
+        self.assertIn("WizardImageFile={#MyAppPanelImage}", installer)
         self.assertIn('Source: "dist\\VisionLab\\*"', installer)
         self.assertIn("PrivilegesRequired=lowest", installer)
         self.assertIn("DeleteUserData", installer)
         self.assertNotIn("DownloadTemporaryFile", installer)
         self.assertNotIn("DinoDataURL", installer)
+
+    def test_professional_installer_artwork_is_generated_from_application_logo(self):
+        script = (ROOT / "prepare_installer_assets.ps1").read_text(encoding="utf-8")
+        self.assertIn("assets\\logos\\icon.ico", script)
+        self.assertIn("installer-small.bmp", script)
+        self.assertIn("installer-panel.bmp", script)
+        build = (ROOT / "build_installer.ps1").read_text(encoding="utf-8")
+        self.assertIn("prepare_installer_assets.ps1", build)
 
     def test_root_build_script_runs_exe_then_installer(self):
         script = (ROOT / "build.ps1").read_text(encoding="utf-8")
