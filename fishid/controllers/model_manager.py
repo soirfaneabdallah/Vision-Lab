@@ -279,9 +279,9 @@ class ModelManager:
         # intégrés. Chaque pipeline conserve sa propre sélection.
         if self.version_store is not None:
             pipeline = "fish" if key in {"dinov2", "fish", "anomaly"} else (
-                "waste" if key in {"waste", "waste_direct"} else None
+                "waste" if key == "waste_direct" else None
             )
-            component = "waste_direct" if key == "waste" else key
+            component = key
             if pipeline:
                 try:
                     versioned_path = self.version_store.get_component_path(
