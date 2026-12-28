@@ -47,12 +47,42 @@ foreach ($Artwork in @($SmallArtwork, $PanelArtwork)) {
     }
 }
 
-if ($Rebuild -or -not (Test-Path $ExecutablePath -PathType Leaf)) {
-    Write-Host "Aucun exécutable disponible : construction de Vision Lab..." -ForegroundColor Yellow
-    & (Join-Path $Root "build_exe.ps1")
+# Le tunnel caméra fait partie des ressources obligatoires de l'application.
+# Un ancien dist/VisionLab.exe peut exister sans cloudflared.exe : dans ce cas,
+# il ne faut surtout pas fabriquer un installateur incomplet.
+$CloudflaredVersion = "2026.12.1"
+$CloudflaredSha256 = "a2d069c637a199e208a83fc38247ae7cccd128d90d2335ed74f31224cb83db3b"
+$PackagedCloudflared = Join-Path $AppDirectory "tools\\cloudflared.exe"
+
+$NeedsBuild = $Rebuild -or
+    -not (Test-Path $ExecutablePath -PathType Leaf) -or
+    -not (Test-Path $PackagedCloudflared -PathType Leaf)
+
+if (-not $NeedsBuild) {
+    $PackagedHash = (Get-FileHash -Algorithm SHA256 -Path $PackagedCloudflared).Hash.ToLowerInvariant()
+    if ($PackagedHash -ne $CloudflaredSha256) {
+        Write-Warning "Le cloudflared.exe de dist est invalide : reconstruction obligatoire."
+        $NeedsBuild = $true
+    }
 }
+
+if ($NeedsBuild) {
+    Write-Host "Construction de Vision Lab et intégration obligatoire de cloudflared..." -ForegroundColor Yellow
+    & (Join-Path $Root "build_exe.ps1")
+    if ($LASTEXITCODE -ne 0) {
+        throw "La construction de Vision Lab a échoué (code $LASTEXITCODE)."
+    }
+}
+
 if (-not (Test-Path $ExecutablePath -PathType Leaf)) {
-    throw "dist\VisionLab\VisionLab.exe est absent. Lancez build_exe.ps1."
+    throw "dist\\VisionLab\\VisionLab.exe est absent. Lancez build_exe.ps1."
+}
+if (-not (Test-Path $PackagedCloudflared -PathType Leaf)) {
+    throw "dist\\VisionLab\\tools\\cloudflared.exe est absent. L'installateur ne peut pas être créé."
+}
+$PackagedHash = (Get-FileHash -Algorithm SHA256 -Path $PackagedCloudflared).Hash.ToLowerInvariant()
+if ($PackagedHash -ne $CloudflaredSha256) {
+    throw "Le cloudflared.exe intégré à dist est invalide (SHA-256 incorrect)."
 }
 
 $CompilerCommand = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
