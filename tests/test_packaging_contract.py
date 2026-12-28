@@ -12,7 +12,7 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn('contents_directory="."', spec)
         self.assertIn('"dinov2_backbone.onnx.data"', spec)
         self.assertIn("DINO_DATA_SHA256", spec)
-        self.assertIn('for package in ("onnxruntime", "supervision", "trackers", "sklearn")', spec)
+        self.assertIn('for package in ("onnxruntime", "supervision", "trackers", "sklearn", "pyngrok")', spec)
         self.assertIn('"pyngrok"', spec)
         self.assertNotIn("cloudflared.exe", spec)
         self.assertIn('collect_tree("assets") + collect_model_assets() + collect_tree("docs")', spec)
