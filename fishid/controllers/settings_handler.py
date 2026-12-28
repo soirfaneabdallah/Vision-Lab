@@ -547,7 +547,11 @@ class SettingsHandler:
                 if pipeline == "fish"
                 else bool(states.get("waste_direct"))
             )
-            if not loaded or not pipeline_ready:
+            if (
+                not loaded
+                or not pipeline_ready
+                or store.get_selection().get(pipeline) != version
+            ):
                 raise RuntimeError(
                     "Le runtime n'a pas confirmé le chargement complet du pipeline "
                     + ("poissons." if pipeline == "fish" else "déchets.")
