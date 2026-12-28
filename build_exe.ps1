@@ -166,7 +166,7 @@ for name in modules:
     try:
         importlib.import_module(name)
     except Exception as exc:
-        missing.append(f"{name}: {exc}")
+        missing.append(f'{name}: {exc}')
 if missing:
     raise SystemExit("Dépendances runtime indisponibles:\n" + "\n".join(missing))
 print("Import runtime : OK")
