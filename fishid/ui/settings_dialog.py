@@ -100,6 +100,7 @@ class SettingsDialog(QDialog):
         self._release_worker = None
         self._hardware_worker = None
         self._pipeline_detector_state = "Non disponible"
+        self._active_model_version = None
         self._hardware_diagnostic_status = "À la demande"
         self._release_catalog_status = "À actualiser"
 
@@ -647,6 +648,9 @@ class SettingsDialog(QDialog):
         version_layout.addWidget(QLabel("Version installée"))
         self.model_version_combo = QComboBox()
         self.model_version_combo.setMinimumWidth(150)
+        self.model_version_combo.currentIndexChanged.connect(
+            self._update_activate_model_version_state
+        )
         self.model_version_combo.setToolTip(
             "Seules les versions complètes présentes sur cet ordinateur sont proposées."
         )
@@ -1848,6 +1852,11 @@ class SettingsDialog(QDialog):
         self.refresh_models_button.setEnabled(not busy)
         self.validate_model_button.setEnabled(not busy)
         self.install_model_button.setEnabled(not busy)
+        self.activate_model_version_button.setEnabled(
+            not busy
+            and self.model_version_combo.count() > 0
+            and self.model_version_combo.currentData() != self._active_model_version
+        )
         self.cancel_install_button.setEnabled(busy)
 
     def set_model_progress(
@@ -1880,6 +1889,8 @@ class SettingsDialog(QDialog):
             self.model_pipeline_combo.setCurrentIndex(pipeline_index)
             self.model_pipeline_combo.blockSignals(False)
 
+        self._active_model_version = active_version
+        self.model_version_combo.blockSignals(True)
         self.model_version_combo.clear()
         valid_entries = [
             item for item in (entries or [])
@@ -1894,10 +1905,8 @@ class SettingsDialog(QDialog):
         active_index = self.model_version_combo.findData(active_version)
         if active_index >= 0:
             self.model_version_combo.setCurrentIndex(active_index)
-        self.activate_model_version_button.setEnabled(
-            self.model_version_combo.count() > 0
-            and self.model_version_combo.currentData() != active_version
-        )
+        self.model_version_combo.blockSignals(False)
+        self._update_activate_model_version_state()
         if not valid_entries:
             self.model_version_status_label.setText(
                 "Aucune version complète installée pour ce pipeline. "
@@ -1911,6 +1920,12 @@ class SettingsDialog(QDialog):
             self.model_version_status_label.setText(
                 "Aucune version téléchargée n'est activée : Vision Lab utilise son modèle intégré."
             )
+
+    def _update_activate_model_version_state(self, *_args):
+        self.activate_model_version_button.setEnabled(
+            self.model_version_combo.count() > 0
+            and self.model_version_combo.currentData() != self._active_model_version
+        )
 
     def selected_model_version(self):
         return self.model_version_combo.currentData()
