@@ -63,7 +63,7 @@ class PackagingContractTests(unittest.TestCase):
         self.assertNotIn("LEGACY_ORGANIZATION", controller)
         self.assertIn("settings.sync()", controller)
         self.assertIn("settings = get_settings_store()", controller[controller.index("def save_settings"):])
-        self.assertNotIn("_settings_store()", controller)
+        self.assertNotRegex(controller, r"(?<!get)_settings_store\(")
         self.assertIn("def get_settings_store()", controller)
         main_window = (ROOT / "fishid" / "main_window.py").read_text(encoding="utf-8")
         self.assertIn("get_settings_store()", main_window)
