@@ -1,16 +1,12 @@
 ; ============================================================================
 ; VISION LAB — INSTALLATEUR WINDOWS PROFESSIONNEL
-; Inno Setup 6 — placer ce fichier à la racine du projet.
+; Inno Setup 6.6+ ou 7 — placer ce fichier à la racine du projet.
 ;
-; Préparation (PowerShell, à la racine du projet) :
-;   powershell -ExecutionPolicy Bypass -File .\prepare_installer_assets.ps1
+; Construction complète de l'application et de l'installateur :
+;   powershell -ExecutionPolicy Bypass -File .\build.ps1
 ;
-; Construction de l'application :
-;   pyinstaller .\VisionLab.spec
-;
-; Compilation de l'installateur :
-;   ISCC.exe .\VisionLab_Installer.iss
-;
+; Compilation seule de l'installateur à partir de dist\VisionLab :
+;   powershell -ExecutionPolicy Bypass -File .\build_installer.ps1 -Version 1.0.1
 ; Ressources attendues :
 ;   assets\logos\icon.ico
 ;   assets\logos\installer-small.bmp
