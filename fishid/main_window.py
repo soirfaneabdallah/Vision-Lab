@@ -595,7 +595,8 @@ class FishIDApp(QMainWindow):
             self._event_log_handler = handler
         else:
             handler.store = self.event_log_store
-        self._log_event("INFO", "Journal d'événements initialisé", {"output_dir": str(output_dir)})
+        # Le journal reste vide au premier lancement ; seules les actions
+        # effectives de l'utilisateur et les avertissements/erreurs y sont inscrits.
 
     def _log_event(self, level: str, message: str, context=None):
         store = getattr(self, "event_log_store", None)
