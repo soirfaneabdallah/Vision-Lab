@@ -113,10 +113,7 @@ def collect_model_assets() -> list[tuple[str, str]]:
 
 
 datas = collect_tree("assets") + collect_model_assets() + collect_tree("docs")
-CLOUDFLARED = os.path.join(ROOT, "tools", "cloudflared.exe")
-if not os.path.isfile(CLOUDFLARED):
-    raise SystemExit("cloudflared.exe absent de tools/. Lancez d'abord build_exe.ps1.")
-binaries: list[tuple[str, str]] = [(CLOUDFLARED, "tools")]
+binaries: list[tuple[str, str]] = []
 hiddenimports = [
     "PySide6.QtSvg",
     "PySide6.QtMultimedia",
@@ -128,6 +125,7 @@ hiddenimports = [
     "fpdf",
     "imagehash",
     "joblib",
+    "pyngrok",
 ]
 
 # Dépendances chargées dynamiquement ou contenant des ressources natives.
