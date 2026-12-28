@@ -50,7 +50,6 @@ foreach ($Artwork in @($SmallArtwork, $PanelArtwork)) {
 # Le tunnel caméra fait partie des ressources obligatoires de l'application.
 # Un ancien dist/VisionLab.exe peut exister sans cloudflared.exe : dans ce cas,
 # il ne faut surtout pas fabriquer un installateur incomplet.
-$CloudflaredVersion = "2026.12.1"
 $CloudflaredSha256 = "a2d069c637a199e208a83fc38247ae7cccd128d90d2335ed74f31224cb83db3b"
 $PackagedCloudflared = Join-Path $AppDirectory "tools\\cloudflared.exe"
 
