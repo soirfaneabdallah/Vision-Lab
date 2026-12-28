@@ -94,6 +94,14 @@ Exemple du contenu de `visionlab-models.json` :
 
 Les noms `asset_name` doivent correspondre exactement aux assets de la Release. Les tailles et empreintes SHA-256 doivent être calculées sur les fichiers définitifs. Les valeurs d'exemple ci-dessus sont des placeholders, pas des valeurs publiables.
 
+Pour générer automatiquement ce manifeste avec les tailles et SHA-256 calculés sur les fichiers locaux, utiliser le script fourni :
+
+```powershell
+python tools/build_model_release_manifest.py --pipeline fish --version 2.0.0 --directory .\\exports\\fish-v2 --component dinov2=dinov2_backbone.onnx --component fish=classifier_fish.onnx --file classifier_fish.names --file dinov2_backbone.onnx.data --ram-gb 8 --disk-gb 2 --vram-gb 4 --output visionlab-models.json
+```
+
+Le script produit le manifeste, mais ne publie pas la Release à votre place. Joindre `visionlab-models.json` et chaque fichier référencé comme assets de la même GitHub Release. Pour un pipeline déchets, utiliser `--pipeline waste` et `--component waste_direct=classifier_waste_direct.onnx`.
+
 ## Détection, téléchargement et activation
 
 Au démarrage, Vision Lab vérifie les Releases en arrière-plan sans retarder l'ouverture de la fenêtre. Une notification est affichée lorsqu'une version déclarée dans un manifeste n'est pas installée. Dans Paramètres, l'utilisateur peut actualiser le catalogue et télécharger la version choisie.
