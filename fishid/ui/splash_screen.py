@@ -293,7 +293,7 @@ class SplashScreen(QSplashScreen):
         painter.drawText(
             QRectF(35, 285, WIDTH - 70, 22),
             Qt.AlignmentFlag.AlignCenter,
-            "COMPUTER VISION  ·  MARINE BIODIVERSITY  ·  WASTE INTELLIGENCE",
+            "COMPUTER VISION  ·  REEF FISH MONITORING  ·  HOUSEHOLD WASTE CLASSIFICATION",
         )
 
         # Filet de séparation et statut.
