@@ -100,7 +100,26 @@ class ModelVersionStore:
                 + " : "
                 + ", ".join(sorted(missing_required))
             )
+        declared_files = payload.get("files", list(normalized.values()))
+        if not isinstance(declared_files, list) or not declared_files:
+            raise ModelVersionError("La liste des fichiers du manifeste est invalide.")
+        safe_files = []
+        for filename in declared_files:
+            candidate = Path(filename) if isinstance(filename, str) else None
+            if (
+                candidate is None
+                or candidate.is_absolute()
+                or candidate.name != filename
+                or filename in {"", ".", ".."}
+                or "\\x00" in filename
+            ):
+                raise ModelVersionError(f"Nom de fichier dangereux : {filename!r}")
+            if filename not in safe_files:
+                safe_files.append(filename)
+        if not set(normalized.values()).issubset(safe_files):
+            raise ModelVersionError("La liste files ne couvre pas tous les composants.")
         payload["components"] = normalized
+        payload["files"] = safe_files
         return payload
 
     def list_installed(self, pipeline: str | None = None) -> list[dict[str, Any]]:
@@ -116,7 +135,8 @@ class ModelVersionStore:
                 try:
                     manifest = self.read_manifest(name, directory.name)
                     components = manifest["components"]
-                    missing = [filename for filename in components.values() if not (directory / filename).is_file()]
+                    declared_files = manifest.get("files", list(components.values()))
+                    missing = [filename for filename in declared_files if not (directory / filename).is_file()]
                     results.append({
                         "pipeline": name,
                         "version": directory.name,
@@ -163,7 +183,8 @@ class ModelVersionStore:
         version = self._safe_version(version)
         manifest = self.read_manifest(pipeline, version)
         directory = self.version_dir(pipeline, version)
-        missing = [name for name in manifest["components"].values() if not (directory / name).is_file()]
+        declared_files = manifest.get("files", list(manifest["components"].values()))
+        missing = [name for name in declared_files if not (directory / name).is_file()]
         if missing:
             raise ModelVersionError("Activation refusée : fichiers manquants : " + ", ".join(missing))
         selection = self.get_selection()
