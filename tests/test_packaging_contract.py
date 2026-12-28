@@ -109,6 +109,7 @@ class PackagingContractTests(unittest.TestCase):
     def test_startup_does_not_write_a_fake_event_history_entry(self):
         main_window = (ROOT / "fishid" / "main_window.py").read_text(encoding="utf-8")
         self.assertNotIn("Journal d'événements initialisé", main_window)
+        self.assertNotIn("Fermeture de Vision Lab", main_window)
         self.assertIn('"Projet activé"', main_window)
 
     def test_root_build_script_runs_exe_then_installer(self):
