@@ -54,6 +54,8 @@ def main():
     def show_main_window():
         splash.finish(window)   # ferme le splash proprement
         window.show()           # affiche la fenêtre principale
+        # Vérification des nouveaux modèles après affichage, sans bloquer le démarrage.
+        QTimer.singleShot(2500, window._check_published_model_updates)
         # Le guide de première utilisation ne s'ouvre qu'après l'affichage
         # de la fenêtre principale, et uniquement dans l'application installée.
         QTimer.singleShot(700, window.show_first_run_guide)
