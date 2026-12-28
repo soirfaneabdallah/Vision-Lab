@@ -51,8 +51,44 @@ class _ReleaseCatalogWorker(QThread):
     def run(self):
         try:
             from fishid.services.release_catalog_service import fetch_vision_lab_releases
+            from fishid.services.model_release_service import fetch_published_models
             data = fetch_vision_lab_releases()
-            self.completed.emit({"success": True, "data": data})
+            try:
+                published_models = fetch_published_models()
+            except Exception as exc:
+                published_models = {"models": [], "error": str(exc)}
+            self.completed.emit({
+                "success": True,
+                "data": data,
+                "published_models": published_models,
+            })
+        except Exception as exc:
+            self.completed.emit({"success": False, "error": str(exc)})
+
+
+class _ModelVersionDownloadWorker(QThread):
+    """Télécharge une version publiée hors du thread graphique."""
+
+    progress = Signal(str, int, int)
+    completed = Signal(object)
+
+    def __init__(self, model, models_root):
+        super().__init__()
+        self.model = dict(model)
+        self.models_root = str(models_root)
+
+    def run(self):
+        try:
+            from fishid.services.model_release_service import download_model_version
+
+            result = download_model_version(
+                self.model,
+                self.models_root,
+                progress_callback=lambda name, received, total: self.progress.emit(
+                    str(name), int(received), int(total)
+                ),
+            )
+            self.completed.emit({"success": True, "result": result})
         except Exception as exc:
             self.completed.emit({"success": False, "error": str(exc)})
 
@@ -98,6 +134,8 @@ class SettingsDialog(QDialog):
         self._model_items = {}
         self._all_model_entries = []
         self._release_worker = None
+        self._model_download_worker = None
+        self._published_model_entries = []
         self._hardware_worker = None
         self._pipeline_detector_state = "Non disponible"
         self._active_model_version = None
@@ -520,6 +558,27 @@ class SettingsDialog(QDialog):
         self.refresh_releases_button.setProperty("class", "controlButton")
         self.refresh_releases_button.clicked.connect(self._refresh_release_catalog)
         release_layout.addWidget(self.refresh_releases_button)
+        remote_model_row = QHBoxLayout()
+        self.remote_model_combo = QComboBox()
+        self.remote_model_combo.setMinimumWidth(220)
+        self.remote_model_combo.setToolTip(
+            "Versions de modèles déclarées dans les manifestes des Releases GitHub."
+        )
+        remote_model_row.addWidget(self.remote_model_combo, 1)
+        self.download_remote_model_button = QPushButton("Télécharger le modèle")
+        self.download_remote_model_button.setObjectName("primary")
+        self.download_remote_model_button.setEnabled(False)
+        self.download_remote_model_button.clicked.connect(
+            self._download_selected_model_version
+        )
+        remote_model_row.addWidget(self.download_remote_model_button)
+        release_layout.addLayout(remote_model_row)
+        self.remote_model_status_label = QLabel(
+            "Aucun catalogue distant chargé."
+        )
+        self.remote_model_status_label.setWordWrap(True)
+        self.remote_model_status_label.setObjectName("muted")
+        release_layout.addWidget(self.remote_model_status_label)
         self.release_catalog_text = QTextEdit()
         self.release_catalog_text.setObjectName("releaseCatalog")
         self.release_catalog_text.setReadOnly(True)
@@ -1242,6 +1301,106 @@ class SettingsDialog(QDialog):
         self.hardware_diagnostic_button.setEnabled(True)
         self.hardware_diagnostic_button.setText("Analyser cette machine")
 
+    def _download_selected_model_version(self):
+        if self._model_download_worker is not None and self._model_download_worker.isRunning():
+            return
+        index = self.remote_model_combo.currentIndex()
+        if index < 0:
+            return
+        model = self.remote_model_combo.itemData(index)
+        if not isinstance(model, dict):
+            return
+        requirements = model.get("requirements", {})
+        requirement_lines = []
+        for key, label in (
+            ("ram_gb", "RAM"),
+            ("disk_gb", "Espace disque"),
+            ("vram_gb", "VRAM"),
+        ):
+            if requirements.get(key) is not None:
+                requirement_lines.append(f"{label} : {requirements[key]} Go")
+        message = (
+            f"Télécharger {model.get('name') or model.get('id')} "
+            f"({model.get('pipeline')} · {model.get('version')}) ?"
+        )
+        if requirement_lines:
+            message += "\\n\\nConfiguration recommandée :\\n" + "\\n".join(requirement_lines)
+        message += (
+            "\\n\\nLe téléchargement sera vérifié par SHA-256 avant installation. "
+            "Le modèle intégré et les versions précédentes seront conservés."
+        )
+        answer = QMessageBox.question(
+            self,
+            "Confirmer le téléchargement",
+            message,
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+
+        main_window = self.parent()
+        manager = getattr(main_window, "model_manager", None)
+        root = getattr(manager, "user_models_dir", None)
+        if root is None:
+            QMessageBox.warning(self, "Gestion des modèles", "Dossier utilisateur des modèles indisponible.")
+            return
+        self.download_remote_model_button.setEnabled(False)
+        self.download_remote_model_button.setText("Téléchargement…")
+        self.remote_model_status_label.setText("Préparation du téléchargement vérifié…")
+        self._model_download_worker = _ModelVersionDownloadWorker(model, root)
+        self._model_download_worker.progress.connect(self._on_model_version_download_progress)
+        self._model_download_worker.completed.connect(self._on_model_version_download_completed)
+        self._model_download_worker.finished.connect(self._model_download_worker.deleteLater)
+        self._model_download_worker.start()
+
+    def _on_model_version_download_progress(self, filename, received, total):
+        if total > 0:
+            percent = int(min(100, received * 100 / total))
+            self.remote_model_status_label.setText(
+                f"{filename} · {received / (1024 * 1024):.1f} / "
+                f"{total / (1024 * 1024):.1f} Mo · {percent}%"
+            )
+        else:
+            self.remote_model_status_label.setText(
+                f"{filename} · {received / (1024 * 1024):.1f} Mo reçus"
+            )
+
+    def _on_model_version_download_completed(self, payload):
+        self._model_download_worker = None
+        self.download_remote_model_button.setEnabled(True)
+        self.download_remote_model_button.setText("Télécharger le modèle")
+        if not payload.get("success"):
+            self.remote_model_status_label.setText(
+                "Échec du téléchargement : " + str(payload.get("error", "erreur inconnue"))
+            )
+            QMessageBox.warning(
+                self,
+                "Téléchargement impossible",
+                str(payload.get("error", "Erreur inconnue.")),
+            )
+            return
+
+        result = payload.get("result", {})
+        pipeline = result.get("pipeline", "fish")
+        version = result.get("version")
+        manager = getattr(self.parent(), "model_manager", None)
+        store = getattr(manager, "version_store", None)
+        if store is not None:
+            entries = store.list_installed(pipeline)
+            active = store.get_selection().get(pipeline)
+            self.set_installed_model_versions(entries, pipeline, active)
+        self.remote_model_status_label.setText(
+            f"Version {version} téléchargée et vérifiée. "
+            "Elle est installée mais n'est pas activée automatiquement."
+        )
+        QMessageBox.information(
+            self,
+            "Téléchargement terminé",
+            f"La version {version} est installée. Vous pouvez maintenant la sélectionner "
+            "dans « Versions installées et modèle actif ».",
+        )
+
     def _refresh_release_catalog(self):
         if self._release_worker is not None and self._release_worker.isRunning():
             return
@@ -1268,6 +1427,25 @@ class SettingsDialog(QDialog):
             return
 
         data = payload.get("data", {})
+        published = payload.get("published_models", {})
+        self._published_model_entries = list(published.get("models", []))
+        self.remote_model_combo.clear()
+        for model in self._published_model_entries:
+            label = (
+                f"{model.get('name') or model.get('id')} · "
+                f"{model.get('pipeline')} · {model.get('version')}"
+            )
+            self.remote_model_combo.addItem(label, model)
+        self.download_remote_model_button.setEnabled(bool(self._published_model_entries))
+        if self._published_model_entries:
+            self.remote_model_status_label.setText(
+                f"{len(self._published_model_entries)} version(s) de modèle publiées et téléchargeables."
+            )
+        else:
+            self.remote_model_status_label.setText(
+                "Aucun manifeste visionlab-models.json trouvé dans les Releases. "
+                + str(published.get("error", ""))
+            )
         releases = data.get("releases", [])
         if not releases:
             self.release_catalog_text.setPlainText("Aucune Release publique trouvée.")
@@ -2067,6 +2245,7 @@ class SettingsDialog(QDialog):
         """Attend proprement la fin d'une requête GitHub en cours."""
         for worker in (
             self._release_worker,
+            self._model_download_worker,
             self._hardware_worker,
         ):
             if worker is not None and worker.isRunning():
