@@ -36,7 +36,27 @@ jobs:
           python -m pip install -r requirements-build.txt
 
       - name: Check Python syntax
-        run: python -m compileall -q main.py fishid tests
+        run: |
+          python -m compileall -q main.py fishid tests tools scripts
+          python -m py_compile VisionLab.spec
+
+      - name: Check Windows build scripts syntax
+        shell: pwsh
+        run: |
+          $files = @("build.ps1", "build_exe.ps1", "build_installer.ps1")
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $file).Path,
+              [ref]$tokens,
+              [ref]$errors
+            )
+            if ($errors.Count -gt 0) {
+              $errors | Format-List | Out-String | Write-Host
+              throw "PowerShell syntax error in $file"
+            }
+          }
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
