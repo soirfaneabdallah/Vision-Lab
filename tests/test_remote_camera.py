@@ -84,6 +84,30 @@ class RemoteCameraTest(unittest.TestCase):
         self.assertTrue(executable.endswith("cloudflared.exe"))
         download.assert_called_once_with()
 
+    def test_cloudflare_download_checks_hash_before_installing(self):
+        import hashlib
+        import io
+        from fishid.core import cloudflare_tunnel
+
+        payload = b"MZVisionLabTestBinary"
+        expected_hash = hashlib.sha256(payload).hexdigest()
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"LOCALAPPDATA": directory}), patch(
+                "fishid.core.cloudflare_tunnel.os.name",
+                os.name,
+            ), patch(
+                "fishid.core.cloudflare_tunnel._CLOUDFLARED_SHA256",
+                expected_hash,
+            ), patch(
+                "fishid.core.cloudflare_tunnel.urllib.request.urlopen",
+                return_value=io.BytesIO(payload),
+            ):
+                executable = cloudflare_tunnel.CloudflareTunnel._download_cloudflared()
+
+            with open(executable, "rb") as downloaded:
+                self.assertEqual(downloaded.read(), payload)
+
     def test_https_frame_upload(self):
         os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
         server = RemoteCameraServer(host="127.0.0.1", port=5761, https_port=5762)
