@@ -12,6 +12,7 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn('contents_directory="."', spec)
         self.assertIn('"dinov2_backbone.onnx.data"', spec)
         self.assertIn("DINO_DATA_SHA256", spec)
+        self.assertIn('"sklearn", "pyngrok"', spec)
         self.assertIn('collect_tree("assets") + collect_model_assets() + collect_tree("docs")', spec)
         self.assertIn("BUNDLED_MODEL_FILES", spec)
         self.assertIn("EXCLUDED_RUNTIME_DIRS", spec)
@@ -125,6 +126,7 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn("88342528", script)
         self.assertIn("Get-FileHash -Algorithm SHA256", script)
         self.assertIn("VisionLab.exe", script)
+        self.assertIn('"pyngrok.process", "pyngrok.ngrok", "pyngrok.conf"', script)
         self.assertIn("Fish inference: OK", script)
         self.assertIn("Waste inference: OK", script)
 
