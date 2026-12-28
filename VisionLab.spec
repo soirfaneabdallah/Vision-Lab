@@ -56,8 +56,33 @@ if digest.hexdigest().lower() != DINO_DATA_SHA256:
     )
 
 
+EXCLUDED_RUNTIME_DIRS = {
+    ".cache",
+    "__pycache__",
+    "output",
+    "history",
+    "projects",
+    "experiments",
+    "annotations",
+    "logs",
+    "sessions",
+    "datasets",
+    "runs",
+    "checkpoints",
+    "tensorboard",
+    "versions",
+}
+EXCLUDED_RUNTIME_FILES = {
+    "session_history.json",
+    "events.jsonl",
+    "experiments.json",
+    "annotations.json",
+    "active_model_versions.json",
+}
+
+
 def collect_tree(folder: str) -> list[tuple[str, str]]:
-    """Collecte un dossier en conservant son arborescence."""
+    """Collecte les ressources statiques en excluant toute donnée de travail."""
     root = os.path.join(ROOT, folder)
     if not os.path.isdir(root):
         raise SystemExit(f"Dossier requis absent : {root}")
@@ -66,9 +91,13 @@ def collect_tree(folder: str) -> list[tuple[str, str]]:
     for base, dirs, files in os.walk(root):
         dirs[:] = sorted(
             name for name in dirs
-            if name not in {".cache", "__pycache__"}
+            if name.casefold() not in EXCLUDED_RUNTIME_DIRS
         )
         for filename in sorted(files):
+            if filename.casefold() in EXCLUDED_RUNTIME_FILES:
+                continue
+            if filename.lower().endswith((".log", ".jsonl", ".db", ".sqlite", ".sqlite3", ".tmp")):
+                continue
             source = os.path.join(base, filename)
             destination = os.path.relpath(base, ROOT)
             collected.append((source, destination))
