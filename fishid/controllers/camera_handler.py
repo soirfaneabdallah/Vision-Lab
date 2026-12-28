@@ -26,30 +26,6 @@ from fishid.ui.camera_dialog import CameraDialog
 logging.getLogger("pyngrok").setLevel(logging.CRITICAL)
 
 
-class _HiddenSubprocessProxy:
-    """Proxy subprocess that forces child console programs to stay invisible."""
-
-    def __init__(self, subprocess_module):
-        self._subprocess = subprocess_module
-
-    def __getattr__(self, name):
-        return getattr(self._subprocess, name)
-
-    def Popen(self, *args, **kwargs):
-        if os.name == "nt":
-            kwargs["creationflags"] = (
-                int(kwargs.get("creationflags", 0))
-                | self._subprocess.CREATE_NO_WINDOW
-            )
-            startupinfo = kwargs.get("startupinfo")
-            if startupinfo is None:
-                startupinfo = self._subprocess.STARTUPINFO()
-            startupinfo.dwFlags |= self._subprocess.STARTF_USESHOWWINDOW
-            startupinfo.wShowWindow = self._subprocess.SW_HIDE
-            kwargs["startupinfo"] = startupinfo
-        return self._subprocess.Popen(*args, **kwargs)
-
-
 class CameraHandler:
     def __init__(
         self,
@@ -68,6 +44,7 @@ class CameraHandler:
         self.remote_server_active = False
         self._ngrok_started = False
         self._ngrok_public_url = ""
+        self._public_tunnel_error = ""
 
         # Surveille uniquement les fins explicites de sessions smartphone.
         self._remote_stop_timer = QTimer()
@@ -181,6 +158,12 @@ class CameraHandler:
                 "Si le navigateur affiche un avertissement de certificat, ouvrez les options avancées "
                 "et continuez vers l'adresse locale."
             )
+            if self._public_tunnel_error:
+                info_text += (
+                    "\n\nLe tunnel Internet n'a pas pu être créé : "
+                    + self._public_tunnel_error[:500]
+                    + "\nLa connexion locale reste disponible sur le même Wi-Fi."
+                )
 
         dialog = CameraDialog(parent_widget, selected_url, qr_pixmap, info_text)
         result = dialog.exec()
@@ -222,33 +205,28 @@ class CameraHandler:
         """Retourne un tunnel HTTPS public si ngrok est configuré et disponible."""
         if not self._check_internet():
             return ""
+        self._public_tunnel_error = ""
         try:
             from pyngrok import ngrok, conf
-            import pyngrok.process as pyngrok_process
-            import subprocess
-
             self._hide_ngrok_console()
             conf.get_default().log_level = "CRITICAL"
 
-            # Le test _has_console de pyngrok seul n'est pas suffisant dans
-            # toutes les configurations Windows/PyInstaller. On enveloppe
-            # uniquement le module subprocess utilisé par pyngrok pendant
-            # le lancement synchrone du processus, puis on restaure sa valeur.
-            original_subprocess = pyngrok_process.subprocess
-            pyngrok_process.subprocess = _HiddenSubprocessProxy(subprocess)
-            try:
-                # Ne pas tuer un tunnel ngrok qui pourrait être utilisé ailleurs.
-                tunnel = ngrok.connect(
-                    addr=f"127.0.0.1:{self.remote_server.port}",
-                    proto="http",
-                )
-            finally:
-                pyngrok_process.subprocess = original_subprocess
+            # Laisser pyngrok utiliser directement subprocess.Popen.
+            # _hide_ngrok_console() force déjà CREATE_NO_WINDOW sous Windows ;
+            # remplacer son module subprocess peut perturber le démarrage du tunnel.
+            tunnel = ngrok.connect(
+                addr=f"127.0.0.1:{self.remote_server.port}",
+                proto="http",
+            )
             self._ngrok_started = True
             self._ngrok_public_url = tunnel.public_url
             return tunnel.public_url.replace("http://", "https://", 1)
         except Exception as exc:
-            logging.getLogger(__name__).info("Tunnel public indisponible : %s", exc)
+            self._public_tunnel_error = str(exc).strip() or exc.__class__.__name__
+            logging.getLogger(__name__).warning(
+                "Tunnel public indisponible : %s",
+                self._public_tunnel_error,
+            )
             return ""
 
     @staticmethod
