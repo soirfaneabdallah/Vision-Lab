@@ -23,8 +23,8 @@ if (-not (Test-Path $IssPath -PathType Leaf)) {
 }
 
 # Génère les panneaux bitmap depuis le véritable logo ICO si nécessaire.
-$SmallArtwork = Join-Path $Root "assets\\logos\\installer-small.bmp"
-$PanelArtwork = Join-Path $Root "assets\\logos\\installer-panel.bmp"
+$SmallArtwork = Join-Path $Root "assets\logos\installer-small.bmp"
+$PanelArtwork = Join-Path $Root "assets\logos\installer-panel.bmp"
 if (-not (Test-Path $SmallArtwork -PathType Leaf) -or -not (Test-Path $PanelArtwork -PathType Leaf)) {
     $ArtworkScript = Join-Path $Root "prepare_installer_assets.ps1"
     if (-not (Test-Path $ArtworkScript -PathType Leaf)) {
