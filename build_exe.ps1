@@ -131,7 +131,7 @@ $VenvDirectory = Join-Path $Root ".venv-build"
 $VenvPython = Join-Path $VenvDirectory "Scripts\python.exe"
 $RecreateVenv = $Force -or -not (Test-Path $VenvPython)
 if (-not $RecreateVenv) {
-    & $VenvPython -c "import sys; assert sys.version_info[:2] == (3,12)"
+    & $VenvPython -c "import struct,sys; assert sys.version_info[:2] == (3,12); assert struct.calcsize('P') == 8, 'Python 64 bits requis'"
     if ($LASTEXITCODE -ne 0) { $RecreateVenv = $true }
 }
 if ($RecreateVenv -and (Test-Path $VenvDirectory)) {
@@ -151,8 +151,13 @@ Invoke-Native -Executable $VenvPython -Arguments @("-m", "pip", "install", "-r",
 $ImportProbe = @'
 import importlib
 modules = [
-    "PySide6", "cv2", "numpy", "onnxruntime", "supervision", "trackers",
+    "PySide6", "PySide6.QtCore", "PySide6.QtWidgets",
+    "PySide6.QtMultimedia", "PySide6.QtMultimediaWidgets",
+    "PySide6.QtNetwork", "PySide6.QtSvg",
+    "cv2", "numpy", "onnxruntime", "supervision", "trackers",
     "sklearn", "scipy", "joblib", "pandas", "matplotlib", "PIL",
+    "matplotlib.backends.backend_qtagg",
+    "matplotlib.backends.backend_qt5agg",
     "imagehash", "fpdf", "aiohttp", "cryptography", "pyngrok",
     "qrcode", "requests", "psutil"
 ]
@@ -202,8 +207,13 @@ if ($PackagedDataHash -ne $ModelDataSha256) {
 # Le smoke test lance l'exécutable PyInstaller et exécute réellement les deux
 # pipelines ONNX sur une image synthétique, sans caméra ni interface graphique.
 $VerificationPath = Join-Path $env:TEMP "VisionLab-build-verification.txt"
+$SmokeModelsDirectory = Join-Path $env:TEMP (
+    "VisionLab-build-user-models-" + [Guid]::NewGuid().ToString("N")
+)
+New-Item -ItemType Directory -Force -Path $SmokeModelsDirectory | Out-Null
 Remove-Item -Force $VerificationPath -ErrorAction SilentlyContinue
 $env:VISIONLAB_VERIFICATION_PATH = $VerificationPath
+$env:VISIONLAB_USER_MODELS_DIR = $SmokeModelsDirectory
 try {
     Write-Host "Test de chargement et inférence ONNX dans l'exécutable..." -ForegroundColor Cyan
     $Process = Start-Process -FilePath $ExecutablePath -ArgumentList @("--verifier") -WorkingDirectory $AppDirectory -PassThru
@@ -226,6 +236,8 @@ try {
     Write-Host "Smoke test de l'exécutable : OK" -ForegroundColor Green
 } finally {
     Remove-Item Env:\VISIONLAB_VERIFICATION_PATH -ErrorAction SilentlyContinue
+    Remove-Item Env:\VISIONLAB_USER_MODELS_DIR -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force $SmokeModelsDirectory -ErrorAction SilentlyContinue
     Remove-Item -Force $VerificationPath -ErrorAction SilentlyContinue
 }
 
