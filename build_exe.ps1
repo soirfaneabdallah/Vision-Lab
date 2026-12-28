@@ -208,13 +208,17 @@ if ($PackagedDataHash -ne $ModelDataSha256) {
 # Le smoke test lance l'exécutable PyInstaller et exécute réellement les deux
 # pipelines ONNX sur une image synthétique, sans caméra ni interface graphique.
 $VerificationPath = Join-Path $env:TEMP "VisionLab-build-verification.txt"
-$SmokeModelsDirectory = Join-Path $env:TEMP (
-    "VisionLab-build-user-models-" + [Guid]::NewGuid().ToString("N")
-)
-New-Item -ItemType Directory -Force -Path $SmokeModelsDirectory | Out-Null
+$SmokeId = [Guid]::NewGuid().ToString("N")
+$SmokeModelsDirectory = Join-Path $env:TEMP "VisionLab-build-user-models-$SmokeId"
+$SmokeProfileDirectory = Join-Path $env:TEMP "VisionLab-build-profile-$SmokeId"
+$OriginalVerificationPath = $env:VISIONLAB_VERIFICATION_PATH
+$OriginalUserModelsDirectory = $env:VISIONLAB_USER_MODELS_DIR
+$OriginalLocalAppData = $env:LOCALAPPDATA
+New-Item -ItemType Directory -Force -Path $SmokeModelsDirectory, $SmokeProfileDirectory | Out-Null
 Remove-Item -Force $VerificationPath -ErrorAction SilentlyContinue
 $env:VISIONLAB_VERIFICATION_PATH = $VerificationPath
 $env:VISIONLAB_USER_MODELS_DIR = $SmokeModelsDirectory
+$env:LOCALAPPDATA = $SmokeProfileDirectory
 try {
     Write-Host "Test de chargement et inférence ONNX dans l'exécutable..." -ForegroundColor Cyan
     $Process = Start-Process -FilePath $ExecutablePath -ArgumentList @("--verifier") -WorkingDirectory $AppDirectory -PassThru
@@ -236,9 +240,22 @@ try {
     }
     Write-Host "Smoke test de l'exécutable : OK" -ForegroundColor Green
 } finally {
-    Remove-Item Env:\VISIONLAB_VERIFICATION_PATH -ErrorAction SilentlyContinue
-    Remove-Item Env:\VISIONLAB_USER_MODELS_DIR -ErrorAction SilentlyContinue
-    Remove-Item -Recurse -Force $SmokeModelsDirectory -ErrorAction SilentlyContinue
+    if ($null -eq $OriginalVerificationPath) {
+        Remove-Item Env:\VISIONLAB_VERIFICATION_PATH -ErrorAction SilentlyContinue
+    } else {
+        $env:VISIONLAB_VERIFICATION_PATH = $OriginalVerificationPath
+    }
+    if ($null -eq $OriginalUserModelsDirectory) {
+        Remove-Item Env:\VISIONLAB_USER_MODELS_DIR -ErrorAction SilentlyContinue
+    } else {
+        $env:VISIONLAB_USER_MODELS_DIR = $OriginalUserModelsDirectory
+    }
+    if ($null -eq $OriginalLocalAppData) {
+        Remove-Item Env:\LOCALAPPDATA -ErrorAction SilentlyContinue
+    } else {
+        $env:LOCALAPPDATA = $OriginalLocalAppData
+    }
+    Remove-Item -Recurse -Force $SmokeModelsDirectory, $SmokeProfileDirectory -ErrorAction SilentlyContinue
     Remove-Item -Force $VerificationPath -ErrorAction SilentlyContinue
 }
 
