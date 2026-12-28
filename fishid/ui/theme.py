@@ -119,7 +119,7 @@ QPushButton, QToolButton {
     color: $text;
     border: 1px solid $line;
     border-radius: 8px;
-    padding: 8px 13px;
+    padding: 6px 10px;
     font-weight: 600;
 }
 QPushButton:hover, QToolButton:hover {
@@ -139,7 +139,7 @@ QPushButton:disabled, QToolButton:disabled {
     color: #FFFFFF;
     border: 1px solid $accent;
     font-weight: 700;
-    padding: 9px 18px;
+    padding: 7px 14px;
 }
 #primary:hover, QPushButton#primary:hover {
     background: $accent_hover;
@@ -588,16 +588,16 @@ QPushButton#helpSearchButton:hover {
 QDialogButtonBox QPushButton,
 QMessageBox QPushButton,
 QProgressDialog QPushButton {
-    min-width: 68px;
-    max-width: 150px;
-    min-height: 27px;
-    max-height: 31px;
-    padding: 4px 10px;
-    font-size: 12px;
+    min-width: 62px;
+    max-width: 140px;
+    min-height: 24px;
+    max-height: 28px;
+    padding: 3px 8px;
+    font-size: 11px;
     border-radius: 6px;
 }
 QDialogButtonBox QPushButton {
-    margin: 2px 3px;
+    margin: 1px 2px;
 }
 
 /* Tables et arbres */
