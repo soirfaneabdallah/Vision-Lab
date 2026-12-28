@@ -85,8 +85,8 @@ def create_selected_share_archive(
             if "README.md" in payloads:
                 readme = payloads["README.md"].decode("utf-8")
                 readme = readme.replace(
-                    "- Original model outputs are retained in annotations.json for provenance.\\n",
-                    "- Raw model predictions were excluded from this shared package.\\n",
+                    "- Original model outputs are retained in annotations.json for provenance.",
+                    "- Raw model predictions were excluded from this shared package.",
                 )
                 payloads["README.md"] = readme.encode("utf-8")
 
@@ -226,6 +226,8 @@ def send_dataset_email(
     """Send a ZIP attachment through an explicitly configured SMTP server."""
     recipient = recipient.strip()
     sender = (sender or username).strip()
+    if not 1 <= int(smtp_port) <= 65535:
+        raise ValueError("Port SMTP invalide (valeur attendue : 1 à 65535).")
     email_pattern = r"^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$"
     if not re.fullmatch(email_pattern, recipient) or not re.fullmatch(email_pattern, sender):
         raise ValueError("Adresse e-mail de l'expéditeur ou du destinataire invalide.")
