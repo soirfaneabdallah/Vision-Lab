@@ -101,7 +101,7 @@ def create_selected_share_archive(
                     if line.startswith("- Research metadata:") else line
                     for line in readme_lines
                 ]
-                payloads["README.md"] = ("\\n".join(readme_lines) + "\\n").encode("utf-8")
+                payloads["README.md"] = ("\n".join(readme_lines) + "\n").encode("utf-8")
         hashes = {
             name: hashlib.sha256(content).hexdigest()
             for name, content in payloads.items()
