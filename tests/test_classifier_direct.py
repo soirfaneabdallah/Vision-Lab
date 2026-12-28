@@ -91,6 +91,25 @@ class TestDirectClassifier(unittest.TestCase):
         self.assertEqual(classifier.input_type, "image")
         self.assertEqual(classifier.output_name, "dense_3")
 
+    def test_gpu_session_failure_retries_with_cpu_provider(self):
+        classifier = self.make_classifier()
+        with patch(
+            "fishid.core.classifier_direct.ort.InferenceSession",
+            side_effect=[RuntimeError("CUDA provider unavailable"), _FakeSession()],
+        ) as session_factory:
+            self.assertTrue(classifier.load_model(use_gpu=True))
+
+        self.assertEqual(session_factory.call_count, 2)
+        self.assertEqual(
+            session_factory.call_args_list[0].kwargs["providers"],
+            ["CUDAExecutionProvider", "CPUExecutionProvider"],
+        )
+        self.assertEqual(
+            session_factory.call_args_list[1].kwargs["providers"],
+            ["CPUExecutionProvider"],
+        )
+        self.assertIsNotNone(classifier.session)
+
     def test_unknown_normalization_preserves_legacy_0_255_scale(self):
         classifier = self.make_classifier()
         self.assertTrue(classifier.load_model())
