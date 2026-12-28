@@ -113,7 +113,10 @@ def collect_model_assets() -> list[tuple[str, str]]:
 
 
 datas = collect_tree("assets") + collect_model_assets() + collect_tree("docs")
-binaries: list[tuple[str, str]] = []
+CLOUDFLARED = os.path.join(ROOT, "tools", "cloudflared.exe")
+if not os.path.isfile(CLOUDFLARED):
+    raise SystemExit("cloudflared.exe absent de tools/. Lancez d'abord build_exe.ps1.")
+binaries: list[tuple[str, str]] = [(CLOUDFLARED, "tools")]
 hiddenimports = [
     "PySide6.QtSvg",
     "PySide6.QtMultimedia",
@@ -121,7 +124,6 @@ hiddenimports = [
     "PySide6.QtNetwork",
     "cryptography",
     "psutil",
-    "pyngrok",
     "qrcode",
     "fpdf",
     "imagehash",
@@ -129,7 +131,7 @@ hiddenimports = [
 ]
 
 # Dépendances chargées dynamiquement ou contenant des ressources natives.
-for package in ("onnxruntime", "supervision", "trackers", "sklearn", "pyngrok"):
+for package in ("onnxruntime", "supervision", "trackers", "sklearn"):
     package_datas, package_binaries, package_hiddenimports = collect_all(package)
     datas += package_datas
     binaries += package_binaries
