@@ -248,6 +248,15 @@ foreach ($Filename in $RequiredModelFiles) {
         throw "Ressource absente de l'application packagée : models\$Filename."
     }
 }
+$PackagedCloudflared = Join-Path $AppDirectory "tools\cloudflared.exe"
+if (-not (Test-Path $PackagedCloudflared -PathType Leaf)) {
+    throw "cloudflared.exe est absent de l'application packagée."
+}
+$PackagedCloudflaredHash = (Get-FileHash -Algorithm SHA256 -Path $PackagedCloudflared).Hash.ToLowerInvariant()
+if ($PackagedCloudflaredHash -ne $CloudflaredSha256) {
+    throw "Le cloudflared.exe packagé n'a pas le SHA-256 attendu."
+}
+
 $PackagedDataHash = (Get-FileHash -Algorithm SHA256 -Path (Join-Path $AppDirectory "models\$ModelDataName")).Hash.ToLowerInvariant()
 if ($PackagedDataHash -ne $ModelDataSha256) {
     throw "Le fichier DINOv2 présent dans dist n'a pas le SHA-256 attendu."
