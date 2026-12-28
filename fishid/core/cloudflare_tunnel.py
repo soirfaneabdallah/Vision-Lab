@@ -17,7 +17,7 @@ from pathlib import Path
 
 _LOGGER = logging.getLogger(__name__)
 _URL_PATTERN = re.compile(
-    r"https://[a-z0-9-]+\\.trycloudflare\\.com",
+    r"https://[a-z0-9-]+\.trycloudflare\.com",
     re.IGNORECASE,
 )
 
@@ -240,7 +240,7 @@ class CloudflareTunnel:
                 break
 
         with self._lock:
-            diagnostic = "\\n".join(self.last_output[-8:])
+            diagnostic = "\n".join(self.last_output[-8:])
 
         self.stop()
 
