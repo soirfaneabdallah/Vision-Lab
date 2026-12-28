@@ -23,8 +23,8 @@ from PySide6.QtWidgets import QApplication, QSplashScreen
 from fishid.utils import find_asset_path
 
 
-WIDTH = 640
-HEIGHT = 420
+WIDTH = 560
+HEIGHT = 360
 
 ACCENT = QColor("#2F6FDB")
 CYAN = QColor("#5FD4FF")
@@ -79,7 +79,7 @@ class SplashScreen(QSplashScreen):
             1.0,
             float(screen.devicePixelRatio()) if screen is not None else 1.0,
         )
-        target_size = round(112 * ratio)
+        target_size = round(96 * ratio)
 
         for asset in (
             "assets/logos/emblem.png",
@@ -155,15 +155,15 @@ class SplashScreen(QSplashScreen):
         painter.fillRect(card, background)
 
         # Halo central doux : il met le logo en valeur sans surcharger l'écran.
-        center = QPointF(WIDTH / 2, 130)
-        halo = QRadialGradient(center, 210)
+        center = QPointF(WIDTH / 2, 108)
+        halo = QRadialGradient(center, 180)
         halo.setColorAt(0.0, QColor(47, 111, 219, 88))
         halo.setColorAt(0.48, QColor(34, 83, 158, 34))
         halo.setColorAt(1.0, QColor(47, 111, 219, 0))
         painter.fillRect(card, halo)
 
         # Orbite circulaire et arc lumineux animé autour du logo.
-        orbit = QRectF(center.x() - 68, center.y() - 68, 136, 136)
+        orbit = QRectF(center.x() - 62, center.y() - 62, 124, 124)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(QColor(255, 255, 255, 25), 1.5))
         painter.drawEllipse(orbit)
@@ -187,38 +187,38 @@ class SplashScreen(QSplashScreen):
         # Identité de l'application.
         self._draw_text(
             painter,
-            216,
-            48,
+            178,
+            44,
             "Vision Lab",
-            self._font(36, QFont.Weight.DemiBold, 0.4),
+            self._font(32, QFont.Weight.DemiBold, 0.3),
             TEXT_PRIMARY,
         )
         self._draw_text(
             painter,
-            266,
-            24,
+            222,
+            20,
             "COMPUTER VISION  ·  IMAGE ANALYSIS",
-            self._font(10, QFont.Weight.DemiBold, 1.8),
+            self._font(9, QFont.Weight.DemiBold, 1.5),
             QColor("#82A9E5"),
         )
         self._draw_text(
             painter,
-            292,
-            22,
+            246,
+            20,
             "POISSONS RÉCIFAUX  ·  DÉCHETS MÉNAGERS",
-            self._font(10, QFont.Weight.Medium, 0.7),
+            self._font(9, QFont.Weight.Medium, 0.5),
             QColor("#AFC1DA"),
         )
 
         # Barre indéterminée : le mouvement ne simule pas un pourcentage.
-        track = QRectF(170, 337, WIDTH - 340, 4)
+        track = QRectF(170, 288, WIDTH - 340, 4)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(255, 255, 255, 30))
         painter.drawRoundedRect(track, 2, 2)
 
         phase = (elapsed * 0.7) % 1.0
         eased = phase * phase * (3.0 - 2.0 * phase)
-        segment_width = 100.0
+        segment_width = 82.0
         segment_left = track.left() - segment_width + eased * (
             track.width() + segment_width
         )
@@ -239,18 +239,18 @@ class SplashScreen(QSplashScreen):
 
         self._draw_text(
             painter,
-            353,
-            22,
+            303,
+            20,
             self._message,
-            self._font(12, QFont.Weight.Medium),
+            self._font(11, QFont.Weight.Medium),
             TEXT_SECONDARY,
         )
         self._draw_text(
             painter,
-            386,
-            18,
+            329,
+            16,
             self._version,
-            self._font(10),
+            self._font(9),
             TEXT_MUTED,
         )
 
