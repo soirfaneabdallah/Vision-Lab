@@ -149,7 +149,11 @@ class CameraHandler:
         if public_url:
             info_text = (
                 "Scannez ce QR code avec votre téléphone.\n"
-                "Le téléphone peut utiliser un autre réseau : la connexion passe par Internet."
+                "Le téléphone peut utiliser un autre réseau : la connexion passe par Internet.\n\n"
+                "IMPORTANT — Avec ngrok gratuit, le navigateur affiche une page de sécurité "
+                "lors de la première visite. Sur le téléphone, appuyez une seule fois sur "
+                "« Visit Site » pour continuer. Cette validation est mémorisée par le navigateur "
+                "pendant 7 jours pour ce domaine ; la page Vision Lab s’ouvrira ensuite."
             )
         else:
             info_text = (
