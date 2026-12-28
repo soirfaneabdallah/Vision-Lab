@@ -10,6 +10,7 @@ from PySide6.QtGui import (
     QColor,
     QConicalGradient,
     QFont,
+    QFontDatabase,
     QLinearGradient,
     QPainter,
     QPainterPath,
@@ -30,6 +31,18 @@ CYAN = QColor("#5FD4FF")
 TEXT_PRIMARY = QColor("#F4F8FF")
 TEXT_SECONDARY = QColor("#C5D3EA")
 TEXT_MUTED = QColor("#7185A5")
+
+# La police Charter est prioritaire. Georgia sert uniquement de repli si
+# Charter/Bitstream Charter n'est pas installée sur le poste Windows.
+def _resolve_display_font() -> str:
+    available = {family.casefold(): family for family in QFontDatabase().families()}
+    for candidate in ("Charter", "Bitstream Charter", "XCharter"):
+        if candidate.casefold() in available:
+            return available[candidate.casefold()]
+    return available.get("georgia", "Charter")
+
+
+DISPLAY_FONT_FAMILY = _resolve_display_font()
 
 
 class SplashScreen(QSplashScreen):
@@ -99,9 +112,10 @@ class SplashScreen(QSplashScreen):
         weight: QFont.Weight = QFont.Weight.Normal,
         spacing: float = 0.0,
     ) -> QFont:
-        font = QFont("Segoe UI")
+        font = QFont(DISPLAY_FONT_FAMILY)
         font.setPixelSize(size)
         font.setWeight(weight)
+        font.setStyleHint(QFont.StyleHint.Serif)
         font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, spacing)
         font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
         return font
