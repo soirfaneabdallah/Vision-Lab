@@ -91,6 +91,17 @@ class RemoteCameraTest(unittest.TestCase):
         self.assertIn("authentication failed", handler._public_tunnel_error)
         self.assertFalse(handler._ngrok_started)
 
+    def test_remote_camera_browser_requests_include_ngrok_bypass_header(self):
+        import asyncio
+
+        server = RemoteCameraServer(host="127.0.0.1", port=0, https_port=0)
+        response = asyncio.run(server.handle_index(None))
+        html = response.text
+
+        self.assertIn('"ngrok-skip-browser-warning": "1"', html)
+        self.assertIn('fetch("/frame"', html)
+        self.assertIn('fetch("/stop"', html)
+
     def test_https_frame_upload(self):
         os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
         server = RemoteCameraServer(host="127.0.0.1", port=5761, https_port=5762)
