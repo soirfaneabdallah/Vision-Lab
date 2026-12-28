@@ -158,6 +158,7 @@ class SettingsHandler:
         )
 
         self._refresh_models()
+        self._refresh_installed_model_versions()
 
         if self.settings_dialog.exec() == QDialog.Accepted:
             self._save_settings()
@@ -187,6 +188,12 @@ class SettingsHandler:
         )
         dialog.model_list.currentRowChanged.connect(
             self._on_model_selection_changed
+        )
+        dialog.model_pipeline_combo.currentIndexChanged.connect(
+            self._refresh_installed_model_versions
+        )
+        dialog.activate_model_version_button.clicked.connect(
+            self._activate_selected_model_version
         )
         self._dialog_signals_connected = True
 
@@ -480,6 +487,100 @@ class SettingsHandler:
                 return False
 
         return bool(files)
+
+    # ==================================================================
+    # Versions installées et activation par pipeline
+    # ==================================================================
+    def _refresh_installed_model_versions(self, *_args):
+        dialog = self.settings_dialog
+        store = getattr(self.model_manager, "version_store", None)
+        if store is None:
+            dialog.set_installed_model_versions([], "fish", None)
+            dialog.model_version_status_label.setText(
+                "Le stockage des versions n'est pas disponible."
+            )
+            return
+
+        pipeline = dialog.selected_model_pipeline() or "fish"
+        try:
+            entries = store.list_installed(pipeline)
+            active = store.get_selection().get(pipeline)
+            dialog.set_installed_model_versions(entries, pipeline, active)
+        except Exception as exc:
+            dialog.set_installed_model_versions([], pipeline, None)
+            dialog.model_version_status_label.setText(
+                f"Impossible de lire les versions installées : {exc}"
+            )
+
+    def _activate_selected_model_version(self):
+        dialog = self.settings_dialog
+        store = getattr(self.model_manager, "version_store", None)
+        pipeline = dialog.selected_model_pipeline()
+        version = dialog.selected_model_version()
+        if store is None or not pipeline or not version:
+            return
+
+        video_handler = getattr(self.parent, "video_handler", None)
+        processing = getattr(video_handler, "is_processing", False)
+        if callable(processing):
+            try:
+                processing = processing()
+            except Exception:
+                processing = False
+        if processing:
+            QMessageBox.warning(
+                dialog,
+                "Traitement en cours",
+                "Arrêtez le traitement vidéo avant de changer de version de modèle.",
+            )
+            return
+
+        previous = store.get_selection()
+        try:
+            store.set_active(pipeline, version)
+            loaded = self.model_manager.load_models(
+                use_gpu=bool(self.app_settings.get("use_gpu", False))
+            )
+            states = self.model_manager.get_model_states()
+            pipeline_ready = (
+                bool(states.get("dinov2")) and bool(states.get("fish"))
+                if pipeline == "fish"
+                else bool(states.get("waste_direct"))
+            )
+            if not loaded or not pipeline_ready:
+                raise RuntimeError(
+                    "Le runtime n'a pas confirmé le chargement complet du pipeline "
+                    + ("poissons." if pipeline == "fish" else "déchets.")
+                )
+        except Exception as exc:
+            try:
+                store.restore_selection(previous)
+                self.model_manager.load_models(
+                    use_gpu=bool(self.app_settings.get("use_gpu", False))
+                )
+            except Exception:
+                pass
+            QMessageBox.warning(
+                dialog,
+                "Activation impossible",
+                "La nouvelle version n'a pas pu être chargée. "
+                "La sélection précédente a été restaurée.\n\n"
+                + str(exc),
+            )
+            self._refresh_installed_model_versions()
+            return
+
+        dialog.model_version_status_label.setText(
+            f"Version {version} activée pour le pipeline "
+            + ("Poissons." if pipeline == "fish" else "Déchets.")
+        )
+        dialog.update_active_detector_display(self.model_manager)
+        self._refresh_installed_model_versions()
+        status_bar = getattr(self.parent, "app_status", None)
+        if status_bar is not None and hasattr(status_bar, "set_ready"):
+            status_bar.set_ready(
+                f"Modèle {pipeline} {version} activé."
+            )
 
     # ==================================================================
     # Catalogue des modèles
@@ -1050,6 +1151,7 @@ class SettingsHandler:
             self.settings_dialog.set_model_busy(False)
 
             self._refresh_models()
+            self._refresh_installed_model_versions()
 
             if model_id:
                 self._on_model_selection_changed(
