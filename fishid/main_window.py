@@ -1988,7 +1988,6 @@ class FishIDApp(QMainWindow):
             return
 
         save_settings(self.app_settings)
-        self._log_event("INFO", "Fermeture de Vision Lab")
 
         try:
             self.video_handler.stop_processing()
