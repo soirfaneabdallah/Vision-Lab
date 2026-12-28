@@ -109,6 +109,41 @@ if ($NeedsDownload) {
     }
 }
 
+# Télécharge cloudflared depuis la release officielle et vérifie son empreinte.
+$CloudflaredVersion = "2026.12.1"
+$CloudflaredName = "cloudflared-windows-amd64.exe"
+$CloudflaredUrl = "https://github.com/cloudflare/cloudflared/releases/download/$CloudflaredVersion/$CloudflaredName"
+$CloudflaredSha256 = "a2d069c637a199e208a83fc38247ae7cccd128d90d2335ed74f31224cb83db3b"
+$ToolsDirectory = Join-Path $Root "tools"
+New-Item -ItemType Directory -Force -Path $ToolsDirectory | Out-Null
+$CloudflaredPath = Join-Path $ToolsDirectory "cloudflared.exe"
+$CloudflaredNeedsDownload = $true
+if (Test-Path $CloudflaredPath) {
+    $CurrentHash = (Get-FileHash -Algorithm SHA256 -Path $CloudflaredPath).Hash.ToLowerInvariant()
+    if ($CurrentHash -eq $CloudflaredSha256) {
+        $CloudflaredNeedsDownload = $false
+        Write-Host "cloudflared déjà présent et vérifié." -ForegroundColor Green
+    } else {
+        Remove-Item -Force $CloudflaredPath
+    }
+}
+if ($CloudflaredNeedsDownload) {
+    $CloudflaredTemp = "$CloudflaredPath.download"
+    Remove-Item -Force $CloudflaredTemp -ErrorAction SilentlyContinue
+    try {
+        Write-Host "Téléchargement de cloudflared $CloudflaredVersion..." -ForegroundColor Yellow
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri $CloudflaredUrl -OutFile $CloudflaredTemp -UseBasicParsing
+        $ActualHash = (Get-FileHash -Algorithm SHA256 -Path $CloudflaredTemp).Hash.ToLowerInvariant()
+        if ($ActualHash -ne $CloudflaredSha256) { throw "SHA-256 incorrect pour cloudflared.exe." }
+        Move-Item -Force $CloudflaredTemp $CloudflaredPath
+        Write-Host "cloudflared téléchargé et vérifié." -ForegroundColor Green
+    } catch {
+        Remove-Item -Force $CloudflaredTemp -ErrorAction SilentlyContinue
+        throw "Impossible de préparer cloudflared : $($_.Exception.Message)"
+    }
+}
+
 # Vérification de tous les fichiers requis avant de lancer PyInstaller.
 $RequiredModelFiles = @(
     "dinov2_backbone.onnx",
@@ -158,9 +193,8 @@ modules = [
     "sklearn", "scipy", "joblib", "pandas", "matplotlib", "PIL",
     "matplotlib.backends.backend_qtagg",
     "matplotlib.backends.backend_qt5agg",
-    "imagehash", "fpdf", "aiohttp", "cryptography", "pyngrok",
+    "imagehash", "fpdf", "aiohttp", "cryptography",
     "qrcode", "requests", "psutil",
-    "pyngrok.process", "pyngrok.ngrok", "pyngrok.conf"
 ]
 missing = []
 for name in modules:
