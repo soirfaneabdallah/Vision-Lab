@@ -560,11 +560,20 @@ class ModelManager:
         # - le pipeline poissons dispose de DINOv2 et de son classifieur ;
         # - ou le classifieur direct déchets est disponible.
         # Noms d'espèces : une ligne par classe, dans l'ordre d'entraînement. Jamais inventés.
-        fish_model_path = Path(self._model_path("fish"))
-        versioned_names = fish_model_path.with_name("classifier_fish.names")
+        versioned_names = None
+        if self.version_store is not None:
+            try:
+                versioned_names = self.version_store.get_component_path(
+                    "fish", "fish_labels"
+                )
+            except Exception:
+                logger.warning(
+                    "Fichier d'étiquettes de la version poissons indisponible.",
+                    exc_info=True,
+                )
         names_file = str(
             versioned_names
-            if versioned_names.is_file()
+            if versioned_names is not None
             else Path(self.models_dir) / "classifier_fish.names"
         )
         classifier = self.get_classifier("fish")
