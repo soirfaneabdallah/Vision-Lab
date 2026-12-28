@@ -7,9 +7,9 @@ import os
 import re
 import smtplib
 import ssl
-import urllib.error
 import urllib.parse
-import urllib.request
+
+import requests
 import zipfile
 from email.message import EmailMessage
 from pathlib import Path, PurePosixPath
@@ -68,12 +68,8 @@ def create_selected_share_archive(
         if selected - available:
             raise ValueError("La sélection contient des fichiers absents du paquet source.")
         payloads = {name: package.read(name) for name in sorted(selected)}
-        # Les annotations humaines sont indispensables à l'interprétation du dataset.
-        if "annotations.json" in available and "annotations.json" not in payloads:
-            payloads["annotations.json"] = package.read("annotations.json")
-        if "annotations.json" not in payloads:
-            raise ValueError("Le paquet source ne contient pas d'annotations humaines.")
-        if not include_model_predictions:
+        # Every archive member, including annotations.json, is optional at file level.
+        if not include_model_predictions and "annotations.json" in payloads:
             try:
                 rows = json.loads(payloads["annotations.json"].decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -135,18 +131,21 @@ def _github_request(url: str, token: str, method: str = "GET", data: bytes | Non
         "User-Agent": "Vision-Lab-Dataset-Sharing",
         "Content-Type": content_type,
     }
-    request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=90) as response:
-            body = response.read()
-            return json.loads(body.decode("utf-8")) if body else {}
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", errors="replace")[:1000]
-        if exc.code == 404:
-            raise FileNotFoundError("Dépôt ou release GitHub introuvable, ou accès refusé.") from exc
-        raise RuntimeError(f"GitHub a refusé l'opération (HTTP {exc.code}) : {detail}") from exc
-    except urllib.error.URLError as exc:
-        raise RuntimeError(f"Connexion à GitHub impossible : {exc.reason}") from exc
+        response = requests.request(method, url, headers=headers, data=data, timeout=90)
+        if response.status_code == 404:
+            raise FileNotFoundError("Dépôt ou release GitHub introuvable, ou accès refusé.")
+        response.raise_for_status()
+        return response.json() if response.content else {}
+    except requests.RequestException as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        detail = ""
+        if getattr(exc, "response", None) is not None:
+            detail = exc.response.text[:1000]
+        raise RuntimeError(
+            f"GitHub a refusé l'opération{f' (HTTP {status})' if status else ''} : "
+            f"{detail or str(exc)}"
+        ) from exc
 
 
 def publish_dataset_github_release(
@@ -189,9 +188,26 @@ def publish_dataset_github_release(
     if not upload_template:
         raise RuntimeError("GitHub n'a pas fourni d'URL de téléversement.")
     upload_url = upload_template + "?" + urllib.parse.urlencode({"name": filename})
-    asset = _github_request(
-        upload_url, token, "POST", path.read_bytes(), "application/zip"
-    )
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "Vision-Lab-Dataset-Sharing",
+        "Content-Type": "application/zip",
+    }
+    try:
+        # requests streams the file handle; a multi-gigabyte ZIP is not copied into RAM.
+        with path.open("rb") as stream:
+            response = requests.post(upload_url, headers=headers, data=stream, timeout=(30, 900))
+        response.raise_for_status()
+        asset = response.json()
+    except requests.RequestException as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        detail = getattr(getattr(exc, "response", None), "text", "")[:1000]
+        raise RuntimeError(
+            f"Échec du téléversement GitHub{f' (HTTP {status})' if status else ''} : "
+            f"{detail or str(exc)}"
+        ) from exc
     return {
         "release_url": release.get("html_url", ""),
         "download_url": asset.get("browser_download_url", ""),
