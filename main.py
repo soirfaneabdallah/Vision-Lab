@@ -54,6 +54,9 @@ def main():
     def show_main_window():
         splash.finish(window)   # ferme le splash proprement
         window.show()           # affiche la fenêtre principale
+        # Le guide de première utilisation ne s'ouvre qu'après l'affichage
+        # de la fenêtre principale, et uniquement dans l'application installée.
+        QTimer.singleShot(700, window.show_first_run_guide)
 
     QTimer.singleShot(remaining_ms, show_main_window)
 
