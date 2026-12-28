@@ -1,5 +1,6 @@
 import os
 import ssl
+import subprocess
 import sys
 import tempfile
 import time
@@ -40,6 +41,23 @@ class RemoteCameraTest(unittest.TestCase):
                 self.assertIn("creationflags", kwargs)
                 tunnel.stop()
                 fake_process.terminate.assert_called_once()
+
+    def test_windows_launch_options_hide_console(self):
+        from fishid.core.cloudflare_tunnel import CloudflareTunnel
+
+        if os.name != "nt":
+            self.skipTest("Le masquage de console est spécifique à Windows.")
+
+        options = CloudflareTunnel._popen_options()
+        self.assertEqual(
+            options["creationflags"],
+            subprocess.CREATE_NO_WINDOW,
+        )
+        startup_info = options["startupinfo"]
+        self.assertTrue(
+            startup_info.dwFlags & subprocess.STARTF_USESHOWWINDOW
+        )
+        self.assertEqual(startup_info.wShowWindow, subprocess.SW_HIDE)
 
     def test_cloudflare_missing_binary_reports_actionable_error(self):
         from fishid.core.cloudflare_tunnel import CloudflareTunnel
