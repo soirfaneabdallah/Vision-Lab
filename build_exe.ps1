@@ -218,6 +218,49 @@ if ($PackagedDataHash -ne $ModelDataSha256) {
     throw "Le fichier DINOv2 présent dans dist n'a pas le SHA-256 attendu."
 }
 
+# Contrôle strict du contenu livré : seuls les huit fichiers de modèles de
+# référence sont autorisés. Les versions installées, checkpoints, modèles
+# personnels et métadonnées utilisateur restent dans le profil local.
+$PackagedModelDirectory = Join-Path $AppDirectory "models"
+$UnexpectedModelEntries = @(
+    Get-ChildItem -LiteralPath $PackagedModelDirectory -Force |
+        Where-Object { $_.PSIsContainer -or $_.Name -notin $RequiredModelFiles }
+)
+if ($UnexpectedModelEntries.Count -gt 0) {
+    $Names = ($UnexpectedModelEntries | ForEach-Object { $_.Name }) -join ", "
+    throw "Contenu non autorisé dans le dossier models du paquet : $Names."
+}
+
+# Les répertoires de travail ne doivent jamais être présents à la racine
+# de l'application distribuée.
+$ForbiddenRuntimeDirectories = @(
+    "output", "history", "projects", "experiments",
+    "annotations", "logs", "sessions"
+)
+foreach ($DirectoryName in $ForbiddenRuntimeDirectories) {
+    $Candidate = Join-Path $AppDirectory $DirectoryName
+    if (Test-Path $Candidate) {
+        throw "Données de travail détectées dans le paquet : $DirectoryName."
+    }
+}
+
+# Les fichiers d'historique ne sont pas des ressources de l'application.
+$ForbiddenRuntimeFiles = @(
+    "session_history.json",
+    "events.jsonl",
+    "experiments.json",
+    "annotations.json",
+    "active_model_versions.json"
+)
+$BundledHistoryFiles = @(
+    Get-ChildItem -LiteralPath $AppDirectory -Recurse -File |
+        Where-Object { $_.Name -in $ForbiddenRuntimeFiles }
+)
+if ($BundledHistoryFiles.Count -gt 0) {
+    $Names = ($BundledHistoryFiles | ForEach-Object { $_.FullName }) -join ", "
+    throw "Fichiers d'historique détectés dans le paquet : $Names."
+}
+
 # Le smoke test lance l'exécutable PyInstaller et exécute réellement les deux
 # pipelines ONNX sur une image synthétique, sans caméra ni interface graphique.
 $VerificationPath = Join-Path $env:TEMP "VisionLab-build-verification.txt"
