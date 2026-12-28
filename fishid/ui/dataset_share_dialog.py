@@ -94,7 +94,11 @@ class DatasetShareDialog(QDialog):
             name = QTableWidgetItem(entry["path"])
             name.setToolTip(entry["path"])
             self.file_table.setItem(row, 1, name)
-            self.file_table.setItem(row, 2, QTableWidgetItem(entry["category"]))
+            category_label = {
+                "images": "Images", "annotations": "Annotations",
+                "documentation": "Documentation", "other": "Autres fichiers",
+            }.get(entry["category"], "Autres fichiers")
+            self.file_table.setItem(row, 2, QTableWidgetItem(category_label))
             self.file_table.setItem(row, 3, QTableWidgetItem(self._format_size(entry["size"])))
         self.file_table.itemChanged.connect(self._refresh_summary)
         files_layout.addWidget(self.file_table, 1)
