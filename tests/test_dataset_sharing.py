@@ -8,7 +8,10 @@ from pathlib import Path
 from PIL import Image
 
 from fishid.core.dataset_builder import build_dataset_archive, inspect_dataset_archive
-from fishid.core.dataset_sharing import list_shareable_files, create_selected_share_archive
+from fishid.core.dataset_sharing import (
+    list_shareable_files, create_selected_share_archive,
+    publish_dataset_github_release, send_dataset_email,
+)
 
 
 class DatasetSharingTests(unittest.TestCase):
@@ -71,6 +74,30 @@ class DatasetSharingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             create_selected_share_archive(
                 str(self.source), str(self.root / "unknown.zip"), ["../../secret.txt"]
+            )
+
+    def test_annotations_can_be_excluded_explicitly(self):
+        files = list_shareable_files(str(self.source))
+        selected = [item["path"] for item in files if item["path"].startswith("images/")]
+        target = self.root / "images_without_annotations.zip"
+        manifest = create_selected_share_archive(
+            str(self.source), str(target), selected,
+            include_model_predictions=False, include_research_metadata=False,
+        )
+        self.assertNotIn("annotations.json", manifest["shared_files"])
+        self.assertTrue(inspect_dataset_archive(str(target)))
+
+    def test_github_rejects_invalid_repository_before_network_access(self):
+        with self.assertRaises(ValueError):
+            publish_dataset_github_release(
+                str(self.source), "not-a-repository", "v1", "dummy-token"
+            )
+
+    def test_email_rejects_invalid_recipient_before_network_access(self):
+        with self.assertRaises(ValueError):
+            send_dataset_email(
+                str(self.source), "not-an-email", "smtp.example.org", 587,
+                "sender@example.org", "not-a-real-password",
             )
 
     def test_original_archive_is_not_modified(self):
