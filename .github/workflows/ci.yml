@@ -43,7 +43,7 @@ jobs:
       - name: Check Windows build scripts syntax
         shell: pwsh
         run: |
-          $files = @("build.ps1", "build_exe.ps1", "build_installer.ps1")
+          $files = @("build.ps1", "build_exe.ps1", "build_installer.ps1", "prepare_installer_assets.ps1")
           foreach ($file in $files) {
             $tokens = $null
             $errors = $null
