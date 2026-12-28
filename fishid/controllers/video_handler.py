@@ -1454,3 +1454,21 @@ class VideoHandler(QObject):
             _LOG.exception(
                 "Erreur pendant la fermeture du lecteur caméra."
             )
+
+        # Les tâches de classification peuvent encore être en attente lorsque
+        # l'utilisateur ferme Vision Lab. Annuler celles qui n'ont pas démarré
+        # et empêcher toute nouvelle soumission sur cet exécuteur.
+        executor = getattr(self, "_executor", None)
+        shutdown = getattr(executor, "shutdown", None)
+        if callable(shutdown):
+            try:
+                shutdown(wait=False, cancel_futures=True)
+            except TypeError:
+                # Compatibilité avec les exécuteurs qui n'exposent pas
+                # l'argument cancel_futures.
+                try:
+                    shutdown(wait=False)
+                except Exception:
+                    _LOG.exception("Erreur pendant la fermeture de l'exécuteur.")
+            except Exception:
+                _LOG.exception("Erreur pendant la fermeture de l'exécuteur.")
