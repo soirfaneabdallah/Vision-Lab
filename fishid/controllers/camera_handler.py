@@ -8,7 +8,7 @@ import re
 import sys
 
 import cv2
-from PySide6.QtCore import QThread, QTimer, Qt
+from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QDialog,
@@ -43,7 +43,6 @@ class CameraHandler:
         self._cloudflare_tunnel = CloudflareTunnel()
         self._public_tunnel_error = ""
 
-        # Surveille uniquement les fins explicites de sessions smartphone.
         self._remote_stop_timer = QTimer()
         self._remote_stop_timer.setInterval(250)
         self._remote_stop_timer.timeout.connect(
@@ -58,7 +57,11 @@ class CameraHandler:
             try:
                 with open(os.devnull, "w") as sink:
                     sys.stderr = sink
-                    cap = cv2.VideoCapture(index, cv2.CAP_DSHOW) if os.name == "nt" else cv2.VideoCapture(index)
+                    cap = (
+                        cv2.VideoCapture(index, cv2.CAP_DSHOW)
+                        if os.name == "nt"
+                        else cv2.VideoCapture(index)
+                    )
                 if cap.isOpened():
                     ret, _ = cap.read()
                     if ret:
@@ -74,8 +77,13 @@ class CameraHandler:
         self.stop_remote_camera()
         cameras = self._get_available_cameras()
         if not cameras:
-            QMessageBox.warning(parent_widget, "Aucune caméra", "Aucune webcam détectée.")
+            QMessageBox.warning(
+                parent_widget,
+                "Aucune caméra",
+                "Aucune webcam détectée.",
+            )
             return
+
         if len(cameras) == 1:
             index = cameras[0][0]
         else:
@@ -87,7 +95,9 @@ class CameraHandler:
                 camera_list.addItem(QListWidgetItem(f"{name} (index {index})"))
             camera_list.setCurrentRow(0)
             layout.addWidget(camera_list)
-            buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            buttons = QDialogButtonBox(
+                QDialogButtonBox.Ok | QDialogButtonBox.Cancel
+            )
             buttons.accepted.connect(dialog.accept)
             buttons.rejected.connect(dialog.reject)
             layout.addWidget(buttons)
@@ -100,22 +110,34 @@ class CameraHandler:
             self.processing_callback()
         else:
             self.app_status("Impossible d'ouvrir la webcam")
-            QMessageBox.warning(parent_widget, "Caméra indisponible", "La webcam n'a pas pu être ouverte.")
+            QMessageBox.warning(
+                parent_widget,
+                "Caméra indisponible",
+                "La webcam n'a pas pu être ouverte.",
+            )
 
     def start_browser_camera(self, parent_widget):
-        """Démarre le serveur et attend automatiquement le premier frame du téléphone."""
+        """Démarre la caméra et impose une URL publique accessible par Internet."""
         if self.remote_server_active:
             self.stop_remote_camera()
             return
 
         self.stop_callback()
         self.stop_remote_camera()
-        self.app_status("Démarrage du serveur de caméra distante…")
+        self.app_status("Démarrage de la caméra distante en ligne…")
 
         if not self.remote_server.start(timeout=8.0):
-            detail = self.remote_server.start_error or "Vérifiez que les ports 5001 et 5443 sont disponibles."
-            QMessageBox.critical(parent_widget, "Serveur indisponible", detail)
+            detail = (
+                self.remote_server.start_error
+                or "Vérifiez que le port 5001 est disponible."
+            )
+            QMessageBox.critical(
+                parent_widget,
+                "Serveur indisponible",
+                detail,
+            )
             return
+
         self.remote_server_active = True
 
         try:
@@ -125,48 +147,50 @@ class CameraHandler:
             self.video_reader.fps = 30.0
             self.video_reader.is_playing = False
         except Exception as exc:
-            QMessageBox.critical(parent_widget, "Erreur du lecteur vidéo", str(exc))
+            QMessageBox.critical(
+                parent_widget,
+                "Erreur du lecteur vidéo",
+                str(exc),
+            )
             self.stop_remote_camera()
             return
 
         public_url = self._create_public_url()
-        local_url = f"https://{self.remote_server._get_local_ip()}:{self.remote_server.https_port}"
-        if not public_url and not self.remote_server.https_available:
-            QMessageBox.critical(
-                parent_widget,
-                "Connexion sécurisée indisponible",
-                "Le serveur HTTPS local n’a pas pu démarrer et aucun tunnel Internet n’est disponible. "
-                "Libérez le port 5443 ou vérifiez la connexion Internet et cloudflared.",
+        if not public_url:
+            detail = self._public_tunnel_error or (
+                "Cloudflare n'a pas fourni d'adresse publique."
             )
             self.stop_remote_camera()
+            QMessageBox.critical(
+                parent_widget,
+                "Connexion Internet indisponible",
+                "Vision Lab n'a pas pu établir le tunnel Internet sécurisé. "
+                "La caméra n'utilisera pas une fausse adresse locale.\n\n"
+                + detail[:1200],
+            )
+            self.app_status("Échec de la connexion caméra en ligne")
             return
-        selected_url = public_url or local_url
-        qr_pixmap = self._make_qr(selected_url)
 
-        if public_url:
-            info_text = (
-                "Scannez ce QR code avec votre téléphone.\n"
-                "Le téléphone peut utiliser un autre réseau : la connexion passe par Internet.\n"
-                "L'adresse sécurisée est fournie par Cloudflare Quick Tunnel."
-            )
-        else:
-            info_text = (
-                "Scannez ce QR code avec votre téléphone.\n"
-                "Les deux appareils doivent être connectés au même réseau Wi-Fi.\n"
-                "Si le navigateur affiche un avertissement de certificat, ouvrez les options avancées "
-                "et continuez vers l'adresse locale."
-            )
-            if self._public_tunnel_error:
-                info_text += (
-                    "\n\nLe tunnel Internet n'a pas pu être créé : "
-                    + self._public_tunnel_error[:500]
-                    + "\nLa connexion locale reste disponible sur le même Wi-Fi."
-                )
+        qr_pixmap = self._make_qr(public_url)
+        info_text = (
+            "Scannez ce QR code avec votre téléphone.\\n"
+            "La caméra fonctionne via Internet : les deux appareils peuvent "
+            "utiliser des réseaux différents.\\n"
+            "Autorisez l'accès à la caméra lorsque le navigateur le demande."
+        )
 
-        dialog = CameraDialog(parent_widget, selected_url, qr_pixmap, info_text)
+        dialog = CameraDialog(
+            parent_widget,
+            public_url,
+            qr_pixmap,
+            info_text,
+        )
         result = dialog.exec()
+
         if result == QDialog.Accepted and dialog.connected:
-            self.app_status("Caméra smartphone connectée — démarrage du traitement…")
+            self.app_status(
+                "Caméra smartphone connectée — démarrage du traitement…"
+            )
             self.processing_callback()
             self._remote_stop_timer.start()
         else:
@@ -181,9 +205,11 @@ class CameraHandler:
                 f"http://127.0.0.1:{self.remote_server.port}"
             )
         except Exception as exc:
-            self._public_tunnel_error = str(exc).strip() or exc.__class__.__name__
-            logging.getLogger(__name__).warning(
-                "Tunnel Cloudflare indisponible : %s", self._public_tunnel_error
+            self._public_tunnel_error = (
+                str(exc).strip() or exc.__class__.__name__
+            )
+            logging.getLogger(__name__).exception(
+                "Impossible de créer le tunnel Internet de la caméra."
             )
             return ""
 
@@ -191,11 +217,17 @@ class CameraHandler:
     def _make_qr(url):
         try:
             import qrcode
+
             qr = qrcode.make(url)
             buffer = io.BytesIO()
             qr.save(buffer, format="PNG")
             image = QImage.fromData(buffer.getvalue(), "PNG")
-            return QPixmap.fromImage(image).scaled(260, 260, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            return QPixmap.fromImage(image).scaled(
+                260,
+                260,
+                Qt.KeepAspectRatio,
+                Qt.SmoothTransformation,
+            )
         except Exception:
             return None
 
@@ -220,19 +252,26 @@ class CameraHandler:
         if not self.remote_server_active:
             self._cloudflare_tunnel.stop()
             return
+
         try:
             self.video_reader.pause()
         except Exception:
             pass
+
         self.remote_server.stop()
         self.remote_server_active = False
         self._cloudflare_tunnel.stop()
+
         try:
             self.video_reader.set_remote_source(None)
         except Exception:
             pass
+
         self.app_status("Caméra smartphone arrêtée")
 
     @staticmethod
     def _is_valid_url(url):
-        return re.match(r"^https?://[^/]+(?::\d+)?(?:/.*)?$", url.strip()) is not None
+        return re.match(
+            r"^https?://[^/]+(?::\\d+)?(?:/.*)?$",
+            url.strip(),
+        ) is not None
