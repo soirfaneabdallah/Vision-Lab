@@ -157,6 +157,16 @@ class DatasetShareDialog(QDialog):
         email_form.addRow("Configuration", self.email_status)
         self.tabs.addTab(email_tab, "3. E-mail")
 
+        destination_row = QHBoxLayout()
+        destination_row.addWidget(QLabel("Destination du transfert"))
+        self.destination_combo = QComboBox()
+        self.destination_combo.addItems(["GitHub Release", "E-mail"])
+        self.destination_combo.currentIndexChanged.connect(self._sync_destination_tab)
+        destination_row.addWidget(self.destination_combo)
+        destination_row.addStretch(1)
+        root.addLayout(destination_row)
+        self.tabs.currentChanged.connect(self._sync_destination_from_tab)
+
         self.summary = QLabel()
         self.summary.setObjectName("muted")
         root.addWidget(self.summary)
@@ -245,12 +255,23 @@ class DatasetShareDialog(QDialog):
             f"{len(result['shared_files'])} fichier(s) inclus. Aucun transfert effectué.",
         )
 
+    def _sync_destination_tab(self, index: int):
+        target_tab = 1 if index == 0 else 2
+        if self.tabs.currentIndex() != target_tab:
+            self.tabs.setCurrentIndex(target_tab)
+
+    def _sync_destination_from_tab(self, index: int):
+        if index in (1, 2):
+            self.destination_combo.blockSignals(True)
+            self.destination_combo.setCurrentIndex(0 if index == 1 else 1)
+            self.destination_combo.blockSignals(False)
+
     def _transfer(self):
         selected = self._selected_paths()
         if not selected:
             QMessageBox.warning(self, "Sélection vide", "Cochez au moins un fichier.")
             return
-        github = self.tabs.currentIndex() == 1
+        github = self.destination_combo.currentIndex() == 0
         if github:
             repo, tag = self.github_repo.text().strip(), self.github_tag.text().strip()
             if not repo or not tag:
