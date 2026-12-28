@@ -110,6 +110,32 @@ class VideoHandlerSessionIdentityTests(unittest.TestCase):
         self.assertEqual(handler_stub.current_reader, "existing-reader")
         self.assertEqual(handler_stub.current_source_name, "existing-source")
 
+    def test_process_single_image_restores_video_reader_when_analysis_fails(self):
+        reader = object()
+        error_signal = Mock()
+        handler_stub = SimpleNamespace(
+            current_reader=reader,
+            current_source_name="video.mp4",
+            _advance_tracking_segment=Mock(),
+            _frame_counter=0,
+            current_frame_idx=0,
+            _analyse_frame=Mock(side_effect=RuntimeError("inference failed")),
+            error_occurred=error_signal,
+        )
+
+        import numpy as np
+        result = VideoHandler.process_single_image(
+            handler_stub,
+            np.zeros((8, 8, 3), dtype=np.uint8),
+            "image.png",
+        )
+
+        self.assertEqual(result, [])
+        self.assertIs(handler_stub.current_reader, reader)
+        error_signal.emit.assert_called_once_with(
+            "Erreur pendant l'analyse de l'image : inference failed"
+        )
+
     def test_session_prefixes_are_unique_even_at_the_same_timestamp(self):
         fixed_time = RealDateTime(2026, 12, 27, 17, 0, 0, 123456)
         with patch("fishid.controllers.video_handler.datetime") as mocked_datetime:
