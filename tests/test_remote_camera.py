@@ -89,14 +89,14 @@ class RemoteCameraTest(unittest.TestCase):
         import io
         from fishid.core import cloudflare_tunnel
 
+        if os.name != "nt":
+            self.skipTest("Le téléchargement automatique est spécifique à Windows.")
+
         payload = b"MZVisionLabTestBinary"
         expected_hash = hashlib.sha256(payload).hexdigest()
 
         with tempfile.TemporaryDirectory() as directory:
             with patch.dict(os.environ, {"LOCALAPPDATA": directory}), patch(
-                "fishid.core.cloudflare_tunnel.os.name",
-                os.name,
-            ), patch(
                 "fishid.core.cloudflare_tunnel._CLOUDFLARED_SHA256",
                 expected_hash,
             ), patch(
