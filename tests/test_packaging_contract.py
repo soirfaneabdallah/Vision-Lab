@@ -22,6 +22,9 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn('Source: "dist\\VisionLab\\*"', installer)
         self.assertIn("PrivilegesRequired=lowest", installer)
         self.assertIn("DeleteUserData", installer)
+        self.assertIn("RegDeleteKeyIncludingSubkeys(HKCU, 'Software\\VisionLab\\Settings')", installer)
+        self.assertIn("RegDeleteKeyIncludingSubkeys(HKCU, 'Software\\VisionLab\\Vision Lab')", installer)
+        self.assertNotIn("Software\\\\VisionLab", installer)
         self.assertNotIn("DownloadTemporaryFile", installer)
         self.assertNotIn("DinoDataURL", installer)
 
