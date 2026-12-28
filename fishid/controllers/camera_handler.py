@@ -21,9 +21,8 @@ from PySide6.QtWidgets import (
 )
 
 from fishid.core.remote_camera import RemoteCameraServer
+from fishid.core.cloudflare_tunnel import CloudflareTunnel
 from fishid.ui.camera_dialog import CameraDialog
-
-logging.getLogger("pyngrok").setLevel(logging.CRITICAL)
 
 
 class CameraHandler:
@@ -42,8 +41,7 @@ class CameraHandler:
         self.session_finished_callback = session_finished_callback
         self.remote_server = RemoteCameraServer()
         self.remote_server_active = False
-        self._ngrok_started = False
-        self._ngrok_public_url = ""
+        self._cloudflare_tunnel = CloudflareTunnel()
         self._public_tunnel_error = ""
 
         # Surveille uniquement les fins explicites de sessions smartphone.
@@ -139,7 +137,7 @@ class CameraHandler:
                 parent_widget,
                 "Connexion sécurisée indisponible",
                 "Le serveur HTTPS local n’a pas pu démarrer et aucun tunnel Internet n’est disponible. "
-                "Libérez le port 5443 ou vérifiez la connexion Internet et la configuration ngrok.",
+                "Libérez le port 5443 ou vérifiez la connexion Internet et cloudflared.",
             )
             self.stop_remote_camera()
             return
@@ -149,11 +147,8 @@ class CameraHandler:
         if public_url:
             info_text = (
                 "Scannez ce QR code avec votre téléphone.\n"
-                "Le téléphone peut utiliser un autre réseau : la connexion passe par Internet.\n\n"
-                "IMPORTANT — Avec ngrok gratuit, le navigateur affiche une page de sécurité "
-                "lors de la première visite. Sur le téléphone, appuyez une seule fois sur "
-                "« Visit Site » pour continuer. Cette validation est mémorisée par le navigateur "
-                "pendant 7 jours pour ce domaine ; la page Vision Lab s’ouvrira ensuite."
+                "Le téléphone peut utiliser un autre réseau : la connexion passe par Internet.\n"
+                "L'adresse sécurisée est fournie par Cloudflare Quick Tunnel."
             )
         else:
             info_text = (
@@ -179,57 +174,17 @@ class CameraHandler:
             self.stop_remote_camera()
             self.app_status("Connexion smartphone annulée")
 
-    @staticmethod
-    def _hide_ngrok_console():
-        """Force le processus ngrok à démarrer sans fenêtre console sous Windows.
-
-        pyngrok 8.x n'ajoute CREATE_NO_WINDOW que lorsqu'il estime que le
-        processus parent ne possède pas de console. Une application GUI peut
-        toutefois être lancée depuis un terminal de développement : dans ce
-        cas, ngrok hérite de la détection du terminal et peut afficher sa
-        propre fenêtre. On force donc le chemin silencieux de pyngrok avant
-        toute création du tunnel. Cela ne masque pas la fenêtre principale.
-        """
-        if os.name != "nt":
-            return
-
-        try:
-            import pyngrok.process as pyngrok_process
-
-            # pyngrok 8.1.x utilise ce test juste avant subprocess.Popen().
-            # False entraîne l'ajout de subprocess.CREATE_NO_WINDOW.
-            pyngrok_process._has_console = lambda: False
-        except (ImportError, AttributeError) as exc:
-            logging.getLogger(__name__).warning(
-                "Impossible de configurer le lancement silencieux de ngrok : %s",
-                exc,
-            )
-
     def _create_public_url(self):
-        """Retourne un tunnel HTTPS public si ngrok est configuré et disponible."""
-        if not self._check_internet():
-            return ""
+        """Crée une adresse HTTPS publique temporaire avec Cloudflare."""
         self._public_tunnel_error = ""
         try:
-            from pyngrok import ngrok, conf
-            self._hide_ngrok_console()
-            conf.get_default().log_level = "CRITICAL"
-
-            # Laisser pyngrok utiliser directement subprocess.Popen.
-            # _hide_ngrok_console() force déjà CREATE_NO_WINDOW sous Windows ;
-            # remplacer son module subprocess peut perturber le démarrage du tunnel.
-            tunnel = ngrok.connect(
-                addr=f"127.0.0.1:{self.remote_server.port}",
-                proto="http",
+            return self._cloudflare_tunnel.start(
+                f"http://127.0.0.1:{self.remote_server.port}"
             )
-            self._ngrok_started = True
-            self._ngrok_public_url = tunnel.public_url
-            return tunnel.public_url.replace("http://", "https://", 1)
         except Exception as exc:
             self._public_tunnel_error = str(exc).strip() or exc.__class__.__name__
             logging.getLogger(__name__).warning(
-                "Tunnel public indisponible : %s",
-                self._public_tunnel_error,
+                "Tunnel Cloudflare indisponible : %s", self._public_tunnel_error
             )
             return ""
 
@@ -264,6 +219,7 @@ class CameraHandler:
     def stop_remote_camera(self):
         self._remote_stop_timer.stop()
         if not self.remote_server_active:
+            self._cloudflare_tunnel.stop()
             return
         try:
             self.video_reader.pause()
@@ -271,14 +227,7 @@ class CameraHandler:
             pass
         self.remote_server.stop()
         self.remote_server_active = False
-        if self._ngrok_started:
-            try:
-                from pyngrok import ngrok
-                ngrok.disconnect(self._ngrok_public_url)
-            except Exception:
-                pass
-            self._ngrok_started = False
-            self._ngrok_public_url = ""
+        self._cloudflare_tunnel.stop()
         try:
             self.video_reader.set_remote_source(None)
         except Exception:
