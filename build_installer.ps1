@@ -29,9 +29,11 @@ if (-not (Test-Path $ArtworkScript -PathType Leaf)) {
 
 # Toujours régénérer les bitmaps : aucun visuel ne doit rester obsolète.
 Write-Host "Génération des visuels haute définition de l'installateur..." -ForegroundColor Cyan
-& $ArtworkScript
-if ($LASTEXITCODE -ne 0) {
-    throw "La génération des visuels de l'installateur a échoué."
+try {
+    & $ArtworkScript
+}
+catch {
+    throw "La génération des visuels de l'installateur a échoué : $($_.Exception.Message)"
 }
 
 $SmallArtwork = Join-Path $Root "assets\logos\installer-small.bmp"
