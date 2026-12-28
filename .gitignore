@@ -60,3 +60,14 @@ assets/logos/installer-small.bmp
 assets/logos/installer-panel.bmp
 assets/logos/installer-small-dark.bmp
 assets/logos/installer-panel-dark.bmp
+
+# Données de travail de Vision Lab : jamais versionnées ni distribuées.
+# Elles sont créées dans le profil utilisateur après le premier lancement.
+/output/
+/history/
+/projects/
+/experiments/
+/annotations/
+/logs/
+/models/versions/
+/models/active_model_versions.json
