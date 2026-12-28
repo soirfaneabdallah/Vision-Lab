@@ -40,12 +40,13 @@ Chaque version contient `visionlab_model.json`. Exemple :
   },
   "components": {
     "dinov2": "dinov2_backbone.onnx",
-    "fish": "classifier_fish.onnx"
+    "fish": "classifier_fish.onnx",
+    "fish_labels": "classifier_fish.names"
   }
 }
 ```
 
-Le pipeline poissons exige les composants `dinov2` et `fish`. Le pipeline déchets exige `waste_direct`. Les composants facultatifs autorisés sont `anomaly` et `yolo` pour poissons, et `yolo` pour déchets. Les fichiers doivent être des noms simples sans chemin.
+Le pipeline poissons exige `dinov2`, `fish` et `fish_labels` : les poids et les noms de classes doivent toujours provenir de la même version afin d’éviter d’associer un classifieur à des étiquettes périmées. Le composant facultatif `anomaly` peut être inclus. Le pipeline déchets exige `waste_direct`. Les détecteurs YOLO sont gérés séparément du catalogue de versions des classifieurs. Les fichiers doivent être des noms simples sans chemin.
 
 ## Manifeste d'une GitHub Release
 
@@ -71,7 +72,8 @@ Exemple du contenu de `visionlab-models.json` :
       },
       "components": {
         "dinov2": "dinov2_backbone.onnx",
-        "fish": "classifier_fish.onnx"
+        "fish": "classifier_fish.onnx",
+        "fish_labels": "classifier_fish.names"
       },
       "files": [
         {
