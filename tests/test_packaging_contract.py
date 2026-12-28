@@ -50,6 +50,8 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn("def get_settings_store()", controller)
         main_window = (ROOT / "fishid" / "main_window.py").read_text(encoding="utf-8")
         self.assertIn("get_settings_store()", main_window)
+        self.assertIn('self.app_settings["output_dir"] = configured_output_dir', main_window)
+        self.assertIn('self.app_settings["project_library_dir"] = project_library_dir', main_window)
         self.assertNotIn("settings = QSettings()", main_window)
 
     def test_build_script_cleans_only_build_artifacts_before_packaging(self):
