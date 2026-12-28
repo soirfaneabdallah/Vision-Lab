@@ -129,8 +129,12 @@ class FishIDApp(QMainWindow):
         if not configured_output_dir:
             configured_output_dir = default_output
         project_library_dir = self.app_settings.get("project_library_dir") or configured_output_dir
+        # Persister les chemins effectifs dès la première exécution installée.
+        # Les anciennes valeurs vides ne doivent pas rester prioritaires à chaque
+        # redémarrage, et les chemins choisis par l'utilisateur restent inchangés.
+        self.app_settings["output_dir"] = configured_output_dir
+        self.app_settings["project_library_dir"] = project_library_dir
         self.project_manager = ProjectManager(project_library_dir)
-        self.app_settings.setdefault("project_library_dir", project_library_dir)
         self.active_project = None
         active_project_id = str(self.app_settings.get("active_project_id", "") or "")
         output_dir = configured_output_dir
