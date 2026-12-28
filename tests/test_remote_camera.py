@@ -3,15 +3,25 @@ import ssl
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 import urllib.request
 
 import cv2
 import numpy as np
 
 from fishid.core.remote_camera import RemoteCameraServer
+from fishid.controllers.camera_handler import CameraHandler
 
 
 class RemoteCameraTest(unittest.TestCase):
+    def test_ngrok_console_is_forced_hidden_on_windows(self):
+        from pyngrok import process as pyngrok_process
+
+        with patch("fishid.controllers.camera_handler.os.name", "nt"):
+            CameraHandler._hide_ngrok_console()
+
+        self.assertFalse(pyngrok_process._has_console())
+
     def test_https_frame_upload(self):
         os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
         server = RemoteCameraServer(host="127.0.0.1", port=5761, https_port=5762)
