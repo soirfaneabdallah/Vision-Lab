@@ -130,6 +130,7 @@ class PackagingContractTests(unittest.TestCase):
     def test_build_scripts_pin_python_and_verify_model_assets(self):
         script = (ROOT / "build_exe.ps1").read_text(encoding="utf-8")
         self.assertIn("3.12", script)
+        self.assertIn("3.13", script)
         self.assertIn("88342528", script)
         self.assertIn("Get-FileHash -Algorithm SHA256", script)
         self.assertIn("VisionLab.exe", script)
