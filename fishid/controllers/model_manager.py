@@ -577,18 +577,51 @@ class ModelManager:
             else Path(self.models_dir) / "classifier_fish.names"
         )
         classifier = self.get_classifier("fish")
-        self.species_names_loaded = os.path.isfile(names_file) and classifier is not None
-        if self.species_names_loaded:
+        self.species_names_loaded = False
+        try:
+            if not os.path.isfile(names_file):
+                raise FileNotFoundError(
+                    f"Fichier d'étiquettes absent : {names_file}"
+                )
             with open(names_file, encoding="utf-8") as handle:
-                classifier.set_class_names([line.strip() for line in handle if line.strip()])
-        else:
-            print("classifier_fish.names absent : les espèces apparaissent en « classe_N ».")
+                class_names = [
+                    line.strip()
+                    for line in handle
+                    if line.strip()
+                ]
+            if not class_names:
+                raise ValueError("Le fichier d'étiquettes est vide.")
+            if classifier is None or getattr(classifier, "session", None) is None:
+                raise RuntimeError("Le classifieur poissons n'est pas chargé.")
+
+            outputs = classifier.session.get_outputs()
+            output_shape = outputs[0].shape if outputs else ()
+            expected_classes = (
+                output_shape[-1]
+                if output_shape and isinstance(output_shape[-1], int)
+                else None
+            )
+            if expected_classes is not None and len(class_names) != expected_classes:
+                raise ValueError(
+                    "Le nombre d'étiquettes ne correspond pas à la sortie du modèle "
+                    f"({len(class_names)} noms pour {expected_classes} classes)."
+                )
+
+            classifier.set_class_names(class_names)
+            self.species_names_loaded = True
+            self.errors.pop("fish_labels", None)
+        except Exception as exc:
+            self.unavailable.append("fish_labels")
+            self._record_error("fish_labels", exc)
+
         # Les poids génériques sont filtrés avant le classifieur métier.
         self.generic_detector = self._detector_is_generic(
             self.get_active_detector_path()
         )
         fish_pipeline_ok = (
-            self.states["dinov2"] and self.states["fish"]
+            self.states["dinov2"]
+            and self.states["fish"]
+            and self.species_names_loaded
         )
 
         waste_pipeline_ok = self.states["waste_direct"]
