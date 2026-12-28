@@ -93,6 +93,15 @@ def create_selected_share_archive(
         if not include_research_metadata:
             manifest["research_metadata"] = {}
             manifest["project"] = ""
+            if "README.md" in payloads:
+                readme_lines = payloads["README.md"].decode("utf-8").splitlines()
+                readme_lines = [
+                    "- Project: Not disclosed." if line.startswith("- Project:") else
+                    "- Research metadata: excluded from this shared package."
+                    if line.startswith("- Research metadata:") else line
+                    for line in readme_lines
+                ]
+                payloads["README.md"] = ("\\n".join(readme_lines) + "\\n").encode("utf-8")
         hashes = {
             name: hashlib.sha256(content).hexdigest()
             for name, content in payloads.items()
