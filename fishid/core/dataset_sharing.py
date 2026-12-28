@@ -239,9 +239,13 @@ def send_dataset_email(
         raise FileNotFoundError("Archive à envoyer introuvable.")
     size = path.stat().st_size
     limit = max(1.0, float(max_attachment_mb)) * 1024 * 1024
-    if size > limit:
+    # SMTP encodes attachments in base64 (roughly +33%); estimate the message
+    # attachment size before opening a connection to avoid provider-side rejects.
+    encoded_size = ((size + 2) // 3) * 4 + 4096
+    if encoded_size > limit:
         raise ValueError(
-            f"Archive trop volumineuse ({size / 1048576:.1f} Mio). "
+            f"Archive trop volumineuse ({size / 1048576:.1f} Mio ; "
+            f"environ {encoded_size / 1048576:.1f} Mio après encodage MIME). "
             f"Limite configurée : {limit / 1048576:.1f} Mio. "
             "Utilisez plutôt une release GitHub adaptée."
         )
