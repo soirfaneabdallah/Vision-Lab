@@ -100,10 +100,10 @@ def create_selected_share_archive(
         manifest["files_sha256"] = hashes
         manifest["share_selection"] = {
             "selected_file_count": len(payloads),
-            "model_predictions_included": bool(include_model_predictions),
+            "model_predictions_included": bool(include_model_predictions and "annotations.json" in payloads),
             "research_metadata_included": bool(include_research_metadata),
         }
-        manifest["model_predictions_preserved"] = bool(include_model_predictions)
+        manifest["model_predictions_preserved"] = bool(include_model_predictions and "annotations.json" in payloads)
 
     for name in payloads:
         safe = PurePosixPath(name)
