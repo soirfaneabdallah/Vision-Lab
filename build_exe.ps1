@@ -175,7 +175,8 @@ Invoke-Native -Executable $VenvPython -Arguments @("-c", $ImportProbe) -FailureM
 
 if (-not $SkipTests) {
     Write-Host "Exécution des tests automatisés..." -ForegroundColor Cyan
-    Invoke-Native -Executable $VenvPython -Arguments @("-m", "compileall", "-q", "main.py", "fishid", "tests") -FailureMessage "Compilation syntaxique échouée"
+    Invoke-Native -Executable $VenvPython -Arguments @("-m", "compileall", "-q", "main.py", "fishid", "tests", "tools", "scripts") -FailureMessage "Compilation syntaxique échouée"
+    Invoke-Native -Executable $VenvPython -Arguments @("-m", "py_compile", "VisionLab.spec") -FailureMessage "La syntaxe VisionLab.spec est invalide"
     Invoke-Native -Executable $VenvPython -Arguments @("-m", "unittest", "discover", "-s", "tests", "-v") -FailureMessage "La suite de tests a échoué"
 }
 
