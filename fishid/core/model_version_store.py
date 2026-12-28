@@ -184,7 +184,7 @@ class ModelVersionStore:
         self.selection_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.selection_path.with_suffix(".tmp")
         temporary.write_text(
-            json.dumps(normalized, indent=2, ensure_ascii=False) + "\\n",
+            json.dumps(normalized, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
         temporary.replace(self.selection_path)
