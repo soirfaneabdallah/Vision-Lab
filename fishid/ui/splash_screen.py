@@ -42,9 +42,6 @@ def _resolve_display_font() -> str:
     return available.get("georgia", "Charter")
 
 
-DISPLAY_FONT_FAMILY = _resolve_display_font()
-
-
 class SplashScreen(QSplashScreen):
     """Splash screen animé, indépendant de l'interface principale."""
 
@@ -61,6 +58,8 @@ class SplashScreen(QSplashScreen):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setFixedSize(WIDTH, HEIGHT)
 
+        # QApplication existe déjà à ce stade : QFontDatabase peut être utilisé.
+        self._display_font_family = _resolve_display_font()
         self._logo = self._load_logo()
         self._version = str(version or "Vision Lab")
         self._message = "Initialisation de Vision Lab…"
@@ -106,13 +105,13 @@ class SplashScreen(QSplashScreen):
 
         return QPixmap()
 
-    @staticmethod
     def _font(
+        self,
         size: int,
         weight: QFont.Weight = QFont.Weight.Normal,
         spacing: float = 0.0,
     ) -> QFont:
-        font = QFont(DISPLAY_FONT_FAMILY)
+        font = QFont(self._display_font_family)
         font.setPixelSize(size)
         font.setWeight(weight)
         font.setStyleHint(QFont.StyleHint.Serif)
