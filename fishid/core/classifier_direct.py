@@ -125,7 +125,23 @@ class DirectClassifier:
         )
         try:
             self._load_config()
-            self.session = ort.InferenceSession(self.model_path, providers=providers)
+            try:
+                self.session = ort.InferenceSession(
+                    self.model_path,
+                    providers=providers,
+                )
+            except Exception:
+                if not use_gpu:
+                    raise
+                logger.warning(
+                    "Chargement GPU du classifieur impossible ; nouvelle tentative CPU : %s",
+                    self.model_path,
+                    exc_info=True,
+                )
+                self.session = ort.InferenceSession(
+                    self.model_path,
+                    providers=["CPUExecutionProvider"],
+                )
 
             inputs = self.session.get_inputs()
             outputs = self.session.get_outputs()
