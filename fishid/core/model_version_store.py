@@ -16,8 +16,8 @@ from typing import Any
 
 PIPELINES = frozenset({"fish", "waste"})
 COMPONENTS = {
-    "fish": frozenset({"dinov2", "fish", "anomaly", "yolo"}),
-    "waste": frozenset({"waste_direct", "yolo"}),
+    "fish": frozenset({"dinov2", "fish", "fish_labels", "anomaly"}),
+    "waste": frozenset({"waste_direct"}),
 }
 _VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
 _COMPONENT_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
@@ -91,7 +91,7 @@ class ModelVersionStore:
             if candidate.is_absolute() or candidate.name != filename or filename in {".", ".."} or "\x00" in filename:
                 raise ModelVersionError(f"Nom de fichier dangereux : {filename!r}")
             normalized[key] = filename
-        required = {"dinov2", "fish"} if pipeline == "fish" else {"waste_direct"}
+        required = {"dinov2", "fish", "fish_labels"} if pipeline == "fish" else {"waste_direct"}
         missing_required = required.difference(normalized)
         if missing_required:
             raise ModelVersionError(
