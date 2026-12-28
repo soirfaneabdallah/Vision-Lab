@@ -3,6 +3,7 @@
 
 import html
 import json
+import threading
 from pathlib import Path
 import shutil
 
@@ -76,6 +77,10 @@ class _ModelVersionDownloadWorker(QThread):
         super().__init__()
         self.model = dict(model)
         self.models_root = str(models_root)
+        self.cancel_event = threading.Event()
+
+    def cancel(self):
+        self.cancel_event.set()
 
     def run(self):
         try:
@@ -84,6 +89,7 @@ class _ModelVersionDownloadWorker(QThread):
             result = download_model_version(
                 self.model,
                 self.models_root,
+                cancel_event=self.cancel_event,
                 progress_callback=lambda name, received, total: self.progress.emit(
                     str(name), int(received), int(total)
                 ),
@@ -2318,14 +2324,19 @@ class SettingsDialog(QDialog):
             )
 
     def closeEvent(self, event):
-        """Attend proprement la fin d'une requête GitHub en cours."""
-        for worker in (
-            self._release_worker,
-            self._model_download_worker,
-            self._hardware_worker,
-        ):
+        """Arrête proprement les opérations réseau avant de fermer la fenêtre."""
+        download_worker = self._model_download_worker
+        if download_worker is not None and download_worker.isRunning():
+            download_worker.cancel()
+            if not download_worker.wait(30000):
+                event.ignore()
+                return
+
+        for worker in (self._release_worker, self._hardware_worker):
             if worker is not None and worker.isRunning():
-                worker.wait(16000)
+                if not worker.wait(16000):
+                    event.ignore()
+                    return
         super().closeEvent(event)
 
     # ------------------------------------------------------------------
