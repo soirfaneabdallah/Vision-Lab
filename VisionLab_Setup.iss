@@ -1,19 +1,23 @@
-; Installateur Windows de Vision Lab (Inno Setup 6).
-; Les poids externes DINOv2 sont téléchargés depuis GitHub Releases
-; et leur SHA-256 est vérifié avant le début de la copie des fichiers.
+; Vision Lab - Installateur Windows professionnel
+; Le dossier dist\\VisionLab est autonome : tous les modèles intégrés,
+; y compris dinov2_backbone.onnx.data, ont été vérifiés par build_exe.ps1.
+; L'installation elle-même fonctionne hors ligne.
+
+#ifndef MyAppVersion
+  #define MyAppVersion "1.0.1"
+#endif
 
 #define MyAppName "Vision Lab"
-#define MyAppVersion "1.0.1"
 #define MyAppPublisher "Vision Lab"
 #define MyAppURL "https://github.com/soirfaneabdallah/Vision-Lab"
 #define MyAppExeName "VisionLab.exe"
 
-#define DinoDataURL "https://github.com/soirfaneabdallah/Vision-Lab/releases/download/v1.0.0/dinov2_backbone.onnx.data"
-#define DinoDataFile "dinov2_backbone.onnx.data"
-#define DinoDataSHA256 "be262910b67687076ec54b9d21c08d4dd3a96a62478eeecc6c68082ce07611cc"
+#ifnexist "dist\\VisionLab\\VisionLab.exe"
+  #error "dist\\VisionLab\\VisionLab.exe est introuvable. Lancez d'abord .\\build_exe.ps1."
+#endif
 
-#ifnexist "dist\VisionLab\VisionLab.exe"
-  #error dist\VisionLab\VisionLab.exe est introuvable : lancez d'abord "pyinstaller VisionLab.spec"
+#ifnexist "dist\\VisionLab\\models\\dinov2_backbone.onnx.data"
+  #error "Le fichier models\\dinov2_backbone.onnx.data est absent du bundle. Relancez .\\build_exe.ps1."
 #endif
 
 [Setup]
@@ -26,15 +30,24 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}/releases
+VersionInfoCompany={#MyAppPublisher}
+VersionInfoDescription=Plateforme de vision par ordinateur pour la biodiversité marine et l'analyse des déchets
+VersionInfoProductName={#MyAppName}
+VersionInfoProductVersion={#MyAppVersion}
 VersionInfoVersion={#MyAppVersion}.0
 
-; Installation par utilisateur, sans droits administrateur.
+; Installation par utilisateur : aucun droit administrateur n'est exigé.
 PrivilegesRequired=lowest
-DefaultDirName={autopf}\{#MyAppName}
+DefaultDirName={autopf}\\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 DisableDirPage=no
 DisableWelcomePage=no
+UsePreviousAppDir=yes
+UsePreviousTasks=yes
+AllowNoIcons=yes
+MinVersion=10.0
+
 #if Ver >= EncodeVer(6,3,0)
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -45,144 +58,73 @@ ArchitecturesInstallIn64BitMode=x64
 
 WizardStyle=modern
 ShowLanguageDialog=auto
-SetupIconFile=assets\logos\icon.ico
-UninstallDisplayIcon={app}\{#MyAppExeName}
+SetupIconFile=assets\\logos\\icon.ico
+UninstallDisplayIcon={app}\\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
 CloseApplications=yes
 RestartApplications=no
 
-OutputDir=dist\installer
+OutputDir=dist\\installer
 OutputBaseFilename=VisionLab_Setup_v{#MyAppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 
 [Languages]
-Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+Name: "french"; MessagesFile: "compiler:Languages\\French.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-french.WelcomeLabel2=Cet assistant va installer [name/ver] sur votre ordinateur.%n%nVision Lab est une plateforme de vision par ordinateur pour l'analyse de la biodiversité marine et des déchets aquatiques.
-english.WelcomeLabel2=This will install [name/ver] on your computer.%n%nVision Lab is a computer vision platform for analysing marine biodiversity and aquatic waste.
+french.WelcomeLabel2=Cet assistant installe [name/ver] sur votre ordinateur.%n%nVision Lab réunit des outils de vision par ordinateur pour l'analyse de la biodiversité marine et la classification des déchets.%n%nL'installation des modèles intégrés ne nécessite aucune connexion Internet.
+english.WelcomeLabel2=This wizard installs [name/ver] on your computer.%n%nVision Lab provides computer-vision tools for marine biodiversity analysis and waste classification.%n%nInstalling the bundled models does not require an Internet connection.
 
 [CustomMessages]
-french.DeleteData=Supprimer aussi les données de Vision Lab (résultats et fichiers du dossier par défaut) ?%n%nCette action est définitive. Choisissez Non pour les conserver.
-english.DeleteData=Also delete Vision Lab data (results and files in the default folder)?%n%nThis cannot be undone.
-french.DownloadingDino=Téléchargement des poids DINOv2 (84 Mo) et vérification de leur intégrité...
-english.DownloadingDino=Downloading DINOv2 weights (84 MB) and verifying integrity...
+french.DeleteData=Supprimer également les données locales de Vision Lab (modèles téléchargés, projets, annotations, résultats et journaux) ?%n%nCette opération est définitive. Choisissez Non pour conserver vos données.
+english.DeleteData=Also remove local Vision Lab data (downloaded models, projects, annotations, results and logs)?%n%nThis operation cannot be undone. Choose No to keep your data.
+french.LaunchDescription=Lancer Vision Lab
+english.LaunchDescription=Launch Vision Lab
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-; Dossier complet produit par PyInstaller.
-Source: "dist\VisionLab\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-
+; Copie complète du bundle PyInstaller, ressources, bibliothèques natives et modèles compris.
+Source: "dist\\VisionLab\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
-Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
+Name: "{group}\\{#MyAppName}"; Filename: "{app}\\{#MyAppExeName}"; WorkingDir: "{app}"
+Name: "{autodesktop}\\{#MyAppName}"; Filename: "{app}\\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\\{#MyAppExeName}"; Description: "{cm:LaunchDescription}"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
 
 [Code]
 var
   DeleteUserData: Boolean;
-  DinoDownloadPath: String;
 
-function OnDinoDownloadProgress(
-  const Url, FileName: String;
-  const Progress, ProgressMax: Int64
-): Boolean;
-begin
-  WizardForm.StatusLabel.Caption := CustomMessage('DownloadingDino');
-
-  if ProgressMax > 0 then
-  begin
-    WizardForm.ProgressGauge.Max := ProgressMax;
-    WizardForm.ProgressGauge.Position := Progress;
-  end;
-
-  Result := True;
-end;
-
-{ Télécharge avant l'installation. Une erreur renvoyée ici permet à l'utilisateur
-  de réessayer ou d'annuler sans laisser une installation partielle. }
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  DownloadedBytes: Int64;
-  DownloadedFile: String;
-begin
-  Result := '';
-
-  DownloadedFile := ExpandConstant('{tmp}\{#DinoDataFile}');
-  DinoDownloadPath := DownloadedFile;
-
-  try
-    WizardForm.StatusLabel.Caption := CustomMessage('DownloadingDino');
-
-    DownloadedBytes := DownloadTemporaryFile(
-      '{#DinoDataURL}',
-      '{#DinoDataFile}',
-      '{#DinoDataSHA256}',
-      @OnDinoDownloadProgress
-    );
-
-    if not FileExists(DownloadedFile) then
-      RaiseException('Le fichier externe DINOv2 est absent après téléchargement.');
-
-    if CompareText(GetSHA256OfFile(DownloadedFile), '{#DinoDataSHA256}') <> 0 then
-      RaiseException('La vérification SHA-256 du fichier DINOv2 a échoué.');
-
-    Log(Format(
-      'DINOv2 external data prêt : %s (%d octets téléchargés).',
-      [DownloadedFile, DownloadedBytes]
-    ));
-  except
-    Result :=
-      'Impossible de télécharger ou de vérifier les poids DINOv2.' + #13#10 +
-      GetExceptionMessage + #13#10#13#10 +
-      'Vérifiez votre connexion Internet puis réessayez.';
-  end;
-end;
-
-
-{ Copie les poids vérifiés après la copie des fichiers PyInstaller. }
-procedure CurStepChanged(CurStep: TSetupStep);
-var
-  Destination: String;
-begin
-  if CurStep = ssPostInstall then
-  begin
-    Destination := ExpandConstant('{app}\\models\\{#DinoDataFile}');
-
-    if not FileCopy(DinoDownloadPath, Destination, True) then
-      RaiseException(
-        'Impossible d''installer le fichier externe DINOv2 dans le dossier models.'
-      );
-
-    Log('Poids externes DINOv2 installés et vérifiés : ' + Destination);
-  end;
-end;
-
-{ Meme dossier que celui utilise par l'application : "Vision Lab", avec espace. }
 function DataDirectory(): String;
 begin
-  Result := ExpandConstant('{localappdata}\Vision Lab');
+  Result := ExpandConstant('{localappdata}\\Vision Lab');
 end;
 
 function InitializeUninstall(): Boolean;
 begin
   Result := True;
   DeleteUserData := False;
+
   if (not UninstallSilent) and DirExists(DataDirectory()) then
-    DeleteUserData := MsgBox(CustomMessage('DeleteData'), mbConfirmation,
-      MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    DeleteUserData := MsgBox(
+      CustomMessage('DeleteData'),
+      mbConfirmation,
+      MB_YESNO or MB_DEFBUTTON2
+    ) = IDYES;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if (CurUninstallStep = usPostUninstall) and DeleteUserData then
+  begin
+    Log('Suppression des données utilisateur : ' + DataDirectory());
     DelTree(DataDirectory(), True, True, True);
+  end;
 end;
