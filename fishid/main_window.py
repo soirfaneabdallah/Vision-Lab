@@ -58,7 +58,7 @@ from fishid.controllers.report_handler import ReportHandler
 from fishid.controllers.history_handler import HistoryHandler
 from fishid.controllers.settings_handler import SettingsHandler
 from fishid.controllers.player_controls import PlayerControls
-from fishid.controllers.app_controller import load_settings, save_settings
+from fishid.controllers.app_controller import load_settings, save_settings, get_settings_store
 
 from fishid.core.duplicate_checker import DuplicateChecker
 from fishid.core.session_history import SessionHistory
@@ -420,7 +420,7 @@ class FishIDApp(QMainWindow):
         if not getattr(sys, "frozen", False):
             return
 
-        settings = QSettings()
+        settings = get_settings_store()
         if settings.value("onboarding/user_guide_shown", False, type=bool):
             return
 
