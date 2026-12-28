@@ -2,8 +2,6 @@
 """Écran de démarrage Vision Lab : présentation sobre et professionnelle."""
 from __future__ import annotations
 
-import time
-
 from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QSplashScreen
@@ -77,7 +75,7 @@ class SplashScreen(QSplashScreen):
         return font
 
     def _advance_loading(self) -> None:
-        self._progress_offset = (self._progress_offset + 3.0) % 260.0
+        self._progress_offset = (self._progress_offset + 3.0) % 362.0
         self.update()
 
     def set_message(self, message: str) -> None:
@@ -143,7 +141,7 @@ class SplashScreen(QSplashScreen):
         painter.setBrush(QColor(255, 255, 255, 32))
         painter.drawRoundedRect(track, 1.5, 1.5)
         segment_width = 74.0
-        left = track.left() + (self._progress_offset / 260.0) * (track.width() + segment_width) - segment_width
+        left = track.left() + (self._progress_offset / 362.0) * (track.width() + segment_width) - segment_width
         segment = QRectF(left, track.top(), segment_width, track.height()).intersected(track)
         painter.setBrush(ACCENT)
         painter.drawRoundedRect(segment, 1.5, 1.5)
