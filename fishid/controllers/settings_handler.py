@@ -535,6 +535,19 @@ class SettingsHandler:
 
         return bool(files)
 
+    def _synchronize_runtime_model_references(self) -> None:
+        """Refresh objects cached by the video viewer after a model reload."""
+        video_handler = getattr(self.parent, "video_handler", None)
+        if video_handler is not None:
+            video_handler.direct_classifier = (
+                self.model_manager.get_waste_direct_classifier()
+            )
+
+        viewer = getattr(self.parent, "viewer", None)
+        names_callback = getattr(self.parent, "_current_model_class_names", None)
+        if viewer is not None and callable(names_callback):
+            viewer.set_class_names(names_callback())
+
     # ==================================================================
     # Versions installées et activation par pipeline
     # ==================================================================
@@ -614,6 +627,7 @@ class SettingsHandler:
                 self.model_manager.load_models(
                     use_gpu=bool(self.app_settings.get("use_gpu", False))
                 )
+                self._synchronize_runtime_model_references()
             except Exception:
                 pass
             QMessageBox.warning(
@@ -631,6 +645,7 @@ class SettingsHandler:
             if version is not None
             else "modèle intégré"
         )
+        self._synchronize_runtime_model_references()
         dialog.model_version_status_label.setText(
             f"{active_label.capitalize()} activé pour le pipeline "
             + ("Poissons." if pipeline == "fish" else "Déchets.")
