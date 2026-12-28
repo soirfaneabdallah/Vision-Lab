@@ -584,9 +584,20 @@ QPushButton#helpSearchButton:hover {
     background: $hover;
     border-color: $accent;
 }
+/* Dialogues natifs : boutons compacts et proportionnés */
+QDialogButtonBox QPushButton,
+QMessageBox QPushButton,
+QProgressDialog QPushButton {
+    min-width: 68px;
+    max-width: 150px;
+    min-height: 27px;
+    max-height: 31px;
+    padding: 4px 10px;
+    font-size: 12px;
+    border-radius: 6px;
+}
 QDialogButtonBox QPushButton {
-    min-width: 92px;
-    min-height: 34px;
+    margin: 2px 3px;
 }
 
 /* Tables et arbres */
