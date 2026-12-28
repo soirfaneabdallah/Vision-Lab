@@ -135,6 +135,8 @@ class SettingsDialog(QDialog):
         self._all_model_entries = []
         self._release_worker = None
         self._model_download_worker = None
+        self._pending_model_download = None
+        self._last_hardware_report = None
         self._published_model_entries = []
         self._hardware_worker = None
         self._pipeline_detector_state = "Non disponible"
@@ -1236,6 +1238,7 @@ class SettingsDialog(QDialog):
             return
 
         hw = payload.get("hardware", {})
+        self._last_hardware_report = hw
         cpu = hw.get("cpu", {})
         mem = hw.get("memory", {})
         gpu = hw.get("gpu", {})
@@ -1304,30 +1307,47 @@ class SettingsDialog(QDialog):
     def _download_selected_model_version(self):
         if self._model_download_worker is not None and self._model_download_worker.isRunning():
             return
+        if self._hardware_worker is not None and self._hardware_worker.isRunning():
+            QMessageBox.information(
+                self,
+                "Diagnostic en cours",
+                "Attendez la fin du diagnostic matériel avant de télécharger un modèle.",
+            )
+            return
         index = self.remote_model_combo.currentIndex()
         if index < 0:
             return
         model = self.remote_model_combo.itemData(index)
         if not isinstance(model, dict):
             return
+
+        main_window = self.parent()
+        manager = getattr(main_window, "model_manager", None)
+        root = getattr(manager, "user_models_dir", None)
+        if root is None:
+            QMessageBox.warning(self, "Gestion des modèles", "Dossier utilisateur des modèles indisponible.")
+            return
+
         requirements = model.get("requirements", {})
-        requirement_lines = []
-        for key, label in (
-            ("ram_gb", "RAM"),
-            ("disk_gb", "Espace disque"),
-            ("vram_gb", "VRAM"),
-        ):
-            if requirements.get(key) is not None:
-                requirement_lines.append(f"{label} : {requirements[key]} Go")
+        requirement_lines = [
+            f"{label} : {requirements[key]} Go"
+            for key, label in (
+                ("ram_gb", "RAM"),
+                ("disk_gb", "Espace disque"),
+                ("vram_gb", "VRAM"),
+            )
+            if requirements.get(key) is not None
+        ]
         message = (
             f"Télécharger {model.get('name') or model.get('id')} "
             f"({model.get('pipeline')} · {model.get('version')}) ?"
         )
         if requirement_lines:
-            message += "\\n\\nConfiguration recommandée :\\n" + "\\n".join(requirement_lines)
+            message += "\n\nConfiguration recommandée :\n" + "\n".join(requirement_lines)
         message += (
-            "\\n\\nLe téléchargement sera vérifié par SHA-256 avant installation. "
-            "Le modèle intégré et les versions précédentes seront conservés."
+            "\n\nVision Lab vérifiera localement les ressources de cette machine. "
+            "En cas d'avertissement, vous pourrez tout de même continuer. "
+            "Les fichiers seront contrôlés par SHA-256."
         )
         answer = QMessageBox.question(
             self,
@@ -1339,13 +1359,69 @@ class SettingsDialog(QDialog):
         if answer != QMessageBox.Yes:
             return
 
+        self._pending_model_download = model
+        self.download_remote_model_button.setEnabled(False)
+        self.download_remote_model_button.setText("Vérification matérielle…")
+        self.remote_model_status_label.setText(
+            "Analyse locale des ressources avant téléchargement…"
+        )
+        self._hardware_worker = _HardwareDiagnosticWorker(self)
+        self._hardware_worker.completed.connect(self._on_hardware_diagnostic_loaded)
+        self._hardware_worker.completed.connect(self._continue_model_download_after_hardware)
+        self._hardware_worker.finished.connect(self._on_hardware_diagnostic_worker_finished)
+        self._hardware_worker.finished.connect(self._hardware_worker.deleteLater)
+        self._hardware_worker.start()
+
+    def _continue_model_download_after_hardware(self, payload):
+        model = self._pending_model_download
+        self._pending_model_download = None
+        if not isinstance(model, dict):
+            self.download_remote_model_button.setEnabled(True)
+            self.download_remote_model_button.setText("Télécharger le modèle")
+            return
+
+        from fishid.core.model_version_store import assess_hardware_compatibility
+        hardware = payload.get("hardware", {}) if isinstance(payload, dict) and payload.get("success") else {}
+        assessment = assess_hardware_compatibility(
+            model.get("requirements", {}),
+            hardware,
+        )
+        warnings = list(assessment.get("warnings", []))
+        unknown = list(assessment.get("unknown", []))
+        if not (isinstance(payload, dict) and payload.get("success")):
+            warnings.append("Le diagnostic matériel n'a pas pu être terminé.")
+        if unknown:
+            warnings.append(
+                "Ressources non vérifiées : " + ", ".join(unknown) + "."
+            )
+        if warnings:
+            answer = QMessageBox.warning(
+                self,
+                "Compatibilité matérielle à vérifier",
+                "\n".join(warnings)
+                + "\n\nLe téléchargement reste possible, mais les performances "
+                "ou le chargement du modèle ne sont pas garantis. Continuer ?",
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            if answer != QMessageBox.Yes:
+                self.download_remote_model_button.setEnabled(True)
+                self.download_remote_model_button.setText("Télécharger le modèle")
+                self.remote_model_status_label.setText(
+                    "Téléchargement annulé après l'avertissement matériel."
+                )
+                return
+        self._start_model_version_download(model)
+
+    def _start_model_version_download(self, model):
         main_window = self.parent()
         manager = getattr(main_window, "model_manager", None)
         root = getattr(manager, "user_models_dir", None)
         if root is None:
+            self.download_remote_model_button.setEnabled(True)
+            self.download_remote_model_button.setText("Télécharger le modèle")
             QMessageBox.warning(self, "Gestion des modèles", "Dossier utilisateur des modèles indisponible.")
             return
-        self.download_remote_model_button.setEnabled(False)
         self.download_remote_model_button.setText("Téléchargement…")
         self.remote_model_status_label.setText("Préparation du téléchargement vérifié…")
         self._model_download_worker = _ModelVersionDownloadWorker(model, root)
