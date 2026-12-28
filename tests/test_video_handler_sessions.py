@@ -136,6 +136,25 @@ class VideoHandlerSessionIdentityTests(unittest.TestCase):
             "Erreur pendant l'analyse de l'image : inference failed"
         )
 
+    def test_close_shuts_down_background_classification_executor(self):
+        executor = Mock()
+        handler_stub = SimpleNamespace(
+            stop_processing=Mock(),
+            video_reader_file=Mock(),
+            video_reader_cam=Mock(),
+            _executor=executor,
+        )
+
+        VideoHandler.close(handler_stub)
+
+        handler_stub.stop_processing.assert_called_once_with()
+        handler_stub.video_reader_file.close.assert_called_once_with()
+        handler_stub.video_reader_cam.close.assert_called_once_with()
+        executor.shutdown.assert_called_once_with(
+            wait=False,
+            cancel_futures=True,
+        )
+
     def test_session_prefixes_are_unique_even_at_the_same_timestamp(self):
         fixed_time = RealDateTime(2026, 12, 27, 17, 0, 0, 123456)
         with patch("fishid.controllers.video_handler.datetime") as mocked_datetime:
