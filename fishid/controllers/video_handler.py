@@ -1238,13 +1238,24 @@ class VideoHandler(QObject):
 
         # Pas de remise à zéro : un dossier d'images forme une seule session.
         previous, self.current_reader = self.current_reader, None
-        self._advance_tracking_segment()
-        self._frame_counter += 1
-        frame_idx = self._frame_counter
-        self.current_frame_idx = int(frame_idx)
-        annotated, observations = self._analyse_frame(image.copy(), frame_idx)
-        self._attach_review_provenance(image, frame_idx, observations)
-        self.current_reader = previous
+        try:
+            self._advance_tracking_segment()
+            self._frame_counter += 1
+            frame_idx = self._frame_counter
+            self.current_frame_idx = int(frame_idx)
+            annotated, observations = self._analyse_frame(image.copy(), frame_idx)
+            self._attach_review_provenance(image, frame_idx, observations)
+        except Exception as exc:
+            _LOG.exception("Erreur pendant l'analyse de l'image unique.")
+            self.error_occurred.emit(
+                f"Erreur pendant l'analyse de l'image : {exc}"
+            )
+            return []
+        finally:
+            # Une image fixe suspend temporairement le lecteur courant pour
+            # désactiver le mode asynchrone vidéo. Le restaurer même en cas
+            # d'échec évite de laisser le contrôleur dans un état incohérent.
+            self.current_reader = previous
 
         self.last_frame = image.copy()
         self.last_annotated_frame = annotated.copy()
