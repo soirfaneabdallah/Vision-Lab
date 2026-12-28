@@ -263,6 +263,33 @@ def assess_hardware_compatibility(requirements: dict[str, Any] | None, hardware:
                 continue
     available_vram = max(vram_values) if vram_values else None
     compare("VRAM", requirements.get("vram_gb"), available_vram, "Go")
-    if requirements.get("gpu") is True and not devices:
-        warnings.append("Le modèle recommande un GPU, mais aucun GPU compatible n'a été détecté.")
+    if requirements.get("gpu") is True:
+        if not devices:
+            warnings.append(
+                "Le modèle demande un GPU, mais aucun GPU compatible n'a été détecté."
+            )
+        else:
+            # La présence d'une carte NVIDIA ne suffit pas : l'application
+            # exécute les modèles ONNX et doit disposer d'un fournisseur ONNX
+            # CUDA/TensorRT réellement utilisable.
+            runtime = hardware.get("onnx_runtime")
+            if not isinstance(runtime, dict):
+                unknown.append("Fournisseur GPU ONNX")
+            else:
+                cuda_available = runtime.get("cuda_provider_available")
+                tensorrt_available = runtime.get("tensorrt_provider_available")
+                if cuda_available is True or tensorrt_available is True:
+                    checks.append({
+                        "resource": "Fournisseur GPU ONNX",
+                        "available": "CUDA" if cuda_available is True else "TensorRT",
+                        "ok": True,
+                    })
+                elif cuda_available is False and tensorrt_available is False:
+                    warnings.append(
+                        "Un GPU est détecté, mais ONNX Runtime ne fournit aucun "
+                        "accélérateur CUDA/TensorRT. Le modèle ne pourra pas utiliser "
+                        "le GPU dans cette installation."
+                    )
+                else:
+                    unknown.append("Fournisseur GPU ONNX")
     return {"compatible": not warnings, "warnings": warnings, "unknown": unknown, "checks": checks, "can_override": True}
