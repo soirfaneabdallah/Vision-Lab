@@ -159,7 +159,7 @@ modules = [
     "matplotlib.backends.backend_qtagg",
     "matplotlib.backends.backend_qt5agg",
     "imagehash", "fpdf", "aiohttp", "cryptography",
-    "qrcode", "requests", "psutil",
+    "qrcode", "requests", "psutil", "pyngrok",
 ]
 missing = []
 for name in modules:
