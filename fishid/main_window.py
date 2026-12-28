@@ -10,7 +10,7 @@ import sys
 
 import cv2
 
-from PySide6.QtCore import QThread, Qt, QTimer
+from PySide6.QtCore import QSettings, QThread, Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -347,6 +347,21 @@ class FishIDApp(QMainWindow):
     def _show_user_guide(self):
         """Ouvre la documentation intégrée de Vision Lab."""
         HelpDialog(self).exec()
+
+    def show_first_run_guide(self):
+        """Présente le guide une seule fois après le premier lancement installé."""
+        if not getattr(sys, "frozen", False):
+            return
+
+        settings = QSettings()
+        if settings.value("onboarding/user_guide_shown", False, type=bool):
+            return
+
+        # Enregistrer après la fermeture : si l'utilisateur ferme l'application
+        # avant d'avoir vu le guide, celui-ci sera proposé au prochain lancement.
+        HelpDialog(self).exec()
+        settings.setValue("onboarding/user_guide_shown", True)
+        settings.sync()
 
     def _center_spinner(self):
         """Centre le spinner sur le viewer quelle que soit sa taille."""
