@@ -17,6 +17,9 @@ class _Response:
         self.data = data
         self.sent = False
 
+    def geturl(self):
+        return "https://github.com/owner/repo/releases/download/v2/model.onnx"
+
     def __enter__(self):
         return self
 
