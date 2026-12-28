@@ -132,11 +132,25 @@ class HardwareCompatibilityTests(unittest.TestCase):
                 "memory": {"available_gb": 4},
                 "disk": {"free_gb": 20},
                 "gpu": {"devices": [{"total_vram_gb": 4}]},
+                "onnx_runtime": {
+                    "cuda_provider_available": False,
+                    "tensorrt_provider_available": False,
+                },
             },
         )
         self.assertFalse(result["compatible"])
         self.assertTrue(result["can_override"])
-        self.assertEqual(len(result["warnings"]), 2)
+        self.assertEqual(len(result["warnings"]), 3)
+        self.assertTrue(any("ONNX Runtime" in warning for warning in result["warnings"]))
+
+
+    def test_gpu_card_without_onnx_acceleration_is_reported_as_unknown(self):
+        result = assess_hardware_compatibility(
+            {"gpu": True},
+            {"gpu": {"devices": [{"total_vram_gb": 8}]}},
+        )
+        self.assertTrue(result["compatible"])
+        self.assertIn("Fournisseur GPU ONNX", result["unknown"])
 
     def test_unknown_hardware_is_not_misreported_as_failure(self):
         result = assess_hardware_compatibility({"ram_gb": 8}, {})
