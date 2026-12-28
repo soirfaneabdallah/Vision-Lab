@@ -8,11 +8,12 @@ from datetime import datetime
 from pathlib import Path
 
 import cv2
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout,
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QProgressBar,
     QPushButton, QTableWidget, QTableWidgetItem, QHeaderView, QVBoxLayout,
+    QTabWidget, QGroupBox, QGridLayout, QWidget,
 )
 
 from fishid.ui.dataset_share_dialog import DatasetShareDialog
@@ -122,131 +123,182 @@ class DatasetStudioDialog(QDialog):
         self.review_path = Path(self.output_dir) / "annotations" / "annotations.json"
 
         layout = QVBoxLayout(self)
-        title = QLabel("Construire et partager des jeux de données")
-        title.setStyleSheet("font-size:20px;font-weight:700;")
-        layout.addWidget(title)
-        intro = QLabel(
-            "Les datasets sont construits à partir des annotations humaines du lecteur et des images importées. "
-            "Les éléments non vérifiés ou incertains sont exclus. Les partitions sont "
-            "séparées par image source pour limiter les fuites entre entraînement, validation et test."
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(12)
+
+        header = QHBoxLayout()
+        heading = QVBoxLayout()
+        title = QLabel("Atelier de datasets")
+        title.setStyleSheet("font-size:23px;font-weight:700;")
+        subtitle = QLabel(
+            "Construisez des datasets propres, contrôlez les annotations et préparez "
+            "des jeux de données réutilisables pour vos expériences."
         )
-        intro.setWordWrap(True)
-        layout.addWidget(intro)
+        subtitle.setWordWrap(True)
+        subtitle.setObjectName("muted")
+        heading.addWidget(title)
+        heading.addWidget(subtitle)
+        header.addLayout(heading, 1)
+        layout.addLayout(header)
 
         self.source_label = QLabel()
         self.source_label.setWordWrap(True)
         self.source_label.setObjectName("muted")
+        self.source_label.setMinimumHeight(48)
+        self.source_label.setStyleSheet("padding:10px;border-radius:7px;background:rgba(120,130,145,0.10);")
         layout.addWidget(self.source_label)
 
-        form = QFormLayout()
+        self.tabs = QTabWidget()
+        layout.addWidget(self.tabs, 1)
+
+        construction_tab = QWidget()
+        construction_layout = QVBoxLayout(construction_tab)
+        construction_layout.setContentsMargins(14, 14, 14, 14)
+        construction_layout.setSpacing(14)
+        config_group = QGroupBox("Configuration du dataset")
+        form = QFormLayout(config_group)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
         self.dataset_name = QLineEdit(f"VisionLab_{self.session_prefix}")
+        self.dataset_name.setPlaceholderText("Ex. VisionLab_fish_detection_v1")
         form.addRow("Nom du dataset", self.dataset_name)
 
         self.task_combo = QComboBox()
         self.task_combo.addItem("Classification d'images", "classification")
         self.task_combo.addItem("Détection d'objets (YOLO)", "detection")
         self.task_combo.addItem("Détection d'objets (COCO JSON)", "detection_coco")
-        form.addRow("Type de dataset", self.task_combo)
+        form.addRow("Tâche", self.task_combo)
 
+        ratios = QWidget()
+        ratios_layout = QGridLayout(ratios)
+        ratios_layout.setContentsMargins(0, 0, 0, 0)
         self.validation_ratio = QDoubleSpinBox()
         self.validation_ratio.setRange(0.0, 45.0)
         self.validation_ratio.setSingleStep(5.0)
         self.validation_ratio.setValue(15.0)
         self.validation_ratio.setSuffix(" %")
-        self.validation_ratio.setToolTip("Proportion de validation (0 à 45 %).")
-        form.addRow("Validation", self.validation_ratio)
-
+        self.validation_ratio.setToolTip("Proportion réservée à la validation.")
         self.test_ratio = QDoubleSpinBox()
         self.test_ratio.setRange(0.0, 45.0)
         self.test_ratio.setSingleStep(5.0)
         self.test_ratio.setValue(15.0)
         self.test_ratio.setSuffix(" %")
-        self.test_ratio.setToolTip("Proportion de test (0 à 45 %).")
-        form.addRow("Test", self.test_ratio)
+        self.test_ratio.setToolTip("Proportion réservée au test.")
+        ratios_layout.addWidget(QLabel("Validation"), 0, 0)
+        ratios_layout.addWidget(self.validation_ratio, 0, 1)
+        ratios_layout.addWidget(QLabel("Test"), 0, 2)
+        ratios_layout.addWidget(self.test_ratio, 0, 3)
+        form.addRow("Répartition", ratios)
 
         self.license_combo = QComboBox()
         self.license_combo.addItems([
-            "UNSPECIFIED",
-            "CC BY 4.0",
-            "CC BY-SA 4.0",
-            "CC0 1.0",
+            "UNSPECIFIED", "CC BY 4.0", "CC BY-SA 4.0", "CC0 1.0",
             "Accord institutionnel",
         ])
-        form.addRow("Licence / conditions de partage", self.license_combo)
-        layout.addLayout(form)
+        form.addRow("Licence / conditions", self.license_combo)
+        construction_layout.addWidget(config_group)
 
+        consent_group = QGroupBox("Droits et autorisations")
+        consent_layout = QVBoxLayout(consent_group)
         self.consent = QCheckBox(
             "Je confirme disposer des droits et autorisations nécessaires pour partager "
             "les images, les annotations et les métadonnées de ce dataset."
         )
-        layout.addWidget(self.consent)
-
+        self.consent.setWordWrap(True)
+        consent_layout.addWidget(self.consent)
         warning = QLabel(
-            "Le paquet ZIP contient les images sources ou leurs recadrages, les annotations "
-            "humaines, les prédictions originales, les métadonnées et les sommes de contrôle. "
-            "Vérifiez les droits, la confidentialité et la licence avant de le transmettre."
+            "Les images sources, annotations humaines et informations de provenance sont "
+            "préparées dans une archive locale. Les options de partage permettent ensuite "
+            "de retirer les prédictions du modèle et les métadonnées de recherche."
         )
         warning.setWordWrap(True)
-        warning.setStyleSheet("color:#C58A2A;")
-        layout.addWidget(warning)
+        warning.setObjectName("muted")
+        consent_layout.addWidget(warning)
+        construction_layout.addWidget(consent_group)
+        construction_layout.addStretch(1)
+        self.tabs.addTab(construction_tab, "Construction")
 
-        self.status = QLabel("")
-        self.status.setWordWrap(True)
-        layout.addWidget(self.status, 1)
+        review_tab = QWidget()
+        review_layout = QVBoxLayout(review_tab)
+        review_layout.setContentsMargins(14, 14, 14, 14)
+        review_layout.setSpacing(10)
+        quality_group = QGroupBox("Contrôle qualité")
+        quality_layout = QVBoxLayout(quality_group)
+        quality_text = QLabel(
+            "Auditez les images, les annotations, les boîtes et les doublons avant "
+            "de générer un dataset d'entraînement."
+        )
+        quality_text.setWordWrap(True)
+        quality_layout.addWidget(quality_text)
+        self.quality_button = QPushButton("Lancer le contrôle qualité")
+        self.quality_button.clicked.connect(self._inspect_quality)
+        quality_layout.addWidget(self.quality_button)
+        review_layout.addWidget(quality_group)
+
+        active_group = QGroupBox("Active Learning — revue des images incertaines")
+        active_layout = QVBoxLayout(active_group)
+        active_intro = QLabel(
+            "Évaluez un dossier d'images non annotées avec le classifieur chargé, "
+            "puis priorisez les exemples à corriger dans le lecteur."
+        )
+        active_intro.setWordWrap(True)
+        active_layout.addWidget(active_intro)
+        active_actions = QHBoxLayout()
+        self.active_learning_button = QPushButton("Analyser des images non annotées")
+        self.active_learning_button.setToolTip(
+            "Classe les images par incertitude à l'aide du modèle chargé."
+        )
+        self.active_learning_button.setEnabled(callable(self.get_predictor))
+        self.active_learning_button.clicked.connect(self._run_active_learning)
+        active_actions.addWidget(self.active_learning_button)
+        self.export_review_button = QPushButton("Exporter la file de revue")
+        self.export_review_button.setEnabled(False)
+        self.export_review_button.clicked.connect(self._export_active_learning_queue)
+        active_actions.addWidget(self.export_review_button)
+        self.open_review_image_button = QPushButton("Annoter l'image sélectionnée")
+        self.open_review_image_button.setEnabled(False)
+        self.open_review_image_button.clicked.connect(self._open_selected_review_image)
+        active_actions.addWidget(self.open_review_image_button)
+        active_layout.addLayout(active_actions)
         self.active_learning_progress = QProgressBar()
         self.active_learning_progress.setRange(0, 100)
         self.active_learning_progress.hide()
-        layout.addWidget(self.active_learning_progress)
+        active_layout.addWidget(self.active_learning_progress)
         self.review_table = QTableWidget(0, 5)
         self.review_table.setHorizontalHeaderLabels([
             "Rang", "Image", "Classe prédite", "Confiance", "Incertitude",
         ])
         self.review_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.review_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.review_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        self.review_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        self.review_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
+        for column in (2, 3, 4):
+            self.review_table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         self.review_table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.review_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.review_table.verticalHeader().hide()
-        self.review_table.setMaximumHeight(190)
+        self.review_table.setMinimumHeight(180)
         self.review_table.itemSelectionChanged.connect(self._update_review_actions)
         self.review_table.cellDoubleClicked.connect(lambda *_: self._open_selected_review_image())
         self.review_table.hide()
-        layout.addWidget(self.review_table)
+        active_layout.addWidget(self.review_table, 1)
+        review_layout.addWidget(active_group, 1)
+        self.tabs.addTab(review_tab, "Qualité & Active Learning")
+
+        self.status = QLabel("Prêt.")
+        self.status.setWordWrap(True)
+        self.status.setMinimumHeight(42)
+        self.status.setObjectName("muted")
+        self.status.setStyleSheet("padding:8px;border-radius:6px;background:rgba(120,130,145,0.08);")
+        layout.addWidget(self.status)
 
         actions = QHBoxLayout()
-        self.quality_button = QPushButton("Vérifier la qualité")
-        self.quality_button.clicked.connect(self._inspect_quality)
-        actions.addWidget(self.quality_button)
-
-        self.active_learning_button = QPushButton("Analyser des images non annotées")
-        self.active_learning_button.setToolTip(
-            "Évalue un dossier d'images avec le classifieur chargé et prépare une file des exemples les plus incertains."
-        )
-        self.active_learning_button.setEnabled(callable(self.get_predictor))
-        self.active_learning_button.clicked.connect(self._run_active_learning)
-        actions.addWidget(self.active_learning_button)
-
-        self.export_review_button = QPushButton("Exporter la file de revue")
-        self.export_review_button.setEnabled(False)
-        self.export_review_button.clicked.connect(self._export_active_learning_queue)
-        actions.addWidget(self.export_review_button)
-        self.open_review_image_button = QPushButton("Annoter l'image sélectionnée")
-        self.open_review_image_button.setEnabled(False)
-        self.open_review_image_button.clicked.connect(self._open_selected_review_image)
-        actions.addWidget(self.open_review_image_button)
-
-        self.build_button = QPushButton("Construire et exporter le dataset")
-        self.build_button.setObjectName("primary")
-        self.build_button.clicked.connect(self._build_dataset)
-        actions.addWidget(self.build_button)
-
-        self.import_button = QPushButton("Importer un paquet reçu")
+        self.import_button = QPushButton("Importer un dataset…")
         self.import_button.clicked.connect(self._import_package)
         actions.addWidget(self.import_button)
-        actions.addStretch()
-
+        actions.addStretch(1)
+        self.build_button = QPushButton("Construire le dataset")
+        self.build_button.setObjectName("primary")
+        self.build_button.setMinimumWidth(190)
+        self.build_button.clicked.connect(self._build_dataset)
+        actions.addWidget(self.build_button)
         close_button = QPushButton("Fermer")
         close_button.clicked.connect(self.accept)
         actions.addWidget(close_button)
