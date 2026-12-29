@@ -1,49 +1,29 @@
 # fishid/ui/splash_screen.py
-"""Écran de démarrage Vision Lab : logo en orbite et chargement animé."""
-
+"""Écran de démarrage Vision Lab : présentation sobre des fonctions de l'application."""
 from __future__ import annotations
 
 import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import (
-    QColor,
-    QConicalGradient,
-    QFont,
-    QFontDatabase,
-    QLinearGradient,
-    QPainter,
-    QPainterPath,
-    QPen,
-    QPixmap,
-    QRadialGradient,
-)
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QApplication, QSplashScreen
 
 from fishid.utils import find_asset_path
 
 
-WIDTH = 560
-HEIGHT = 360
-
-ACCENT = QColor("#2F6FDB")
-CYAN = QColor("#5FD4FF")
-TEXT_PRIMARY = QColor("#F4F8FF")
-TEXT_SECONDARY = QColor("#C5D3EA")
-TEXT_MUTED = QColor("#7185A5")
-
-# La police Charter est prioritaire. Georgia sert uniquement de repli si
-# Charter/Bitstream Charter n'est pas installée sur le poste Windows.
-def _resolve_display_font() -> str:
-    available = {family.casefold(): family for family in QFontDatabase().families()}
-    for candidate in ("Charter", "Bitstream Charter", "XCharter"):
-        if candidate.casefold() in available:
-            return available[candidate.casefold()]
-    return available.get("georgia", "Charter")
+WIDTH, HEIGHT = 700, 360
+SIDE = 224
+MODULES = (
+    ("Détection et suivi", "Localisation des objets, pistes et trajectoires"),
+    ("Identification", "Espèces de poissons récifaux et catégories de déchets"),
+    ("Indicateurs écologiques", "MaxN, Shannon, Simpson et Pielou"),
+    ("Sessions et rapports", "Historique des analyses et export des résultats"),
+)
+ACCENT = QColor("#3B82F6")
 
 
 class SplashScreen(QSplashScreen):
-    """Splash screen animé, indépendant de l'interface principale."""
+    """Animation fondée sur l'horloge, indépendante de la cadence d'affichage."""
 
     def __init__(self, version: str = "Vision Lab v1.0.3") -> None:
         canvas = QPixmap(WIDTH, HEIGHT)
@@ -58,12 +38,10 @@ class SplashScreen(QSplashScreen):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setFixedSize(WIDTH, HEIGHT)
 
-        # QApplication existe déjà à ce stade : QFontDatabase peut être utilisé.
-        self._display_font_family = _resolve_display_font()
         self._logo = self._load_logo()
         self._version = str(version or "Vision Lab")
         self._message = "Initialisation de Vision Lab…"
-        self._start_time = time.monotonic()
+        self._start = time.monotonic()
 
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -73,13 +51,13 @@ class SplashScreen(QSplashScreen):
 
     @staticmethod
     def _load_logo() -> QPixmap:
-        """Charge le logo source en conservant sa netteté sur écran HiDPI."""
+        """Charge le logo en conservant sa netteté sur les écrans haute densité."""
         screen = QApplication.primaryScreen()
         ratio = max(
             1.0,
             float(screen.devicePixelRatio()) if screen is not None else 1.0,
         )
-        target_size = round(96 * ratio)
+        target_size = round(110 * ratio)
 
         for asset in (
             "assets/logos/emblem.png",
@@ -105,24 +83,24 @@ class SplashScreen(QSplashScreen):
 
         return QPixmap()
 
+    @staticmethod
     def _font(
-        self,
         size: int,
         weight: QFont.Weight = QFont.Weight.Normal,
         spacing: float = 0.0,
     ) -> QFont:
-        font = QFont(self._display_font_family)
+        font = QFont("Segoe UI")
         font.setPixelSize(size)
         font.setWeight(weight)
-        font.setStyleHint(QFont.StyleHint.Serif)
         font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, spacing)
         font.setStyleStrategy(QFont.StyleStrategy.PreferAntialias)
         return font
 
     def set_message(self, message: str) -> None:
-        """Met à jour le message affiché pendant le démarrage."""
+        """Met à jour le texte de chargement sans simuler de progression."""
         self._message = str(message or "")
-        self.update()
+        self.repaint()
+        QApplication.processEvents()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -134,7 +112,7 @@ class SplashScreen(QSplashScreen):
         super().hideEvent(event)
 
     def drawContents(self, painter: QPainter) -> None:
-        elapsed = time.monotonic() - self._start_time
+        elapsed = time.monotonic() - self._start
 
         painter.save()
         painter.setRenderHints(
@@ -143,141 +121,102 @@ class SplashScreen(QSplashScreen):
             | QPainter.RenderHint.TextAntialiasing
         )
 
-        card = QRectF(1, 1, WIDTH - 2, HEIGHT - 2)
+        card = QRectF(0.5, 0.5, WIDTH - 1, HEIGHT - 1)
         clip = QPainterPath()
-        clip.addRoundedRect(card, 22, 22)
+        clip.addRoundedRect(card, 10, 10)
         painter.setClipPath(clip)
 
-        # Fond bleu nuit avec une légère variation verticale.
-        background = QLinearGradient(0, 0, 0, HEIGHT)
-        background.setColorAt(0.0, QColor("#132440"))
-        background.setColorAt(1.0, QColor("#070C16"))
-        painter.fillRect(card, background)
-
-        # Halo central doux : il met le logo en valeur sans surcharger l'écran.
-        center = QPointF(WIDTH / 2, 108)
-        halo = QRadialGradient(center, 180)
-        halo.setColorAt(0.0, QColor(47, 111, 219, 88))
-        halo.setColorAt(0.48, QColor(34, 83, 158, 34))
-        halo.setColorAt(1.0, QColor(47, 111, 219, 0))
-        painter.fillRect(card, halo)
-
-        # Orbite circulaire et arc lumineux animé autour du logo.
-        orbit = QRectF(center.x() - 62, center.y() - 62, 124, 124)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor(255, 255, 255, 25), 1.5))
-        painter.drawEllipse(orbit)
-
-        sweep = QConicalGradient(center, -elapsed * 150.0)
-        sweep.setColorAt(0.00, CYAN)
-        sweep.setColorAt(0.12, QColor(47, 111, 219, 150))
-        sweep.setColorAt(0.36, QColor(47, 111, 219, 0))
-        sweep.setColorAt(1.00, QColor(47, 111, 219, 0))
-        painter.setPen(QPen(sweep, 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawArc(orbit, 0, 360 * 16)
+        # Fond et bandeau d'identité.
+        painter.fillRect(card, QColor("#0D1420"))
+        painter.fillRect(QRectF(0, 0, SIDE, HEIGHT), QColor("#121D31"))
+        painter.fillRect(QRectF(SIDE, 0, 1, HEIGHT), QColor("#22314D"))
 
         if not self._logo.isNull():
             size = self._logo.deviceIndependentSize()
-            logo_position = QPointF(
-                center.x() - size.width() / 2,
-                center.y() - size.height() / 2,
+            painter.drawPixmap(
+                QPointF((SIDE - size.width()) / 2, 120 - size.height() / 2),
+                self._logo,
             )
-            painter.drawPixmap(logo_position, self._logo)
 
-        # Identité de l'application.
         self._draw_text(
-            painter,
-            178,
-            44,
-            "Vision Lab",
-            self._font(32, QFont.Weight.DemiBold, 0.3),
-            TEXT_PRIMARY,
+            painter, QRectF(0, 192, SIDE, 34), "Vision Lab",
+            self._font(27, QFont.Weight.DemiBold), "#F4F8FF",
+            Qt.AlignmentFlag.AlignCenter,
         )
         self._draw_text(
-            painter,
-            222,
-            20,
-            "COMPUTER VISION  ·  IMAGE ANALYSIS",
-            self._font(9, QFont.Weight.DemiBold, 1.5),
-            QColor("#82A9E5"),
+            painter, QRectF(0, HEIGHT - 40, SIDE, 18), self._version,
+            self._font(11), "#5F7394", Qt.AlignmentFlag.AlignCenter,
+        )
+
+        # Présentation concise du domaine et des fonctions réellement proposées.
+        left = SIDE + 36
+        content_width = WIDTH - SIDE - 72
+        self._draw_text(
+            painter, QRectF(left, 30, content_width, 26),
+            "Analyse d’images sous-marines",
+            self._font(19, QFont.Weight.DemiBold), "#EAF1FC",
         )
         self._draw_text(
-            painter,
-            246,
-            20,
-            "POISSONS RÉCIFAUX  ·  DÉCHETS MÉNAGERS",
-            self._font(9, QFont.Weight.Medium, 0.5),
-            QColor("#AFC1DA"),
+            painter, QRectF(left, 57, content_width, 18),
+            "Poissons récifaux, biodiversité et déchets aquatiques",
+            self._font(12), "#7F93B3",
         )
 
-        # Barre indéterminée : le mouvement ne simule pas un pourcentage.
-        track = QRectF(170, 288, WIDTH - 340, 4)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(255, 255, 255, 30))
-        painter.drawRoundedRect(track, 2, 2)
+        for index, (title, detail) in enumerate(MODULES):
+            top = 96 + index * 46
+            painter.fillRect(
+                QRectF(left, top - 8, content_width, 1),
+                QColor("#1D2A42"),
+            )
+            self._draw_text(
+                painter, QRectF(left, top, content_width, 18),
+                title, self._font(13, QFont.Weight.DemiBold), "#C9D8EF",
+            )
+            self._draw_text(
+                painter, QRectF(left, top + 18, content_width, 17),
+                detail, self._font(11), "#6F83A5",
+            )
 
-        phase = (elapsed * 0.7) % 1.0
-        eased = phase * phase * (3.0 - 2.0 * phase)
-        segment_width = 82.0
-        segment_left = track.left() - segment_width + eased * (
-            track.width() + segment_width
+        # Barre indéterminée : elle ne représente aucun pourcentage fictif.
+        self._draw_text(
+            painter, QRectF(left, 302, content_width, 18),
+            self._message, self._font(12), "#9FB4D6",
+        )
+        track = QRectF(left, 326, content_width, 2)
+        painter.fillRect(track, QColor("#22314D"))
+
+        segment_width = 90.0
+        head = (
+            track.left() - segment_width
+            + ((elapsed * 0.6) % 1.0) * (track.width() + segment_width)
         )
         segment = QRectF(
-            segment_left,
-            track.top(),
-            segment_width,
-            track.height(),
+            head, track.top(), segment_width, track.height()
         ).intersected(track)
-
-        progress_gradient = QLinearGradient(
-            segment_left, 0, segment_left + segment_width, 0
-        )
-        progress_gradient.setColorAt(0.0, ACCENT)
-        progress_gradient.setColorAt(1.0, CYAN)
-        painter.setBrush(progress_gradient)
-        painter.drawRoundedRect(segment, 2, 2)
-
-        self._draw_text(
-            painter,
-            303,
-            20,
-            self._message,
-            self._font(11, QFont.Weight.Medium),
-            TEXT_SECONDARY,
-        )
-        self._draw_text(
-            painter,
-            329,
-            16,
-            self._version,
-            self._font(9),
-            TEXT_MUTED,
-        )
+        painter.fillRect(segment, ACCENT)
 
         painter.setClipping(False)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor(127, 168, 232, 62), 1))
-        painter.drawRoundedRect(card, 22, 22)
+        painter.setPen(QPen(QColor("#2A3B5C"), 1))
+        painter.drawRoundedRect(card, 10, 10)
         painter.restore()
 
     @staticmethod
     def _draw_text(
         painter: QPainter,
-        top: int,
-        height: int,
+        area: QRectF,
         text: str,
         font: QFont,
-        color: QColor,
+        color: str,
+        align: Qt.AlignmentFlag = (
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        ),
     ) -> None:
         painter.setFont(font)
-        painter.setPen(color)
+        painter.setPen(QColor(color))
         displayed_text = painter.fontMetrics().elidedText(
-            text,
+            str(text),
             Qt.TextElideMode.ElideRight,
-            WIDTH - 60,
+            max(0, int(area.width())),
         )
-        painter.drawText(
-            QRectF(30, top, WIDTH - 60, height),
-            Qt.AlignmentFlag.AlignCenter,
-            displayed_text,
-        )
+        painter.drawText(area, align, displayed_text)
