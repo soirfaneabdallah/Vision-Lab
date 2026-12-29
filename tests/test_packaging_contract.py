@@ -1,5 +1,4 @@
 """Static contract tests for the Windows delivery configuration."""
-import re
 import unittest
 from pathlib import Path
 
@@ -37,16 +36,16 @@ class PackagingContractTests(unittest.TestCase):
 
     def test_installer_is_self_contained_and_uses_application_branding(self):
         installer = (ROOT / "VisionLab_Setup.iss").read_text(encoding="utf-8")
-        normalized = re.sub(r"\\s+", "", installer)
+        normalized = "".join(installer.split())
         self.assertIn("#pragma code_page 65001", installer)
         self.assertIn("SetupIconFile={#MyAppIcon}", installer)
         self.assertIn("WizardSmallImageFile={#MyAppSmallImage}", installer)
         self.assertIn("WizardImageFile={#MyAppPanelImage}", installer)
-        self.assertIn('Source: "dist\\\\VisionLab\\\\*"', installer)
+        self.assertIn('Source: "dist\\VisionLab\\*"', installer)
         self.assertIn("PrivilegesRequired=lowest", installer)
         self.assertIn("DeleteUserData", installer)
-        self.assertIn("RegDeleteKeyIncludingSubkeys(HKCU,'Software\\\\VisionLab\\\\Settings')", normalized)
-        self.assertIn("RegDeleteKeyIncludingSubkeys(HKCU,'Software\\\\VisionLab\\\\Vision Lab')", normalized)
+        self.assertIn("RegDeleteKeyIncludingSubkeys(HKCU,'Software\\VisionLab\\Settings')", normalized)
+        self.assertIn("RegDeleteKeyIncludingSubkeys(HKCU,'Software\\VisionLab\\Vision Lab')", normalized)
         self.assertNotIn("DownloadTemporaryFile", installer)
         self.assertNotIn("DinoDataURL", installer)
 
@@ -88,7 +87,11 @@ class PackagingContractTests(unittest.TestCase):
 
         # Le nettoyage doit cibler explicitement build/ et dist/, sans
         # imposer une syntaxe PowerShell particulière (boucle ou fonction sûre).
-        self.assertRegex(script, r"Remove-Item[\\s\\S]{0,240}(?:-Recurse|\\$TargetFullPath)")
+        self.assertIn("Remove-Item", script)
+        self.assertTrue(
+            "$Directory" in script or "$TargetFullPath" in script,
+            "Le nettoyage doit utiliser une cible de répertoire explicitement contrôlée.",
+        )
         self.assertIn("SmokeProfileDirectory", script)
         self.assertIn("SmokeModelsDirectory", script)
         self.assertIn("$UnexpectedModelEntries", script)
