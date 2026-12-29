@@ -124,9 +124,9 @@ $RequiredModelFiles = @(
     "classifier_waste_direct.json",
     "model_det_fish.pkl",
     "registry.json",
-    "ultralytics\yolov9t\yolov9t.onnx",
-    "ultralytics\yolov9t\yolov9t.names",
-    "ultralytics\yolov9t\visionlab_model.json"
+    "ultralytics/yolov9t/yolov9t.onnx",
+    "ultralytics/yolov9t/yolov9t.names",
+    "ultralytics/yolov9t/visionlab_model.json"
 )
 $Missing = @($RequiredModelFiles | Where-Object { -not (Test-Path (Join-Path $ModelsDirectory $_) -PathType Leaf) })
 if ($Missing.Count -gt 0) {
