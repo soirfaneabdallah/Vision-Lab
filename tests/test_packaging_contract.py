@@ -113,8 +113,11 @@ class PackagingContractTests(unittest.TestCase):
 
     def test_splash_screen_preserves_the_approved_editorial_layout(self):
         splash = (ROOT / "fishid" / "ui" / "splash_screen.py").read_text(encoding="utf-8")
-        self.assertIn("WIDTH, HEIGHT = 700, 360", splash)
-        self.assertIn("SIDE = 224", splash)
+        self.assertIn("WIDTH, HEIGHT = 500, 360", splash)
+        self.assertIn("SIDE = 180", splash)
+        self.assertIn("self.setFixedSize(WIDTH, HEIGHT)", splash)
+        self.assertIn("left, width = SIDE + 36, WIDTH - SIDE - 72", splash)
+        self.assertIn("splash.move(geometry.center() - splash.rect().center())", (ROOT / "main.py").read_text(encoding="utf-8"))
         self.assertIn('find_asset_path("assets/logos/emblem.png")', splash)
         self.assertIn('find_asset_path("assets/logos/icon.png")', splash)
         self.assertIn('QFont("Segoe UI")', splash)
