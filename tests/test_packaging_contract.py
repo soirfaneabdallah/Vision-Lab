@@ -14,7 +14,7 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn("DINO_DATA_SHA256", spec)
         self.assertIn('for package in ("onnxruntime", "supervision", "trackers", "sklearn")', spec)
         self.assertNotIn("pyngrok", spec)
-        self.assertIn("cloudflared.exe", (ROOT / "assets" / "tools" / "cloudflared.exe").as_posix())
+        self.assertIn('collect_tree("assets")', spec)
         self.assertIn('collect_tree("assets") + collect_model_assets() + collect_tree("docs")', spec)
         self.assertIn("BUNDLED_MODEL_FILES", spec)
         self.assertIn("EXCLUDED_RUNTIME_DIRS", spec)
