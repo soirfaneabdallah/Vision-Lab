@@ -63,23 +63,18 @@ jobs:
             }
           }
 
-      - name: Generate and inspect branded installer artwork
+      - name: Generate and inspect official installer logo
         shell: powershell
         run: |
-          .\prepare_installer_assets.ps1
+          .\\prepare_installer_assets.ps1
           Add-Type -AssemblyName System.Drawing
           $small = [System.Drawing.Image]::FromFile((Join-Path $PWD "assets\\logos\\installer-small.bmp"))
-          $panel = [System.Drawing.Image]::FromFile((Join-Path $PWD "assets\\logos\\installer-panel.bmp"))
           try {
             if ($small.Width -ne 768 -or $small.Height -ne 768) {
-              throw "Unexpected small installer artwork dimensions."
-            }
-            if ($panel.Width -ne 720 -or $panel.Height -ne 1377) {
-              throw "Unexpected installer panel dimensions."
+              throw "Unexpected installer logo dimensions."
             }
           } finally {
             $small.Dispose()
-            $panel.Dispose()
           }
 
       - name: Compile the Inno Setup installer script
