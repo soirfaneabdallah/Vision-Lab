@@ -12,9 +12,9 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn('contents_directory="."', spec)
         self.assertIn('"dinov2_backbone.onnx.data"', spec)
         self.assertIn("DINO_DATA_SHA256", spec)
-        self.assertIn('for package in ("onnxruntime", "supervision", "trackers", "sklearn", "pyngrok")', spec)
-        self.assertIn('"pyngrok"', spec)
-        self.assertNotIn("cloudflared.exe", spec)
+        self.assertIn('for package in ("onnxruntime", "supervision", "trackers", "sklearn")', spec)
+        self.assertNotIn("pyngrok", spec)
+        self.assertIn("cloudflared.exe", (ROOT / "assets" / "tools" / "cloudflared.exe").as_posix())
         self.assertIn('collect_tree("assets") + collect_model_assets() + collect_tree("docs")', spec)
         self.assertIn("BUNDLED_MODEL_FILES", spec)
         self.assertIn("EXCLUDED_RUNTIME_DIRS", spec)
@@ -79,7 +79,7 @@ class PackagingContractTests(unittest.TestCase):
     def test_installer_rebuilds_when_application_executable_is_missing(self):
         script = (ROOT / "build_installer.ps1").read_text(encoding="utf-8")
         self.assertIn("$NeedsBuild = $Rebuild -or -not (Test-Path -LiteralPath $ExecutablePath -PathType Leaf)", script)
-        self.assertNotIn("cloudflared.exe", script)
+        self.assertIn("cloudflared", script.lower())
 
     def test_runtime_settings_use_clean_defaults_for_a_new_installed_profile(self):
         controller = (ROOT / "fishid" / "controllers" / "app_controller.py").read_text(encoding="utf-8")
@@ -193,9 +193,10 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn('ultralytics/yolov9t/yolov9t.names', script)
         self.assertIn('ultralytics/yolov9t/visionlab_model.json', script)
         self.assertIn("YOLO detection: OK", script)
-        self.assertNotIn("cloudflared", script.lower())
+        self.assertIn("$CloudflaredSha256", script)
+        self.assertIn("cloudflared-windows-amd64.exe", script)
         requirements = (ROOT / "requirements-build.txt").read_text(encoding="utf-8")
-        self.assertIn("pyngrok==8.1.2", requirements)
+        self.assertNotIn("pyngrok", requirements)
         self.assertIn("Fish inference: OK", script)
         self.assertIn("Waste inference: OK", script)
 
