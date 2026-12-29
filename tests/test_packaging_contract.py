@@ -123,8 +123,8 @@ class PackagingContractTests(unittest.TestCase):
 
     def test_installer_artwork_uses_high_resolution_png_and_hidpi_bitmaps(self):
         script = (ROOT / "prepare_installer_assets.ps1").read_text(encoding="utf-8")
-        self.assertIn("assets\\logos\\emblem.png", script)
-        self.assertIn("assets\\logos\\icon.png", script)
+        self.assertIn("$EmblemPath = Join-Path $LogoDirectory 'emblem.png'", script)
+        self.assertIn("$FallbackLogoPath = Join-Path $LogoDirectory 'icon.png'", script)
         self.assertNotIn("assets\\logos\\icon.ico", script)
         self.assertIn("InterpolationMode]::HighQualityBicubic", script)
         self.assertIn("$width = 492", script)
