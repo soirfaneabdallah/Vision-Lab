@@ -82,5 +82,20 @@ jobs:
             $panel.Dispose()
           }
 
+      - name: Compile the Inno Setup installer script
+        shell: powershell
+        run: |
+          choco install innosetup --yes --no-progress
+          $compiler = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\\ISCC.exe"
+          if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
+            throw "Inno Setup compiler was not installed at the expected path: $compiler"
+          }
+          New-Item -ItemType Directory -Force -Path "dist\\VisionLab" | Out-Null
+          Set-Content -LiteralPath "dist\\VisionLab\\VisionLab.exe" -Value "CI placeholder" -Encoding ASCII
+          & $compiler /Qp "/DMyAppVersion=1.0.1" ".\\VisionLab_Setup.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup compilation failed with exit code $LASTEXITCODE."
+          }
+
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
