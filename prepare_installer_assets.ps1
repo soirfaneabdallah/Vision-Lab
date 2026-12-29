@@ -102,7 +102,7 @@ function New-InstallerBrandPanel {
         $graphics.FillRectangle($separatorBrush, 486, 0, 6, $height)
 
         # Même emblème que celui privilégié par SplashScreen.
-        New-ContainedLogo -Graphics $graphics -Logo $Logo -Bounds ([System.Drawing.Rectangle]::new(54, 105, 384, 330)) -Scale 0.76
+        New-ContainedLogo -Graphics $graphics -Logo $Logo -Bounds ([System.Drawing.Rectangle]::new(54, 105, 384, 330)) -Scale 0.90
 
         $format = [System.Drawing.StringFormat]::new()
         $format.Alignment = [System.Drawing.StringAlignment]::Center
