@@ -58,6 +58,11 @@ class PackagingContractTests(unittest.TestCase):
         self.assertNotIn("Font.Size := 16", installer)
         self.assertIn('Source: "dist\\VisionLab\\*"', installer)
         self.assertIn("PrivilegesRequired=lowest", installer)
+        self.assertIn("DisableTasksPage=no", installer)
+        self.assertRegex(installer, r'Name: "desktopicon";[^\n]*Flags: unchecked')
+        self.assertIn('Tasks: desktopicon', installer)
+        self.assertIn("raccourci sur le Bureau (facultatif)", installer)
+        self.assertIn("desktop shortcut (optional)", installer)
         self.assertIn("DeleteUserData", installer)
         self.assertRegex(
             installer,
