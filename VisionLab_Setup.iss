@@ -11,8 +11,8 @@
 ;   assets\logos\icon.ico
 ;   assets\logos\installer-small.bmp
 ;   dist\VisionLab\VisionLab.exe
-; Le logo officiel est utilisé dans les thèmes clair et sombre, sans image
-; intégrée de remplacement ni ancien visuel résiduel.
+; Le panneau latéral reprend la composition du splash_screen.py : emblème,
+; couleurs et typographie Vision Lab. Les mêmes images servent aux thèmes clair/sombre.
 ; ============================================================================
 
 #pragma code_page 65001
@@ -27,6 +27,7 @@
 #define MyAppDataFolder "Vision Lab"
 #define MyAppIcon "assets\logos\icon.ico"
 #define MyAppSmallImage "assets\logos\installer-small.bmp"
+#define MyAppPanelImage "assets\logos\installer-panel.bmp"
 
 ; ---------------------------------------------------------------------------
 ; Vérifications des fichiers nécessaires avant compilation.
@@ -41,6 +42,10 @@
 
 #ifnexist "assets\logos\installer-small.bmp"
   #error "Logo d'en-tête manquant : exécutez prepare_installer_assets.ps1."
+#endif
+
+#ifnexist "assets\logos\installer-panel.bmp"
+  #error "Panneau de marque manquant : exécutez prepare_installer_assets.ps1."
 #endif
 
 ; ---------------------------------------------------------------------------
@@ -83,23 +88,26 @@ ArchitecturesInstallIn64BitMode=x64
 #endif
 
 ; ---------------------------------------------------------------------------
-; IDENTITÉ VISUELLE — INTERFACE COMPACTE
-; Inno Setup 6.6+ applique 120 % par défaut au style moderne.
-; 100 % revient à la taille standard, plus discrète et proche du splash.
-; On conserve uniquement le petit logo d'identité ; le grand panneau
-; décoratif latéral est supprimé pour alléger l'assistant.
+; IDENTITÉ VISUELLE — INSPIRÉE DU SPLASH SCREEN VISION LAB
+; Le panneau vertical apparaît sur l'accueil et la page de fin.
+; Le petit emblème personnalisé reste visible en haut à droite des autres pages.
+; Aucun bitmap intégré par défaut d'Inno Setup n'est utilisé.
 ; ---------------------------------------------------------------------------
 WizardSizePercent=100
 #if Ver >= EncodeVer(6,6,0)
 WizardStyle=modern dynamic polar includetitlebar
+WizardImageFile={#MyAppPanelImage}
+WizardImageFileDynamicDark={#MyAppPanelImage}
+WizardImageBackColor=none
+WizardImageBackColorDynamicDark=none
 WizardSmallImageFile={#MyAppSmallImage}
 WizardSmallImageFileDynamicDark={#MyAppSmallImage}
 WizardSmallImageBackColor=none
 WizardSmallImageBackColorDynamicDark=none
-WizardImageFile=
-WizardImageFileDynamicDark=
 #else
 WizardStyle=modern
+WizardImageFile={#MyAppPanelImage}
+WizardImageBackColor=none
 WizardSmallImageFile={#MyAppSmallImage}
 WizardSmallImageBackColor=none
 #endif
