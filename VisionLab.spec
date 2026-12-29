@@ -27,6 +27,9 @@ BUNDLED_MODEL_FILES = [
     "classifier_waste_direct.json",
     "model_det_fish.pkl",
     "registry.json",
+    "ultralytics/yolov9t/yolov9t.onnx",
+    "ultralytics/yolov9t/yolov9t.names",
+    "ultralytics/yolov9t/visionlab_model.json",
 ]
 REQUIRED = BUNDLED_MODEL_FILES
 
@@ -107,7 +110,10 @@ def collect_tree(folder: str) -> list[tuple[str, str]]:
 def collect_model_assets() -> list[tuple[str, str]]:
     """Collecte exclusivement la liste blanche des ressources de modèles."""
     return [
-        (os.path.join(MODELS_DIR, filename), "models")
+        (
+            os.path.join(MODELS_DIR, filename),
+            os.path.join("models", os.path.dirname(filename).replace("/", os.sep)),
+        )
         for filename in BUNDLED_MODEL_FILES
     ]
 
