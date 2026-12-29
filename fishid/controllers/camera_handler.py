@@ -5,7 +5,10 @@ import io
 import logging
 import os
 import re
+import subprocess
 import sys
+import tempfile
+import time
 
 import cv2
 import requests
@@ -23,7 +26,6 @@ from PySide6.QtWidgets import (
 from fishid.core.remote_camera import RemoteCameraServer
 from fishid.ui.camera_dialog import CameraDialog
 
-logging.getLogger("pyngrok").setLevel(logging.CRITICAL)
 
 
 class CameraHandler:
@@ -42,9 +44,9 @@ class CameraHandler:
         self.session_finished_callback = session_finished_callback
         self.remote_server = RemoteCameraServer()
         self.remote_server_active = False
-        self._ngrok_started = False
-        self._ngrok_public_url = ""
-        self._ngrok_error = ""
+        self._tunnel_process = None
+        self._tunnel_log_path = ""
+        self._tunnel_error = ""
 
         self._remote_stop_timer = QTimer()
         self._remote_stop_timer.setInterval(250)
@@ -131,8 +133,8 @@ class CameraHandler:
 
         public_url = self._create_public_url()
         if not public_url:
-            detail = self._ngrok_error or (
-                "Le tunnel ngrok n'a pas fourni d'adresse HTTPS publique."
+            detail = self._tunnel_error or (
+                "Cloudflare Quick Tunnel n'a pas fourni d'adresse HTTPS publique."
             )
             self.stop_remote_camera()
             QMessageBox.critical(
@@ -161,30 +163,85 @@ class CameraHandler:
             self.stop_remote_camera()
             self.app_status("Connexion smartphone annulée")
 
+    def _cloudflared_path(self):
+        """Retourne le binaire cloudflared embarqué dans l'installation Windows."""
+        candidates = []
+        if getattr(sys, "frozen", False):
+            candidates.extend([
+                os.path.join(os.path.dirname(sys.executable), "assets", "tools", "cloudflared.exe"),
+                os.path.join(getattr(sys, "_MEIPASS", ""), "assets", "tools", "cloudflared.exe"),
+            ])
+        project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        candidates.append(os.path.join(project_root, "assets", "tools", "cloudflared.exe"))
+        for candidate in candidates:
+            if candidate and os.path.isfile(candidate):
+                return candidate
+        raise FileNotFoundError("Le composant cloudflared est absent de cette installation. Réinstallez Vision Lab avec son installateur complet.")
+
     def _create_public_url(self):
-        """Crée un tunnel HTTPS public avec le mécanisme ngrok de la version stable."""
-        self._ngrok_error = ""
+        """Crée une URL HTTPS temporaire avec Cloudflare Quick Tunnel, sans compte."""
+        self._tunnel_error = ""
         if not self._check_internet():
-            self._ngrok_error = "Aucune connexion Internet détectée sur cet ordinateur."
+            self._tunnel_error = "Aucune connexion Internet détectée sur cet ordinateur."
             return ""
         try:
-            from pyngrok import conf, ngrok
-
-            conf.get_default().log_level = "CRITICAL"
-            tunnel = ngrok.connect(
-                addr=f"127.0.0.1:{self.remote_server.port}",
-                proto="http",
-            )
-            self._ngrok_started = True
-            self._ngrok_public_url = tunnel.public_url
-            return tunnel.public_url.replace("http://", "https://", 1)
+            executable = self._cloudflared_path()
+            log_file = tempfile.NamedTemporaryFile(prefix="visionlab-cloudflared-", suffix=".log", delete=False, mode="w", encoding="utf-8")
+            self._tunnel_log_path = log_file.name
+            command = [executable, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{self.remote_server.port}", "--loglevel", "info"]
+            try:
+                self._tunnel_process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log_file, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), cwd=os.path.dirname(executable))
+            finally:
+                log_file.close()
+            deadline = time.monotonic() + 35.0
+            url_pattern = re.compile(r"https://[a-z0-9-]+[.]trycloudflare[.]com", re.I)
+            while time.monotonic() < deadline:
+                if self._tunnel_process.poll() is not None:
+                    break
+                try:
+                    with open(self._tunnel_log_path, "r", encoding="utf-8", errors="replace") as stream:
+                        output = stream.read()
+                except OSError:
+                    output = ""
+                match = url_pattern.search(output)
+                if match:
+                    return match.group(0)
+                time.sleep(0.25)
+            try:
+                with open(self._tunnel_log_path, "r", encoding="utf-8", errors="replace") as stream:
+                    output = stream.read()
+            except OSError:
+                output = ""
+            self._tunnel_error = output[-1600:].strip() or "Le tunnel Cloudflare n'a pas démarré dans le délai prévu."
+            self._stop_tunnel()
+            return ""
         except Exception as exc:
-            self._ngrok_error = str(exc).strip() or exc.__class__.__name__
-            logging.getLogger(__name__).exception(
-                "Impossible de créer le tunnel ngrok de la caméra."
-            )
+            self._tunnel_error = str(exc).strip() or exc.__class__.__name__
+            self._stop_tunnel()
+            logging.getLogger(__name__).exception("Impossible de créer le tunnel Cloudflare de la caméra.")
             return ""
 
+    def _stop_tunnel(self):
+        """Arrête cloudflared et supprime son journal temporaire."""
+        process = self._tunnel_process
+        self._tunnel_process = None
+        if process is not None and process.poll() is None:
+            try:
+                process.terminate()
+                process.wait(timeout=5)
+            except Exception:
+                try:
+                    process.kill()
+                    process.wait(timeout=3)
+                except Exception:
+                    pass
+        log_path = self._tunnel_log_path
+        self._tunnel_log_path = ""
+        if log_path:
+            try:
+                os.remove(log_path)
+            except OSError:
+                pass
     @staticmethod
     def _make_qr(url):
         try:
@@ -213,7 +270,7 @@ class CameraHandler:
 
     def stop_remote_camera(self):
         self._remote_stop_timer.stop()
-        if not self.remote_server_active and not self._ngrok_started:
+        if not self.remote_server_active and self._tunnel_process is None:
             return
 
         if self.remote_server_active:
@@ -229,17 +286,7 @@ class CameraHandler:
             except Exception:
                 pass
 
-        if self._ngrok_started:
-            try:
-                from pyngrok import ngrok
-                ngrok.disconnect(self._ngrok_public_url)
-            except Exception:
-                logging.getLogger(__name__).debug(
-                    "Arrêt du tunnel ngrok impossible.", exc_info=True
-                )
-            finally:
-                self._ngrok_started = False
-                self._ngrok_public_url = ""
+        self._stop_tunnel()
 
         self.app_status("Caméra smartphone arrêtée")
 
