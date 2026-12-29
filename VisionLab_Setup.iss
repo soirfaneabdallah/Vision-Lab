@@ -348,13 +348,11 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if (CurUninstallStep = usPostUninstall) and DeleteUserData then
   begin
-    begin
-      if not DelTree(DataDirectory(), True, True, True) then
-        MsgBox(CustomMessage('DeleteDataFailed'), mbError, MB_OK);
+    if not DelTree(DataDirectory(), True, True, True) then
+      MsgBox(CustomMessage('DeleteDataFailed'), mbError, MB_OK);
 
-      { Qt QSettings utilise ces deux emplacements HKCU pour les préférences. }
-      RegDeleteKeyIncludingSubkeys(HKCU, 'Software\VisionLab\Settings');
-      RegDeleteKeyIncludingSubkeys(HKCU, 'Software\VisionLab\Vision Lab');
-    end;
+    { Qt QSettings utilise ces deux emplacements HKCU pour les préférences. }
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\VisionLab\Settings');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\VisionLab\Vision Lab');
   end;
 end;
