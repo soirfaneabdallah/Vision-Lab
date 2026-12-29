@@ -108,6 +108,21 @@ def _verify_packaged_models() -> int:
             failures.append("Waste pipeline inference smoke test failed.")
         lines.append(f"Waste inference: {'OK' if waste_result is not None else 'FAILED'}")
 
+        detector = manager.get_yolo_detector()
+        yolo_ok = bool(
+            detector is not None
+            and getattr(detector, "session", None) is not None
+        )
+        if yolo_ok:
+            try:
+                detector.detect_objects(sample)
+            except Exception as exc:
+                yolo_ok = False
+                lines.append(f"YOLO detection error: {exc}")
+        if not yolo_ok:
+            failures.append("YOLO detector could not be loaded or executed.")
+        lines.append(f"YOLO detection: {'OK' if yolo_ok else 'FAILED'}")
+        lines.append(f"YOLO model path: {manager.get_active_detector_path()}")
         lines.append(f"Optional YOLO loaded: {bool(manager.states.get('yolo'))}")
         lines.append(
             f"Optional anomaly component loaded: {bool(manager.states.get('anomaly'))}"
