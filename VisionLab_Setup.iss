@@ -106,30 +106,25 @@ ArchitecturesInstallIn64BitMode=x64
 #endif
 
 ; ---------------------------------------------------------------------------
-; IDENTITÉ VISUELLE VISION LAB
-; Inno Setup 6.6+ : thème Polar qui suit le thème clair/sombre de Windows.
-; Sur les versions antérieures, le style moderne reste disponible.
+; IDENTITÉ VISUELLE — INTERFACE COMPACTE
+; Inno Setup 6.6+ applique 120 % par défaut au style moderne.
+; 100 % revient à la taille standard, plus discrète et proche du splash.
+; On conserve uniquement le petit logo d'identité ; le grand panneau
+; décoratif latéral est supprimé pour alléger l'assistant.
 ; ---------------------------------------------------------------------------
+WizardSizePercent=100
 #if Ver >= EncodeVer(6,6,0)
 WizardStyle=modern dynamic polar includetitlebar
-
-; Visuels personnalisés conservés en clair ET en sombre.
-; Le logo reste donc visible au lieu d'être remplacé par l'image générique.
 WizardSmallImageFile={#MyAppSmallImage}
 WizardSmallImageFileDynamicDark={#MyAppSmallImageDark}
-WizardImageFile={#MyAppPanelImage}
-WizardImageFileDynamicDark={#MyAppPanelImageDark}
-WizardImageBackColor=#0B1426
-WizardImageBackColorDynamicDark=#0B1426
 WizardSmallImageBackColor=none
 WizardSmallImageBackColorDynamicDark=none
 #else
 WizardStyle=modern
 WizardSmallImageFile={#MyAppSmallImage}
-WizardImageFile={#MyAppPanelImage}
-WizardImageBackColor=#0B1426
 WizardSmallImageBackColor=none
 #endif
+WizardImageFile=
 
 ; L'ICO officiel sert à l'exécutable Setup, au désinstalleur et à Windows.
 SetupIconFile={#MyAppIcon}
@@ -161,7 +156,7 @@ SolidCompression=yes
 DialogFontName=Segoe UI
 DialogFontSize=9
 WelcomeFontName=Segoe UI
-WelcomeFontSize=14
+WelcomeFontSize=12
 
 ; ---------------------------------------------------------------------------
 ; LANGUES
@@ -177,8 +172,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 french.WelcomeTitle=Bienvenue dans Vision Lab
 english.WelcomeTitle=Welcome to Vision Lab
 
-french.WelcomeDescription=Une plateforme de vision par ordinateur dédiée à l'analyse vidéo, à la biodiversité marine et à la classification des déchets.
-english.WelcomeDescription=A computer vision platform for video analysis, marine biodiversity and waste classification.
+french.WelcomeDescription=Classification des déchets ménagers, identification et suivi vidéo.
+english.WelcomeDescription=Household waste classification, identification and video tracking.
 
 french.ReadyMessage=Tout est prêt. Cliquez sur Installer pour copier Vision Lab et ses ressources sur votre ordinateur.
 english.ReadyMessage=Everything is ready. Select Install to copy Vision Lab and its resources to your computer.
@@ -187,9 +182,6 @@ french.FinishedHeading=Vision Lab est installé
 english.FinishedHeading=Vision Lab has been installed
 french.FinishedMessage=Vision Lab a été installé correctement.%n%nVous pouvez maintenant lancer l'application depuis le menu Démarrer ou le raccourci du bureau.
 english.FinishedMessage=Vision Lab was installed successfully.%n%nYou can now start the application from the Start menu or the desktop shortcut.
-
-french.WizardFooter=VISION LAB  |  OUVRIR LE DÉPÔT GITHUB
-english.WizardFooter=VISION LAB  |  OPEN GITHUB REPOSITORY
 
 french.DesktopShortcut=Créer un raccourci sur le Bureau
 english.DesktopShortcut=Create a desktop shortcut
@@ -241,13 +233,6 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}
 var
   DeleteUserData: Boolean;
 
-procedure OpenProjectPage(Sender: TObject);
-var
-  ErrorCode: Integer;
-begin
-  ShellExec('open', '{#MyAppURL}', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
-end;
-
 procedure ApplyWizardBranding;
 begin
   { Police générale et titres. }
@@ -291,14 +276,6 @@ begin
   WizardForm.BackButton.Font.Name := 'Segoe UI';
   WizardForm.CancelButton.Font.Name := 'Segoe UI';
 
-  { Libellé inférieur cliquable vers le dépôt officiel. }
-  WizardForm.BeveledLabel.Caption := CustomMessage('WizardFooter');
-  WizardForm.BeveledLabel.Font.Name := 'Segoe UI';
-  WizardForm.BeveledLabel.Font.Style := [fsBold, fsUnderline];
-  WizardForm.BeveledLabel.Cursor := crHand;
-  WizardForm.BeveledLabel.ShowHint := True;
-  WizardForm.BeveledLabel.Hint := '{#MyAppURL}';
-  WizardForm.BeveledLabel.OnClick := @OpenProjectPage;
 end;
 
 procedure InitializeWizard;
@@ -335,13 +312,6 @@ begin
   UninstallProgressForm.PageDescriptionLabel.Font.Name := 'Segoe UI';
   UninstallProgressForm.PageDescriptionLabel.Caption := CustomMessage('UninstallDescription');
 
-  UninstallProgressForm.BeveledLabel.Caption := CustomMessage('WizardFooter');
-  UninstallProgressForm.BeveledLabel.Font.Name := 'Segoe UI';
-  UninstallProgressForm.BeveledLabel.Font.Style := [fsBold, fsUnderline];
-  UninstallProgressForm.BeveledLabel.Cursor := crHand;
-  UninstallProgressForm.BeveledLabel.ShowHint := True;
-  UninstallProgressForm.BeveledLabel.Hint := '{#MyAppURL}';
-  UninstallProgressForm.BeveledLabel.OnClick := @OpenProjectPage;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
