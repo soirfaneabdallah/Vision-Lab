@@ -36,7 +36,6 @@ class PackagingContractTests(unittest.TestCase):
 
     def test_installer_is_self_contained_and_uses_application_branding(self):
         installer = (ROOT / "VisionLab_Setup.iss").read_text(encoding="utf-8")
-        normalized = "".join(installer.split())
         self.assertIn("#pragma code_page 65001", installer)
         self.assertIn("SetupIconFile={#MyAppIcon}", installer)
         self.assertIn("WizardSmallImageFile={#MyAppSmallImage}", installer)
@@ -44,8 +43,14 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn('Source: "dist\\VisionLab\\*"', installer)
         self.assertIn("PrivilegesRequired=lowest", installer)
         self.assertIn("DeleteUserData", installer)
-        self.assertIn("RegDeleteKeyIncludingSubkeys(HKCU,'Software\\VisionLab\\Settings')", normalized)
-        self.assertIn("RegDeleteKeyIncludingSubkeys(HKCU,'Software\\VisionLab\\Vision Lab')", normalized)
+        self.assertRegex(
+            installer,
+            r"RegDeleteKeyIncludingSubkeys\s*\(\s*HKCU\s*,\s*'Software\\VisionLab\\Settings'\s*\)",
+        )
+        self.assertRegex(
+            installer,
+            r"RegDeleteKeyIncludingSubkeys\s*\(\s*HKCU\s*,\s*'Software\\VisionLab\\Vision Lab'\s*\)",
+        )
         self.assertNotIn("DownloadTemporaryFile", installer)
         self.assertNotIn("DinoDataURL", installer)
 
@@ -67,12 +72,12 @@ class PackagingContractTests(unittest.TestCase):
         self.assertIn('"output_dir": ""', controller)
         self.assertIn('"project_library_dir": ""', controller)
         self.assertIn('"active_project_id": ""', controller)
-        self.assertIn('value = settings.value(key, default)', controller)
+        self.assertIn("value = settings.value(key, default)", controller)
         self.assertNotIn("_migrate_legacy_installed_settings", controller)
         self.assertNotIn("LEGACY_ORGANIZATION", controller)
         self.assertIn("settings.sync()", controller)
         self.assertIn("settings = get_settings_store()", controller[controller.index("def save_settings"):])
-        self.assertNotRegex(controller, r"(?<!get)_settings_store\(")
+        self.assertNotRegex(controller, r"(?<!get)_settings_store\\(")
         self.assertIn("def get_settings_store()", controller)
         main_window = (ROOT / "fishid" / "main_window.py").read_text(encoding="utf-8")
         self.assertIn("get_settings_store()", main_window)
