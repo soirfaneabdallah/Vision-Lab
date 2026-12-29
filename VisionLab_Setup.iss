@@ -75,7 +75,6 @@ DefaultDirName={localappdata}\Programs\{#MyAppName}
 DefaultGroupName={#MyAppName}
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
-DisableTasksPage=no
 DisableDirPage=no
 DisableWelcomePage=no
 UsePreviousAppDir=yes
