@@ -6,6 +6,7 @@ import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import (
+    QBrush,
     QColor,
     QConicalGradient,
     QFont,
@@ -149,7 +150,7 @@ class SplashScreen(QSplashScreen):
         halo = QRadialGradient(QPointF(80, 70), 250)
         halo.setColorAt(0.0, QColor(35, 92, 157, 115))
         halo.setColorAt(1.0, QColor(10, 18, 32, 0))
-        painter.fillRect(card, halo)
+        painter.fillRect(card, QBrush(halo))
 
         # Lueur circulaire animée autour de l'identité visuelle.
         center = QPointF(SIDE / 2, 132)
@@ -159,7 +160,7 @@ class SplashScreen(QSplashScreen):
         ring.setColorAt(0.7, QColor("#142C50"))
         ring.setColorAt(1.0, QColor("#55C5FF"))
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(ring, 2.0 + pulse * 1.5))
+        painter.setPen(QPen(QBrush(ring), 2.0 + pulse * 1.5))
         painter.drawEllipse(center, 67 + pulse * 3, 67 + pulse * 3)
         painter.setPen(QPen(QColor(80, 155, 225, 45), 1))
         painter.drawEllipse(center, 76, 76)
