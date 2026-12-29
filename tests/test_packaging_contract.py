@@ -60,7 +60,7 @@ class PackagingContractTests(unittest.TestCase):
 
     def test_installer_rebuilds_when_application_executable_is_missing(self):
         script = (ROOT / "build_installer.ps1").read_text(encoding="utf-8")
-        self.assertIn("$NeedsBuild = $Rebuild -or -not (Test-Path $ExecutablePath -PathType Leaf)", script)
+        self.assertIn("$NeedsBuild = $Rebuild -or -not (Test-Path -LiteralPath $ExecutablePath -PathType Leaf)", script)
         self.assertNotIn("cloudflared.exe", script)
 
     def test_runtime_settings_use_clean_defaults_for_a_new_installed_profile(self):
