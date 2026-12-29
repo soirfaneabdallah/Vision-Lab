@@ -123,7 +123,10 @@ $RequiredModelFiles = @(
     "classifier_waste_direct.onnx",
     "classifier_waste_direct.json",
     "model_det_fish.pkl",
-    "registry.json"
+    "registry.json",
+    "ultralytics\yolov9t\yolov9t.onnx",
+    "ultralytics\yolov9t\yolov9t.names",
+    "ultralytics\yolov9t\visionlab_model.json"
 )
 $Missing = @($RequiredModelFiles | Where-Object { -not (Test-Path (Join-Path $ModelsDirectory $_) -PathType Leaf) })
 if ($Missing.Count -gt 0) {
@@ -223,16 +226,20 @@ if ($PackagedDataHash -ne $ModelDataSha256) {
     throw "Le fichier DINOv2 présent dans dist n'a pas le SHA-256 attendu."
 }
 
-# Contrôle strict du contenu livré : seuls les huit fichiers de modèles de
-# référence sont autorisés. Les versions installées, checkpoints, modèles
-# personnels et métadonnées utilisateur restent dans le profil local.
+# Contrôle strict du contenu livré : seuls les fichiers explicitement déclarés
+# sont autorisés. Le sous-dossier YOLOv9t est conservé pour ses métadonnées.
 $PackagedModelDirectory = Join-Path $AppDirectory "models"
+$PackagedModelFiles = @(
+    Get-ChildItem -LiteralPath $PackagedModelDirectory -Recurse -File |
+        ForEach-Object {
+            $_.FullName.Substring($PackagedModelDirectory.Length + 1) -replace '\\', '/'
+        }
+)
 $UnexpectedModelEntries = @(
-    Get-ChildItem -LiteralPath $PackagedModelDirectory -Force |
-        Where-Object { $_.PSIsContainer -or $_.Name -notin $RequiredModelFiles }
+    $PackagedModelFiles | Where-Object { $_ -notin $RequiredModelFiles }
 )
 if ($UnexpectedModelEntries.Count -gt 0) {
-    $Names = ($UnexpectedModelEntries | ForEach-Object { $_.Name }) -join ", "
+    $Names = $UnexpectedModelEntries -join ", "
     throw "Contenu non autorisé dans le dossier models du paquet : $Names."
 }
 
@@ -298,6 +305,9 @@ try {
     $Report = Get-Content $VerificationPath -Raw
     if ($Report -notmatch "Fish inference: OK" -or $Report -notmatch "Waste inference: OK") {
         throw "Le rapport ne confirme pas les inférences des deux pipelines. $Report"
+    }
+    if ($Report -notmatch "YOLO detection: OK") {
+        throw "Le rapport ne confirme pas le chargement et l'exécution du détecteur YOLO. $Report"
     }
     Write-Host "Smoke test de l'exécutable : OK" -ForegroundColor Green
 } finally {
