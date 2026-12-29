@@ -7,7 +7,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# Les visuels reprennent le splash_screen.py : couleurs, emblème et Segoe UI.
+# Référence splash_screen.py : #121D31, #22314D, #3B82F6, #F4F8FF,
+# #5F7394, emblème prioritaire et typographie Segoe UI.
 $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $LogoDirectory = Join-Path $ProjectRoot 'assets\logos'
 $EmblemPath = Join-Path $LogoDirectory 'emblem.png'
