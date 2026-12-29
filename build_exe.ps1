@@ -142,6 +142,7 @@ if (-not $CloudflaredValid) {
         throw "Impossible de préparer Cloudflare Quick Tunnel : $($_.Exception.Message)"
     }
 }
+if (-not (Test-Path -LiteralPath $CloudflaredPath -PathType Leaf)) { throw "cloudflared.exe est absent après téléchargement." }
 # Vérification de tous les fichiers requis avant de lancer PyInstaller.
 $RequiredModelFiles = @(
     "dinov2_backbone.onnx",
