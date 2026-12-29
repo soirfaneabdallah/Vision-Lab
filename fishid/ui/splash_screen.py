@@ -11,8 +11,8 @@ from PySide6.QtWidgets import QApplication, QSplashScreen
 
 from fishid.utils import find_asset_path
 
-WIDTH, HEIGHT = 700, 360
-SIDE = 224  # largeur du bandeau d'identité
+WIDTH, HEIGHT = 500, 360
+SIDE = 180  # largeur du bandeau d'identité
 MODULES = (("Détection et suivi", "Localisation des objets, pistes et trajectoires"),
            ("Identification", "Espèces de poissons récifaux et types de déchets"),
            ("Indicateurs écologiques", "MaxN, Shannon, Simpson, Pielou"),
