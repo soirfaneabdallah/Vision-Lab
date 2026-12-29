@@ -30,14 +30,15 @@ if (-not (Test-Path -LiteralPath $ArtworkScript -PathType Leaf)) {
 # Toujours régénérer les bitmaps : aucun visuel ne doit rester obsolète.
 Write-Host "Generation des visuels haute definition de l'installateur..." -ForegroundColor Cyan
 try {
-    & $ArtworkScript
+    & $ArtworkScript -Version $Version
 }
 catch {
     throw "La génération des visuels de l'installateur a échoué : $($_.Exception.Message)"
 }
 
 $SmallArtwork = Join-Path $Root "assets\logos\installer-small.bmp"
-foreach ($Artwork in @($SmallArtwork)) {
+$PanelArtwork = Join-Path $Root "assets\logos\installer-panel.bmp"
+foreach ($Artwork in @($SmallArtwork, $PanelArtwork)) {
     if (-not (Test-Path -LiteralPath $Artwork -PathType Leaf)) {
         throw "Visuel de l'installateur absent : $Artwork."
     }
