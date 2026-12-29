@@ -14,7 +14,7 @@ from fishid.utils import find_asset_path
 WIDTH, HEIGHT = 500, 360
 SIDE = 180  # largeur du bandeau d'identité
 MODULES = (("Détection et suivi", "Localisation des objets, pistes et trajectoires"),
-           ("Identification", "Espèces de poissons récifaux et types de déchets"),
+           ("Identification", "Déchets ménagers et poissons récifaux"),
            ("Indicateurs écologiques", "MaxN, Shannon, Simpson, Pielou"),
            ("Sessions et rapports", "Historique des analyses et export"))
 ACCENT = QColor("#3B82F6")
@@ -84,15 +84,18 @@ class SplashScreen(QSplashScreen):
         self._text(painter, QRectF(0, HEIGHT - 40, SIDE, 18), self._version,
                    self._font(11), "#5F7394", Qt.AlignCenter)
 
-        # Contenu : ce que fait le logiciel.
+        # Contenu : priorité aux déchets ménagers et assimilés.
         left, width = SIDE + 36, WIDTH - SIDE - 72
-        self._text(painter, QRectF(left, 30, width, 26), "Analyse d’images sous-marines",
-                   self._font(19, QFont.DemiBold), "#EAF1FC")
-        self._text(painter, QRectF(left, 57, width, 18), "Biodiversité récifale et déchets aquatiques",
-                   self._font(12), "#7F93B3")
+        self._text(painter, QRectF(left, 22, width, 21), "Classification des déchets",
+                   self._font(15, QFont.DemiBold), "#EAF1FC")
+        self._text(painter, QRectF(left, 43, width, 21), "ménagers et assimilés",
+                   self._font(15, QFont.DemiBold), "#EAF1FC")
+        self._text(painter, QRectF(left, 69, width, 17), "Détection, identification et suivi",
+                   self._font(10), "#7F93B3")
+
         for row, (title, detail) in enumerate(MODULES):
-            top = 96 + row * 46
-            painter.fillRect(QRectF(left, top - 8, width, 1), QColor("#1D2A42"))
+            top = 105 + row * 45
+            painter.fillRect(QRectF(left, top - 7, width, 1), QColor("#1D2A42"))
             self._text(painter, QRectF(left, top, width, 18), title,
                        self._font(13, QFont.DemiBold), "#C9D8EF")
             self._text(painter, QRectF(left, top + 18, width, 17), detail,
@@ -112,7 +115,10 @@ class SplashScreen(QSplashScreen):
 
     def _text(self, painter: QPainter, area: QRectF, text: str, font: QFont, color: str,
               align=Qt.AlignLeft | Qt.AlignVCenter) -> None:
+        """Dessine le texte sans dépasser horizontalement de sa zone."""
+        painter.save()
         painter.setFont(font)
         painter.setPen(QColor(color))
-        text = painter.fontMetrics().elidedText(text, Qt.ElideRight, int(area.width()))
+        text = painter.fontMetrics().elidedText(text, Qt.ElideRight, max(1, int(area.width())))
         painter.drawText(area, align, text)
+        painter.restore()
