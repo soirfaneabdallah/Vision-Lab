@@ -37,8 +37,7 @@ catch {
 }
 
 $SmallArtwork = Join-Path $Root "assets\logos\installer-small.bmp"
-$PanelArtwork = Join-Path $Root "assets\logos\installer-panel.bmp"
-foreach ($Artwork in @($SmallArtwork, $PanelArtwork)) {
+foreach ($Artwork in @($SmallArtwork)) {
     if (-not (Test-Path -LiteralPath $Artwork -PathType Leaf)) {
         throw "Visuel de l'installateur absent : $Artwork."
     }
