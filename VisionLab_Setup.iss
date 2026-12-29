@@ -10,6 +10,7 @@
 ; Ressources attendues :
 ;   assets\logos\icon.ico
 ;   assets\logos\installer-small.bmp
+;   assets\logos\installer-panel.bmp
 ;   dist\VisionLab\VisionLab.exe
 ; Le panneau latéral reprend la composition du splash_screen.py : emblème,
 ; couleurs et typographie Vision Lab. Les mêmes images servent aux thèmes clair/sombre.
