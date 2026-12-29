@@ -14,9 +14,9 @@ from fishid.utils import find_asset_path
 WIDTH, HEIGHT = 700, 360
 SIDE = 224
 MODULES = (
+    ("Déchets ménagers et assimilés", "Détection et classification des différentes catégories"),
+    ("Détection et suivi", "Localisation des objets et suivi de leurs trajectoires"),
     ("Biodiversité récifale", "Identification et suivi des espèces de poissons"),
-    ("Détection et suivi", "Localisation des organismes et suivi des trajectoires"),
-    ("Déchets aquatiques", "Détection et classification des différentes catégories"),
     ("Indicateurs et rapports", "Indices écologiques, historique et export des analyses"),
 )
 ACCENT = QColor("#3B82F6")
@@ -148,17 +148,17 @@ class SplashScreen(QSplashScreen):
             self._font(11), "#5F7394", Qt.AlignmentFlag.AlignCenter,
         )
 
-        # Présentation concise du domaine et des fonctions réellement proposées.
+        # Les déchets constituent le domaine principal de l'application.
         left = SIDE + 36
         content_width = WIDTH - SIDE - 72
         self._draw_text(
             painter, QRectF(left, 30, content_width, 26),
-            "Observation et analyse des milieux marins",
+            "Détection et classification des déchets",
             self._font(19, QFont.Weight.DemiBold), "#EAF1FC",
         )
         self._draw_text(
             painter, QRectF(left, 57, content_width, 18),
-            "Poissons récifaux  ·  suivi écologique  ·  déchets aquatiques",
+            "Déchets ménagers  ·  biodiversité récifale  ·  suivi écologique",
             self._font(12), "#7F93B3",
         )
 
