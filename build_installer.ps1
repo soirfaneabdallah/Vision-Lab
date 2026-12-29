@@ -51,9 +51,11 @@ $NeedsBuild = $Rebuild -or -not (Test-Path -LiteralPath $ExecutablePath -PathTyp
 
 if ($NeedsBuild) {
     Write-Host "Construction de Vision Lab..." -ForegroundColor Yellow
-    & (Join-Path $Root "build_exe.ps1")
-    if ($LASTEXITCODE -ne 0) {
-        throw "La construction de Vision Lab a échoué (code $LASTEXITCODE)."
+    try {
+        & (Join-Path $Root "build_exe.ps1")
+    }
+    catch {
+        throw "La construction de Vision Lab a échoué : $($_.Exception.Message)"
     }
 }
 
