@@ -103,7 +103,6 @@ WizardStyle=modern
 WizardSmallImageFile={#MyAppSmallImage}
 WizardSmallImageBackColor=none
 #endif
-WizardImageFile=
 
 ; L'ICO officiel sert à l'exécutable Setup, au désinstalleur et à Windows.
 SetupIconFile={#MyAppIcon}
