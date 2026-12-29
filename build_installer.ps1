@@ -31,9 +31,6 @@ if (-not (Test-Path -LiteralPath $ArtworkScript -PathType Leaf)) {
 Write-Host "Generation des visuels haute definition de l'installateur..." -ForegroundColor Cyan
 try {
     & $ArtworkScript
-    if ($LASTEXITCODE -ne 0) {
-        throw "Le générateur des visuels a retourné le code $LASTEXITCODE."
-    }
 }
 catch {
     throw "La génération des visuels de l'installateur a échoué : $($_.Exception.Message)"
