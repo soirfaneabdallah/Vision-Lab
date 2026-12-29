@@ -4,7 +4,7 @@ import sys
 import tempfile
 import time
 import unittest
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 import urllib.request
 
@@ -16,80 +16,55 @@ from fishid.controllers.camera_handler import CameraHandler
 
 
 class RemoteCameraTest(unittest.TestCase):
-    def test_ngrok_creates_public_https_url_using_stable_flow(self):
-        from fishid.controllers.camera_handler import CameraHandler
-
+    def _handler(self):
         handler = object.__new__(CameraHandler)
         handler.remote_server = SimpleNamespace(port=5001)
-        handler._ngrok_error = ""
-        handler._ngrok_started = False
-        handler._ngrok_public_url = ""
+        handler._tunnel_error = ""
+        handler._tunnel_process = None
+        handler._tunnel_log_path = ""
+        return handler
 
-        fake_ngrok = SimpleNamespace(
-            connect=Mock(return_value=SimpleNamespace(
-                public_url="http://vision-lab.ngrok-free.app"
-            ))
-        )
-        fake_conf = SimpleNamespace(
-            get_default=Mock(return_value=SimpleNamespace(log_level=None))
-        )
-        fake_package = ModuleType("pyngrok")
-        fake_package.ngrok = fake_ngrok
-        fake_package.conf = fake_conf
+    def test_cloudflare_quick_tunnel_returns_https_url_without_account(self):
+        handler = self._handler()
+        fake_process = Mock()
+        fake_process.poll.return_value = None
 
-        with patch.dict(sys.modules, {"pyngrok": fake_package}), patch.object(
-            CameraHandler, "_check_internet", return_value=True
-        ):
+        def fake_popen(command, **kwargs):
+            self.assertIn("tunnel", command)
+            self.assertIn("--no-autoupdate", command)
+            self.assertIn("http://127.0.0.1:5001", command)
+            kwargs["stdout"].write(
+                "INF | Your quick Tunnel has been created! "
+                "https://calm-fish.trycloudflare.com\\n"
+            )
+            kwargs["stdout"].flush()
+            return fake_process
+
+        with patch.object(CameraHandler, "_check_internet", return_value=True), \\
+             patch.object(CameraHandler, "_cloudflared_path", return_value="C:/VisionLab/cloudflared.exe"), \\
+             patch("fishid.controllers.camera_handler.subprocess.Popen", side_effect=fake_popen):
             url = handler._create_public_url()
 
-        self.assertEqual(url, "https://vision-lab.ngrok-free.app")
-        fake_ngrok.connect.assert_called_once_with(
-            addr="127.0.0.1:5001",
-            proto="http",
-        )
-        self.assertTrue(handler._ngrok_started)
-        self.assertEqual(handler._ngrok_public_url, "http://vision-lab.ngrok-free.app")
+        self.assertEqual(url, "https://calm-fish.trycloudflare.com")
+        self.assertIs(handler._tunnel_process, fake_process)
+        handler._stop_tunnel()
+        fake_process.terminate.assert_called_once()
 
-    def test_ngrok_requires_internet_and_does_not_fall_back_to_local_wifi(self):
-        from fishid.controllers.camera_handler import CameraHandler
-
-        handler = object.__new__(CameraHandler)
-        handler.remote_server = SimpleNamespace(port=5001)
-        handler._ngrok_error = ""
-        handler._ngrok_started = False
-        handler._ngrok_public_url = ""
-
+    def test_cloudflare_tunnel_requires_internet(self):
+        handler = self._handler()
         with patch.object(CameraHandler, "_check_internet", return_value=False):
             url = handler._create_public_url()
-
         self.assertEqual(url, "")
-        self.assertIn("Aucune connexion Internet", handler._ngrok_error)
-        self.assertFalse(handler._ngrok_started)
+        self.assertIn("Aucune connexion Internet", handler._tunnel_error)
+        self.assertIsNone(handler._tunnel_process)
 
-    def test_ngrok_tunnel_is_disconnected_when_camera_stops(self):
-        from fishid.controllers.camera_handler import CameraHandler
-
-        handler = object.__new__(CameraHandler)
-        handler._remote_stop_timer = Mock()
-        handler.remote_server_active = False
-        handler._ngrok_started = True
-        handler._ngrok_public_url = "http://vision-lab.ngrok-free.app"
-        handler.video_reader = Mock()
-        handler.remote_server = Mock()
-        handler.app_status = Mock()
-
-        fake_ngrok = SimpleNamespace(disconnect=Mock())
-        fake_package = ModuleType("pyngrok")
-        fake_package.ngrok = fake_ngrok
-
-        with patch.dict(sys.modules, {"pyngrok": fake_package}):
-            handler.stop_remote_camera()
-
-        fake_ngrok.disconnect.assert_called_once_with(
-            "http://vision-lab.ngrok-free.app"
-        )
-        self.assertFalse(handler._ngrok_started)
-        self.assertEqual(handler._ngrok_public_url, "")
+    def test_cloudflare_tunnel_reports_missing_bundled_binary(self):
+        handler = self._handler()
+        with patch.object(CameraHandler, "_check_internet", return_value=True), \\
+             patch.object(CameraHandler, "_cloudflared_path", side_effect=FileNotFoundError("cloudflared absent")):
+            url = handler._create_public_url()
+        self.assertEqual(url, "")
+        self.assertIn("cloudflared absent", handler._tunnel_error)
 
     def test_https_frame_upload(self):
         os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
