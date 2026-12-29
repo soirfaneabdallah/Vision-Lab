@@ -14,6 +14,12 @@ $ModelDataUrl = "https://github.com/soirfaneabdallah/Vision-Lab/releases/downloa
 $ModelDataSize = 88342528L
 $ModelDataSha256 = "be262910b67687076ec54b9d21c08d4dd3a96a62478eeecc6c68082ce07611cc"
 
+$CloudflaredVersion = "2026.12.1"
+$CloudflaredUrl = "https://github.com/cloudflare/cloudflared/releases/download/$CloudflaredVersion/cloudflared-windows-amd64.exe"
+$CloudflaredSha256 = "a2d069c637a199e208a83fc38247ae7cccd128d90d2335ed74f31224cb83db3b"
+$CloudflaredDirectory = Join-Path $Root "assets\tools"
+$CloudflaredPath = Join-Path $CloudflaredDirectory "cloudflared.exe"
+
 function Invoke-Native {
     param(
         [Parameter(Mandatory = $true)][string]$Executable,
@@ -114,6 +120,28 @@ if ($NeedsDownload) {
     }
 }
 
+# Télécharge et vérifie le connecteur Cloudflare Quick Tunnel (Windows x64).
+New-Item -ItemType Directory -Force -Path $CloudflaredDirectory | Out-Null
+$CloudflaredValid = $false
+if (Test-Path -LiteralPath $CloudflaredPath -PathType Leaf) {
+    $CloudflaredHash = (Get-FileHash -Algorithm SHA256 -Path $CloudflaredPath).Hash.ToLowerInvariant()
+    $CloudflaredValid = ($CloudflaredHash -eq $CloudflaredSha256)
+}
+if (-not $CloudflaredValid) {
+    $CloudflaredTemporary = "$CloudflaredPath.download"
+    Remove-Item -Force $CloudflaredTemporary -ErrorAction SilentlyContinue
+    try {
+        Write-Host "Téléchargement de cloudflared $CloudflaredVersion..." -ForegroundColor Yellow
+        Invoke-WebRequest -Uri $CloudflaredUrl -OutFile $CloudflaredTemporary -UseBasicParsing
+        $DownloadedHash = (Get-FileHash -Algorithm SHA256 -Path $CloudflaredTemporary).Hash.ToLowerInvariant()
+        if ($DownloadedHash -ne $CloudflaredSha256) { throw "SHA-256 incorrect pour cloudflared.exe." }
+        Move-Item -Force $CloudflaredTemporary $CloudflaredPath
+        Write-Host "Cloudflared téléchargé et vérifié." -ForegroundColor Green
+    } catch {
+        Remove-Item -Force $CloudflaredTemporary -ErrorAction SilentlyContinue
+        throw "Impossible de préparer Cloudflare Quick Tunnel : $($_.Exception.Message)"
+    }
+}
 # Vérification de tous les fichiers requis avant de lancer PyInstaller.
 $RequiredModelFiles = @(
     "dinov2_backbone.onnx",
@@ -167,7 +195,7 @@ modules = [
     "matplotlib.backends.backend_qtagg",
     "matplotlib.backends.backend_qt5agg",
     "imagehash", "fpdf", "aiohttp", "cryptography",
-    "qrcode", "requests", "psutil", "pyngrok",
+    "qrcode", "requests", "psutil",
 ]
 missing = []
 for name in modules:
