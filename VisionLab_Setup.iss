@@ -75,6 +75,7 @@ DefaultDirName={localappdata}\Programs\{#MyAppName}
 DefaultGroupName={#MyAppName}
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
+DisableTasksPage=no
 DisableDirPage=no
 DisableWelcomePage=no
 UsePreviousAppDir=yes
@@ -170,10 +171,10 @@ english.FinishedHeading=Vision Lab has been installed
 french.FinishedMessage=Vision Lab a été installé correctement.%n%nVous pouvez maintenant lancer l'application depuis le menu Démarrer ou le raccourci du bureau.
 english.FinishedMessage=Vision Lab was installed successfully.%n%nYou can now start the application from the Start menu or the desktop shortcut.
 
-french.DesktopShortcut=Créer un raccourci sur le Bureau
-english.DesktopShortcut=Create a desktop shortcut
-french.ShortcutGroup=Raccourcis supplémentaires :
-english.ShortcutGroup=Additional shortcuts:
+french.DesktopShortcut=Créer un raccourci sur le Bureau (facultatif)
+english.DesktopShortcut=Create a desktop shortcut (optional)
+french.ShortcutGroup=Options facultatives :
+english.ShortcutGroup=Optional options:
 
 french.UninstallTitle=Désinstallation de Vision Lab
 english.UninstallTitle=Uninstalling Vision Lab
