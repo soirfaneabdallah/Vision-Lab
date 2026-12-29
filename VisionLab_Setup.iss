@@ -10,14 +10,9 @@
 ; Ressources attendues :
 ;   assets\logos\icon.ico
 ;   assets\logos\installer-small.bmp
-;   assets\logos\installer-panel.bmp
 ;   dist\VisionLab\VisionLab.exe
-;
-; Les variantes sombres sont facultatives :
-;   assets\logos\installer-small-dark.bmp
-;   assets\logos\installer-panel-dark.bmp
-; Si elles existent, Inno Setup les emploie automatiquement en mode sombre.
-; Sinon, les visuels principaux (contenant le logo Vision Lab) sont conservés.
+; Le logo officiel est utilisé dans les thèmes clair et sombre, sans image
+; intégrée de remplacement ni ancien visuel résiduel.
 ; ============================================================================
 
 #pragma code_page 65001
@@ -32,20 +27,6 @@
 #define MyAppDataFolder "Vision Lab"
 #define MyAppIcon "assets\logos\icon.ico"
 #define MyAppSmallImage "assets\logos\installer-small.bmp"
-#define MyAppPanelImage "assets\logos\installer-panel.bmp"
-
-; Utiliser des images spécifiques au thème sombre si elles sont disponibles.
-#ifexist "assets\logos\installer-small-dark.bmp"
-  #define MyAppSmallImageDark "assets\logos\installer-small-dark.bmp"
-#else
-  #define MyAppSmallImageDark "assets\logos\installer-small.bmp"
-#endif
-
-#ifexist "assets\logos\installer-panel-dark.bmp"
-  #define MyAppPanelImageDark "assets\logos\installer-panel-dark.bmp"
-#else
-  #define MyAppPanelImageDark "assets\logos\installer-panel.bmp"
-#endif
 
 ; ---------------------------------------------------------------------------
 ; Vérifications des fichiers nécessaires avant compilation.
@@ -60,10 +41,6 @@
 
 #ifnexist "assets\logos\installer-small.bmp"
   #error "Logo d'en-tête manquant : exécutez prepare_installer_assets.ps1."
-#endif
-
-#ifnexist "assets\logos\installer-panel.bmp"
-  #error "Panneau d'accueil manquant : exécutez prepare_installer_assets.ps1."
 #endif
 
 ; ---------------------------------------------------------------------------
@@ -116,9 +93,11 @@ WizardSizePercent=100
 #if Ver >= EncodeVer(6,6,0)
 WizardStyle=modern dynamic polar includetitlebar
 WizardSmallImageFile={#MyAppSmallImage}
-WizardSmallImageFileDynamicDark={#MyAppSmallImageDark}
+WizardSmallImageFileDynamicDark={#MyAppSmallImage}
 WizardSmallImageBackColor=none
 WizardSmallImageBackColorDynamicDark=none
+WizardImageFile=
+WizardImageFileDynamicDark=
 #else
 WizardStyle=modern
 WizardSmallImageFile={#MyAppSmallImage}
@@ -239,36 +218,48 @@ begin
   WizardForm.Font.Name := 'Segoe UI';
 
   WizardForm.WelcomeLabel1.Font.Name := 'Segoe UI';
-  WizardForm.WelcomeLabel1.Font.Size := 16;
   WizardForm.WelcomeLabel1.Font.Style := [fsBold];
+  WizardForm.WelcomeLabel1.WordWrap := True;
   WizardForm.WelcomeLabel1.Caption := CustomMessage('WelcomeTitle');
+  WizardForm.AdjustLabelHeight(WizardForm.WelcomeLabel1);
 
   WizardForm.WelcomeLabel2.Font.Name := 'Segoe UI';
-  WizardForm.WelcomeLabel2.Font.Size := 9;
   WizardForm.WelcomeLabel2.WordWrap := True;
   WizardForm.WelcomeLabel2.Caption := CustomMessage('WelcomeDescription');
+  WizardForm.WelcomeLabel2.Top := WizardForm.WelcomeLabel1.Top +
+    WizardForm.WelcomeLabel1.Height + ScaleY(8);
   WizardForm.AdjustLabelHeight(WizardForm.WelcomeLabel2);
 
   WizardForm.PageNameLabel.Font.Name := 'Segoe UI';
-  WizardForm.PageNameLabel.Font.Size := 12;
   WizardForm.PageNameLabel.Font.Style := [fsBold];
 
   WizardForm.PageDescriptionLabel.Font.Name := 'Segoe UI';
-  WizardForm.PageDescriptionLabel.Font.Size := 9;
   WizardForm.PageDescriptionLabel.WordWrap := True;
+  WizardForm.AdjustLabelHeight(WizardForm.PageDescriptionLabel);
 
   WizardForm.ReadyLabel.Font.Name := 'Segoe UI';
   WizardForm.ReadyLabel.WordWrap := True;
   WizardForm.ReadyLabel.Caption := CustomMessage('ReadyMessage');
+  WizardForm.AdjustLabelHeight(WizardForm.ReadyLabel);
+  WizardForm.ReadyMemo.Top := WizardForm.ReadyLabel.Top +
+    WizardForm.ReadyLabel.Height + ScaleY(8);
+  WizardForm.ReadyMemo.Height := WizardForm.NextButton.Top -
+    WizardForm.ReadyMemo.Top - ScaleY(12);
 
   WizardForm.FinishedHeadingLabel.Font.Name := 'Segoe UI';
-  WizardForm.FinishedHeadingLabel.Font.Size := 16;
   WizardForm.FinishedHeadingLabel.Font.Style := [fsBold];
   WizardForm.FinishedHeadingLabel.Caption := CustomMessage('FinishedHeading');
+  WizardForm.AdjustLabelHeight(WizardForm.FinishedHeadingLabel);
 
   WizardForm.FinishedLabel.Font.Name := 'Segoe UI';
   WizardForm.FinishedLabel.WordWrap := True;
   WizardForm.FinishedLabel.Caption := CustomMessage('FinishedMessage');
+  WizardForm.FinishedLabel.Top := WizardForm.FinishedHeadingLabel.Top +
+    WizardForm.FinishedHeadingLabel.Height + ScaleY(8);
+  WizardForm.AdjustLabelHeight(WizardForm.FinishedLabel);
+  if WizardForm.RunList.Visible then
+    WizardForm.RunList.Top := WizardForm.FinishedLabel.Top +
+      WizardForm.FinishedLabel.Height + ScaleY(12);
 
   { Boutons cohérents avec la typographie de l'application. }
   WizardForm.NextButton.Font.Name := 'Segoe UI';
