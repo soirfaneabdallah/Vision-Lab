@@ -63,18 +63,24 @@ jobs:
             }
           }
 
-      - name: Generate and inspect official installer logo
+      - name: Generate and inspect splash-matched installer artwork
         shell: powershell
         run: |
-          .\\prepare_installer_assets.ps1
+          .\\prepare_installer_assets.ps1 -Version 1.0.1
           Add-Type -AssemblyName System.Drawing
-          $small = [System.Drawing.Image]::FromFile((Join-Path $PWD "assets\\logos\\installer-small.bmp"))
-          try {
-            if ($small.Width -ne 768 -or $small.Height -ne 768) {
-              throw "Unexpected installer logo dimensions."
+          $artwork = @(
+            @{ Path = "assets\\logos\\installer-small.bmp"; Width = 768; Height = 768 },
+            @{ Path = "assets\\logos\\installer-panel.bmp"; Width = 492; Height = 942 }
+          )
+          foreach ($item in $artwork) {
+            $image = [System.Drawing.Image]::FromFile((Join-Path $PWD $item.Path))
+            try {
+              if ($image.Width -ne $item.Width -or $image.Height -ne $item.Height) {
+                throw "Unexpected dimensions for $($item.Path): $($image.Width)x$($image.Height)."
+              }
+            } finally {
+              $image.Dispose()
             }
-          } finally {
-            $small.Dispose()
           }
 
       - name: Compile the Inno Setup installer script
