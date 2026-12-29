@@ -40,8 +40,8 @@ class RemoteCameraTest(unittest.TestCase):
             kwargs["stdout"].flush()
             return fake_process
 
-        with patch.object(CameraHandler, "_check_internet", return_value=True), \\
-             patch.object(CameraHandler, "_cloudflared_path", return_value="C:/VisionLab/cloudflared.exe"), \\
+        with patch.object(CameraHandler, "_check_internet", return_value=True), \
+             patch.object(CameraHandler, "_cloudflared_path", return_value="C:/VisionLab/cloudflared.exe"), \
              patch("fishid.controllers.camera_handler.subprocess.Popen", side_effect=fake_popen):
             url = handler._create_public_url()
 
@@ -60,7 +60,7 @@ class RemoteCameraTest(unittest.TestCase):
 
     def test_cloudflare_tunnel_reports_missing_bundled_binary(self):
         handler = self._handler()
-        with patch.object(CameraHandler, "_check_internet", return_value=True), \\
+        with patch.object(CameraHandler, "_check_internet", return_value=True), \
              patch.object(CameraHandler, "_cloudflared_path", side_effect=FileNotFoundError("cloudflared absent")):
             url = handler._create_public_url()
         self.assertEqual(url, "")
