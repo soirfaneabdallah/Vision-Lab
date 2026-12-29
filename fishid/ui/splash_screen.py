@@ -14,10 +14,10 @@ from fishid.utils import find_asset_path
 WIDTH, HEIGHT = 700, 360
 SIDE = 224
 MODULES = (
-    ("Détection et suivi", "Localisation des objets, pistes et trajectoires"),
-    ("Identification", "Espèces de poissons récifaux et catégories de déchets"),
-    ("Indicateurs écologiques", "MaxN, Shannon, Simpson et Pielou"),
-    ("Sessions et rapports", "Historique des analyses et export des résultats"),
+    ("Biodiversité récifale", "Identification et suivi des espèces de poissons"),
+    ("Détection et suivi", "Localisation des organismes et suivi des trajectoires"),
+    ("Déchets aquatiques", "Détection et classification des différentes catégories"),
+    ("Indicateurs et rapports", "Indices écologiques, historique et export des analyses"),
 )
 ACCENT = QColor("#3B82F6")
 
@@ -153,12 +153,12 @@ class SplashScreen(QSplashScreen):
         content_width = WIDTH - SIDE - 72
         self._draw_text(
             painter, QRectF(left, 30, content_width, 26),
-            "Analyse d’images sous-marines",
+            "Observation et analyse des milieux marins",
             self._font(19, QFont.Weight.DemiBold), "#EAF1FC",
         )
         self._draw_text(
             painter, QRectF(left, 57, content_width, 18),
-            "Poissons récifaux, biodiversité et déchets aquatiques",
+            "Poissons récifaux  ·  suivi écologique  ·  déchets aquatiques",
             self._font(12), "#7F93B3",
         )
 
